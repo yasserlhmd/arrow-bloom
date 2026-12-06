@@ -7,8 +7,13 @@ func run(main) -> void:
 	await get_tree().process_frame
 	var failures := 0
 	var count: int = mini(LevelSource.count(), 120)
-	for n in range(1, count + 1):
-		main._start_level(n)
+	for n in range(1, count + 1 + 21):
+		if n <= count:
+			main._start_level(n)
+		elif n == count + 1:
+			main._start_daily()
+		else:
+			main._start_challenge(100000 + n * 3571)
 		var b: BoardView = main.board
 		var s: PuzzleState = b.state
 		var guard := 0
@@ -16,6 +21,10 @@ func run(main) -> void:
 		while s.remaining > 0 and guard < 2000:
 			guard += 1
 			if not wrong_done:
+				for i in s.arrows.size():
+					if s.is_locked(i):
+						b._tap(i)
+						assert(not s.removed[i])
 				for i in s.arrows.size():
 					if not s.removed[i] and not s.is_free(i):
 						b._tap(i)
@@ -30,5 +39,5 @@ func run(main) -> void:
 			failures += 1
 			print("FAIL level ", n, " remaining ", s.remaining)
 		await get_tree().process_frame
-	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " failures=", failures)
+	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " +daily +20 challenges", " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)

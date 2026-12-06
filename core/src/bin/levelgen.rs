@@ -22,6 +22,15 @@ fn main() {
             std::fs::write(&out, serde_json::to_string(&levels).unwrap()).unwrap();
             eprintln!("wrote {} levels to {out}", levels.len());
         }
+        Some("shapes") => {
+            let out = args.get(2).cloned().unwrap_or_else(|| "shapes.json".into());
+            let v: Vec<_> = arrow_core::shapes::SHAPES
+                .iter()
+                .map(|s| serde_json::json!({"name": s.name, "title": s.title, "rows": s.rows}))
+                .collect();
+            std::fs::write(&out, serde_json::to_string(&v).unwrap()).unwrap();
+            eprintln!("wrote {} shapes to {out}", v.len());
+        }
         Some("show") => {
             let n: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
             let l = pack::make_level(n);

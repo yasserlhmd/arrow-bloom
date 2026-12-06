@@ -26,6 +26,8 @@ pub struct GenParams {
     pub max_len: usize,
     pub chains: usize,
     pub coins: usize,
+    pub two_way: usize,
+    pub locks: usize,
 }
 
 impl Default for GenParams {
@@ -39,6 +41,8 @@ impl Default for GenParams {
             max_len: 5,
             chains: 0,
             coins: 0,
+            two_way: 0,
+            locks: 0,
         }
     }
 }
@@ -135,7 +139,7 @@ pub fn generate(p: &GenParams) -> Level {
         for x in 0..w {
             if let Some(d) = dir[idx(x, y)] {
                 owner[idx(x, y)] = arrows.len() as i32;
-                arrows.push(Arrow { cells: vec![[x, y]], dir: d, kind: Kind::Normal });
+                arrows.push(Arrow { cells: vec![[x, y]], dir: d, kind: Kind::Normal, two_way: false, key: None });
             }
         }
     }
@@ -248,6 +252,55 @@ pub fn generate(p: &GenParams) -> Level {
         }
     }
 
+    // Two-way arrows: any arrow of 2+ cells (an extra exit only makes it easier
+    // to free, so the board stays solvable).
+    let mut order3: Vec<usize> = (0..arrows.len()).filter(|&i| arrows[i].cells.len() >= 2).collect();
+    rng.shuffle(&mut order3);
+    for &i in order3.iter().take(p.two_way) {
+        if arrows[i].kind == Kind::Normal {
+            arrows[i].two_way = true;
+        }
+    }
+
+    // Locks: a locked arrow's key must leave in an earlier wave, so a valid
+    // order still exists (every dependency points to an earlier wave).
+    if p.locks > 0 {
+        if let Some(wave) = crate::solver::waves(&crate::Level {
+            id: 0, name: String::new(), shape: String::new(), seed: 0, width: w, height: h,
+            mask: Vec::new(), arrows: arrows.clone(), difficulty: 0.0, stats: Default::default(),
+        }) {
+            let mut cands: Vec<usize> = (0..arrows.len())
+                .filter(|&i| wave[i] >= 1 && arrows[i].kind == Kind::Normal && !arrows[i].two_way)
+                .collect();
+            rng.shuffle(&mut cands);
+            let mut used_keys: Vec<usize> = Vec::new();
+            let mut placed = 0;
+            for &l in &cands {
+                if placed >= p.locks {
+                    break;
+                }
+                let keys: Vec<usize> = (0..arrows.len())
+                    .filter(|&k| k != l && wave[k] < wave[l] && arrows[k].key.is_none() && !used_keys.contains(&k))
+                    .collect();
+                if keys.is_empty() {
+                    continue;
+                }
+                // Prefer a far-away key so the player has to look around.
+                let lh = arrows[l].head();
+                let k = *keys
+                    .iter()
+                    .max_by_key(|&&k| {
+                        let kh = arrows[k].head();
+                        (kh[0] - lh[0]).abs() + (kh[1] - lh[1]).abs() + (rng.f32() * 3.0) as i32
+                    })
+                    .unwrap();
+                arrows[l].key = Some(k);
+                used_keys.push(k);
+                placed += 1;
+            }
+        }
+    }
+
     let mut level = Level {
         id: 0,
         name: String::new(),
@@ -282,6 +335,8 @@ mod tests {
                     noise: (seed % 5) as f32 * 0.5,
                     chains: 1,
                     coins: 1,
+                    two_way: 3,
+                    locks: 2,
                     ..Default::default()
                 };
                 let l = generate(&p);

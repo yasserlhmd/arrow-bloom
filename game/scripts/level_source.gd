@@ -26,22 +26,55 @@ static func _init_source() -> void:
 			_pack = parsed
 
 
+## Web build: arrow_core compiled to plain WebAssembly, loaded by the page.
+static func _web_ready() -> bool:
+	return OS.has_feature("web") and bool(JavaScriptBridge.eval("!!(window.ArrowCoreWeb && window.ArrowCoreWeb.ready)", true))
+
+
 static func backend() -> String:
 	_init_source()
-	return "Rust core (GDExtension)" if _core else "Rust-built level pack"
+	if _core:
+		return "Rust core (GDExtension)"
+	if _web_ready():
+		return "Rust core (WebAssembly)"
+	return "Rust-built level pack"
 
 
 static func count() -> int:
 	_init_source()
-	return 999 if _core else _pack.size()
+	return 999 if (_core or _web_ready()) else _pack.size()
+
+
+static func _parse(json) -> Dictionary:
+	var parsed = JSON.parse_string(str(json))
+	return parsed if parsed is Dictionary else {}
 
 
 static func get_level(n: int) -> Dictionary:
 	_init_source()
 	if _core:
-		var parsed = JSON.parse_string(_core.call("make_level", n))
-		if parsed is Dictionary:
-			return parsed
+		var l := _parse(_core.call("make_level", n))
+		if not l.is_empty():
+			return l
+	elif _web_ready() and n > _pack.size():
+		var l := _parse(JavaScriptBridge.eval("ArrowCoreWeb.makeLevel(%d)" % n, true))
+		if not l.is_empty():
+			return l
 	if n >= 1 and n <= _pack.size():
 		return _pack[n - 1]
 	return {}
+
+
+## Daily puzzles and friend challenges: a board from any seed.
+static func get_seeded(seed: int, name: String) -> Dictionary:
+	_init_source()
+	var l := {}
+	if _core:
+		l = _parse(_core.call("make_seeded", seed))
+	elif _web_ready():
+		l = _parse(JavaScriptBridge.eval("ArrowCoreWeb.makeSeeded(%d, %d)" % [seed >> 32, seed & 0xFFFFFFFF], true))
+	if l.is_empty() and not _pack.is_empty():
+		# No Rust available: fall back to a pack level picked by the seed.
+		l = _pack[30 + seed % maxi(1, _pack.size() - 30)].duplicate(true)
+	l["name"] = name
+	return l

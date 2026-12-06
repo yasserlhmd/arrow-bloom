@@ -24,6 +24,13 @@ impl ArrowCore {
         GString::from(serde_json::to_string(&level).unwrap_or_default().as_str())
     }
 
+    /// A board from a free seed (daily puzzle, friend challenge), as JSON.
+    #[func]
+    fn make_seeded(&self, seed: i64) -> GString {
+        let level = pack::make_seeded(seed as u64, "");
+        GString::from(serde_json::to_string(&level).unwrap_or_default().as_str())
+    }
+
     /// A one-off board. `shape` is a picture name ("heart", "cat"...) or
     /// "rect" with the given width and height.
     #[func]

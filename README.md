@@ -9,15 +9,22 @@ arrow is in its path it bounces back and you lose a heart. Clear the board to wi
 |---|---|
 | `core/` | Rust puzzle core (`arrow_core`): removal-order generator, solver, difficulty score, level progression, picture masks. `cargo test -p arrow_core` |
 | `core/src/bin/levelgen.rs` | CLI: `levelgen pack 120 game/levels/levels.json` builds the level pack; `levelgen show 12` prints a level |
-| `gdext/` | GDExtension bridge exposing `ArrowCore` to Godot (`make_level`, `generate`, `is_solvable`) |
+| `gdext/` | GDExtension bridge exposing `ArrowCore` to Godot (`make_level`, `make_seeded`, `generate`, `is_solvable`) |
+| `web/` | Same core compiled to plain WebAssembly (`arrow_core.wasm`, ~110 KB) for the web build, called through `JavaScriptBridge` |
 | `game/` | Godot 4.5+ project (GDScript UI and runtime rules) |
 | `tools/split_wasm.py` | Packs the web export for hosts with file-type and size limits |
 
 ## How levels flow
 
-`arrow_core::pack::make_level(n)` is deterministic. Native builds with the
-GDExtension generate levels on the device (no level cap). The web build, which
-has no GDExtension, loads `game/levels/levels.json`, built by the same Rust code.
+`arrow_core::pack::make_level(n)` and `make_seeded(seed)` are deterministic.
+Native builds call them through the GDExtension; the web build calls the same
+code compiled to WebAssembly. Levels 1-120 also ship as `game/levels/levels.json`
+as a fallback. Daily puzzles use the date as seed (YYYYMMDD); friend challenges
+use a 6-digit code, so everyone with the code gets the same board.
+
+Special pieces: chain (orange, clears touching arrows), coin (gold), two-way
+(blue, two heads, tap the end you want, from level 15) and lock/key (purple,
+from level 30; the key always leaves in an earlier wave, so boards stay solvable).
 
 ## Build and test
 
@@ -27,11 +34,23 @@ cargo run -p arrow_core --release --bin levelgen -- pack 120 game/levels/levels.
 cargo build -p arrow_gdext --release && cp target/release/libarrow_gdext.so game/bin/
 godot --headless --path game -- --smoke           # plays all 120 levels automatically
 godot --headless --path game --export-release Web ../build/web/index.html
-python3 tools/split_wasm.py build/web             # only needed for Claude artifact hosting
+cargo build -p arrow_web --release --target wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
+python3 tools/split_wasm.py build/web             # adds the wasm loader; packs files for Claude artifact hosting
 ```
 
 Godot 4.7.1 was used. Web export uses the no-threads template, so no special
-server headers are needed. On the web you can jump to a level with `#level-12`.
+server headers are needed. Web links: `#level-12`, `#daily`, `#c-482193` (challenge).
+
+## Android build (on your computer)
+
+The cloud workspace can't download the Android SDK, so build the APK locally:
+1. Install Android Studio (gives SDK + emulator) and Godot 4.7 with export templates.
+2. Godot: Editor Settings > Export > Android: set the SDK path (Java 17+ is bundled with Android Studio).
+3. Optional Rust on Android: `rustup target add aarch64-linux-android x86_64-linux-android`,
+   `cargo install cargo-ndk`, then `cargo ndk -t arm64-v8a -o game/bin/android build -p arrow_gdext --release`.
+   Without it the APK still plays the 120-level pack.
+4. Project > Export > Android (preset included) > Export Project, or start an emulator and press the Android one-click deploy button.
 
 ## Testing without a phone
 
@@ -43,5 +62,5 @@ server headers are needed. On the web you can jump to a level with `#level-12`.
 
 ## Not in this MVP yet
 
-Ads and purchases are stubs (no SDK, nothing charged). Two-way and locked arrows,
-daily puzzle, albums screen, friend challenge, analytics and Android/iOS exports are next.
+Ads and purchases are stubs (no SDK, nothing charged). Analytics, themes shop,
+level editor and store builds are next.

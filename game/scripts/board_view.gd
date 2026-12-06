@@ -6,15 +6,17 @@ signal wrong_tap(arrow: int, repeated: bool)
 signal escaped(ids: Array, cells: int, coin_arrows: int, chain: bool)
 signal cleared
 signal touched
+signal locked_tap(arrow: int)
 
 const PICTURE_COLORS := {
-	"heart": Color("#E5484D"), "house": Color("#C8553D"), "fish": Color("#2F80ED"),
+	"heart": Color("#E5484D"), "house": Color("#C8553D"), "fish": Color("#0F9D8F"),
 	"tree": Color("#2E9E5B"), "cat": Color("#8E6C8A"), "diamond": Color("#12A4B6"),
 	"mushroom": Color("#D1495B"), "star": Color("#F2A900"), "cup": Color("#8D6E63"),
 	"rocket": Color("#5B6CFF"),
 }
 const CHAIN_COLOR := Color("#FF7A3D")
 const COIN_COLOR := Color("#E9B10A")
+const TWO_WAY_COLOR := Color("#2F80ED")
 const HINT_COLOR := Color("#22C08A")
 const ERROR_COLOR := Color("#E5484D")
 
@@ -30,6 +32,8 @@ var origin := Vector2.ZERO
 
 var anims := {}    # arrow -> {type: "escape"/"bounce"/"pop", t, dur, dist}
 var flashes := {}  # arrow -> seconds left
+var lock_shake := {} # arrow -> seconds left
+const LOCK_COLOR := Color("#8B5CF6")
 var hint_arrow := -1
 var hint_time := 0.0
 var shake := 0.0
@@ -50,6 +54,7 @@ func load_level(l: Dictionary, dark: bool) -> void:
 	set_theme_colors(dark)
 	anims.clear()
 	flashes.clear()
+	lock_shake.clear()
 	hint_arrow = -1
 	reveal = -1.0
 	last_wrong = -1
@@ -94,6 +99,11 @@ func _process(delta: float) -> void:
 		dirty = true
 		if a["t"] >= a["dur"]:
 			anims.erase(i)
+	for i in lock_shake.keys():
+		lock_shake[i] -= delta
+		dirty = true
+		if lock_shake[i] <= 0:
+			lock_shake.erase(i)
 	for i in flashes.keys():
 		flashes[i] -= delta
 		dirty = true
@@ -119,7 +129,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		var i := _pick(event.position)
 		if i >= 0:
-			_tap(i)
+			_tap(i, _end_for(i, event.position))
 		accept_event()
 
 
@@ -144,13 +154,41 @@ func _pick(p: Vector2) -> int:
 	return best
 
 
-func _tap(i: int) -> void:
+## end: 0 = head, 1 = tail, -1 = pick a free end automatically.
+## For two-way arrows: tapping on the head or tail cell picks that end.
+func _end_for(i: int, p: Vector2) -> int:
+	var a: Dictionary = state.arrows[i]
+	if not a["two_way"]:
+		return 0
+	var rel := (p - origin) / cell
+	var c := Vector2i(floori(rel.x), floori(rel.y))
+	if c == a["cells"][-1]:
+		return 0
+	if c == a["cells"][0]:
+		return 1
+	return -1
+
+
+func _tap(i: int, end := -1) -> void:
 	if anims.has(i):
 		return
-	var b := state.blocker(i)
+	var a: Dictionary = state.arrows[i]
+	if state.is_locked(i):
+		flashes[a["key"]] = 0.8
+		lock_shake[i] = 0.4
+		Sfx.play("thud")
+		locked_tap.emit(i)
+		return
+	var tail := false
+	if a["two_way"]:
+		if end == -1:
+			tail = state.blocker(i).size() > 0 and state.blocker(i, true).is_empty()
+		else:
+			tail = end == 1
+	var b := state.blocker(i, tail)
 	if not b.is_empty():
 		var dist: int = b[1]
-		anims[i] = {"type": "bounce", "t": 0.0, "dur": 0.22 + dist * 0.04, "dist": dist}
+		anims[i] = {"type": "bounce", "t": 0.0, "dur": 0.22 + dist * 0.04, "dist": dist, "tail": tail}
 		flashes[b[0]] = 0.45
 		flashes[i] = 0.45
 		shake = 0.35
@@ -168,7 +206,7 @@ func _tap(i: int) -> void:
 			gone.append(n)
 	var cells := 0
 	var coins := 0
-	var exit_d := state.exit_distance(i)
+	var exit_d := state.exit_distance(i, tail)
 	for g in gone:
 		state.remove(g)
 		cells += int(state.arrows[g]["len"])
@@ -176,7 +214,7 @@ func _tap(i: int) -> void:
 			coins += 1
 		if g == i:
 			var total := float(state.arrows[g]["len"] + exit_d + state.w + state.h)
-			anims[g] = {"type": "escape", "t": 0.0, "dur": 0.28 + total * 0.012, "dist": total}
+			anims[g] = {"type": "escape", "t": 0.0, "dur": 0.28 + total * 0.012, "dist": total, "tail": tail}
 		else:
 			anims[g] = {"type": "pop", "t": 0.0, "dur": 0.4, "dist": 0.0}
 	if hint_arrow in gone:
@@ -234,6 +272,8 @@ func _arrow_color(i: int) -> Color:
 	var c := ink
 	if level.get("shape", "rect") != "rect":
 		c = accent.lerp(ink, 0.25)
+	if state.arrows[i]["two_way"]:
+		c = TWO_WAY_COLOR
 	if kind == "Chain":
 		c = CHAIN_COLOR
 	elif kind == "Coin":
@@ -258,6 +298,29 @@ func _path_pos(cells: Array, d: Vector2, u: float) -> Vector2:
 	return Vector2(cells[k]).lerp(Vector2(cells[k + 1]), u - k)
 
 
+func _draw_head(at: Vector2, d: Vector2, col: Color, scale: float) -> void:
+	var perp := Vector2(-d.y, d.x)
+	var tip := at + d * cell * 0.36 * scale
+	var base := at - d * cell * 0.06
+	draw_colored_polygon(PackedVector2Array([tip, base + perp * cell * 0.3 * scale, base - perp * cell * 0.3 * scale]), col)
+
+
+func _draw_lock(at: Vector2, col: Color, open: bool) -> void:
+	var r := cell * 0.2
+	draw_rect(Rect2(at - Vector2(r, r * 0.55), Vector2(r * 2, r * 1.5)), col)
+	var lift := r * 0.5 if open else 0.0
+	draw_arc(at - Vector2(0, r * 0.55 + lift), r * 0.7, PI, TAU, 12, col, r * 0.35)
+	draw_circle(at + Vector2(0, r * 0.15), r * 0.25, Color(1, 1, 1, col.a))
+
+
+func _draw_key(at: Vector2, col: Color) -> void:
+	var r := cell * 0.13
+	draw_circle(at - Vector2(r * 1.2, 0), r * 1.1, col)
+	draw_circle(at - Vector2(r * 1.2, 0), r * 0.45, Color(1, 1, 1, col.a))
+	draw_line(at - Vector2(r * 0.2, 0), at + Vector2(r * 2.2, 0), col, r * 0.7)
+	draw_line(at + Vector2(r * 1.6, 0), at + Vector2(r * 1.6, r * 1.0), col, r * 0.6)
+
+
 func _draw_arrow(i: int) -> void:
 	var a: Dictionary = state.arrows[i]
 	var cells: Array = a["cells"]
@@ -268,6 +331,10 @@ func _draw_arrow(i: int) -> void:
 	var scale := 1.0
 	if anims.has(i):
 		var an: Dictionary = anims[i]
+		if an.get("tail", false):
+			cells = cells.duplicate()
+			cells.reverse()
+			d = Vector2(a["tail_dir"])
 		var t: float = an["t"] / an["dur"]
 		match an["type"]:
 			"escape":
@@ -280,6 +347,9 @@ func _draw_arrow(i: int) -> void:
 				alpha = 1.0 - t
 				scale = 1.0 + t * 0.6
 	var col := _arrow_color(i)
+	var locked_now := state.is_locked(i)
+	if locked_now:
+		col = col.lerp(dot, 0.45)
 	col.a *= alpha
 	var width := cell * 0.26 * scale
 
@@ -298,13 +368,15 @@ func _draw_arrow(i: int) -> void:
 		draw_polyline(pts, col, width, true)
 	for p in pts:
 		draw_circle(p, width * 0.5, col)
-
-	# Arrowhead.
-	var perp := Vector2(-d.y, d.x)
-	var tip := head + d * cell * 0.36 * scale
-	var base := head - d * cell * 0.06
-	var tri := PackedVector2Array([tip, base + perp * cell * 0.3 * scale, base - perp * cell * 0.3 * scale])
-	draw_colored_polygon(tri, col)
+	_draw_head(head, d, col, scale)
+	if a["two_way"]:
+		# Second head at the tail end, pointing away from the body.
+		var tail_p := pts[0]
+		var back := (pts[0] - pts[1]).normalized() if pts.size() >= 2 else -d
+		_draw_head(tail_p, back, col, scale)
+		# A white stripe along the body marks it as one two-headed arrow.
+		if pts.size() >= 2:
+			draw_polyline(pts, Color(1, 1, 1, 0.55 * alpha), width * 0.22, true)
 
 	# Markers for special arrows.
 	var kind: String = a["kind"]
@@ -315,3 +387,23 @@ func _draw_arrow(i: int) -> void:
 	elif kind == "Chain":
 		for p in pts:
 			draw_circle(p, width * 0.22, Color(1, 1, 1, alpha * 0.85))
+	if a["key"] >= 0 and (locked_now or anims.has(i)):
+		var wob := 0.0
+		if lock_shake.has(i):
+			wob = sin(lock_shake[i] * 60.0) * cell * 0.06
+		var lc := LOCK_COLOR
+		lc.a = alpha
+		draw_circle(mid + Vector2(wob, 0), cell * 0.32, Color(1, 1, 1, alpha * 0.95))
+		_draw_lock(mid + Vector2(wob, 0), lc, not locked_now)
+	if _is_key(i):
+		var kc := LOCK_COLOR
+		kc.a = alpha
+		draw_circle(mid, cell * 0.3, Color(1, 1, 1, alpha * 0.95))
+		_draw_key(mid, kc)
+
+
+func _is_key(i: int) -> bool:
+	for j in state.arrows.size():
+		if state.arrows[j]["key"] == i and not state.removed[j]:
+			return true
+	return false

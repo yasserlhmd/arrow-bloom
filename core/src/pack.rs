@@ -54,6 +54,8 @@ fn params_for(n: u32, seed: u64) -> (GenParams, String) {
         max_len: (2 + n / 6).min(8) as usize,
         chains: if n >= 25 && n % 3 == 0 { 2 } else if n >= 10 && n % 2 == 0 { 1 } else { 0 },
         coins: if n >= 5 { 1 + (n as usize / 30).min(2) } else { 0 },
+        two_way: if n >= 15 { 1 + (n as usize / 25).min(3) } else { 0 },
+        locks: if n >= 35 { 1 + (n as usize / 50).min(2) } else if n >= 30 && n % 2 == 1 { 1 } else { 0 },
     };
     (p, shape)
 }
@@ -83,6 +85,27 @@ pub fn make_level(n: u32) -> Level {
     } else {
         format!("{album} {}", (n - 1) % 10 + 1)
     };
+    l
+}
+
+/// A board from a free seed, for the daily puzzle and friend challenges.
+/// Uses mid-game settings and picks a picture or rectangle from the seed.
+pub fn make_seeded(seed: u64, name: &str) -> Level {
+    let mut rng = crate::rng::Rng::new(seed ^ 0xA11CE);
+    let n = 30 + rng.range(0, 50) as u32;
+    let picture = rng.range(0, 2) > 0;
+    let (mut p, mut shape) = params_for(n, seed);
+    if picture {
+        let s = &SHAPES[rng.range(0, SHAPES.len() - 1)];
+        p.mask = s.rows.iter().map(|r| r.to_string()).collect();
+        shape = s.name.to_string();
+    }
+    p.chains = rng.range(0, 2);
+    p.locks = rng.range(0, 2);
+    let mut l = generate(&p);
+    l.shape = shape;
+    l.id = 0;
+    l.name = name.to_string();
     l
 }
 

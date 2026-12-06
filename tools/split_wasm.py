@@ -51,6 +51,21 @@ shim = """<script>
 </script>
 """ % entries
 
+# arrow_core (Rust) as plain WebAssembly, for live level generation on the web.
+shim += """<script>
+window.ArrowCoreWeb = { ready: false };
+fetch('arrow_core.wasm').then(function (r) { return r.arrayBuffer(); })
+  .then(function (b) { return WebAssembly.instantiate(b, {}); })
+  .then(function (m) {
+    var e = m.instance.exports, dec = new TextDecoder();
+    function get(n) { return dec.decode(new Uint8Array(e.memory.buffer, e.out_ptr(), n)); }
+    window.ArrowCoreWeb.makeLevel = function (n) { return get(e.make_level(n)); };
+    window.ArrowCoreWeb.makeSeeded = function (hi, lo) { return get(e.make_seeded(hi >>> 0, lo >>> 0)); };
+    window.ArrowCoreWeb.ready = true;
+  }).catch(function (err) { console.warn('ArrowCoreWeb unavailable', err); });
+</script>
+"""
+
 html_path = os.path.join(d, "index.html")
 html = open(html_path).read()
 html = html.replace('<script src="index.js"></script>', shim + '<script src="index.js"></script>', 1)

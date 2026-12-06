@@ -23,7 +23,15 @@ func setup(level: Dictionary) -> void:
 		for c in a["cells"]:
 			cells.append(Vector2i(int(c[0]), int(c[1])))
 		var idx := arrows.size()
-		arrows.append({"cells": cells, "dir": DIRS[a["dir"]], "kind": a.get("kind", "Normal"), "len": cells.size()})
+		var tail_dir := Vector2i.ZERO
+		if cells.size() >= 2:
+			tail_dir = cells[0] - cells[1]
+		var key = a.get("key", null)
+		arrows.append({
+			"cells": cells, "dir": DIRS[a["dir"]], "kind": a.get("kind", "Normal"), "len": cells.size(),
+			"two_way": bool(a.get("two_way", false)) and cells.size() >= 2, "tail_dir": tail_dir,
+			"key": -1 if key == null else int(key),
+		})
 		for c in cells:
 			occ[c.y * w + c.x] = idx
 	removed.clear()
@@ -43,10 +51,11 @@ func occupant(c: Vector2i) -> int:
 
 
 ## Returns [blocker_index, free_cells_before_it], or [] if the path is clear.
-func blocker(i: int) -> Array:
+## tail = true checks the tail end of a two-way arrow.
+func blocker(i: int, tail := false) -> Array:
 	var a: Dictionary = arrows[i]
-	var d: Vector2i = a["dir"]
-	var c: Vector2i = a["cells"][-1]
+	var d: Vector2i = a["tail_dir"] if tail else a["dir"]
+	var c: Vector2i = a["cells"][0] if tail else a["cells"][-1]
 	var dist := 0
 	while true:
 		c += d
@@ -59,11 +68,16 @@ func blocker(i: int) -> Array:
 	return []
 
 
-## Free cells from the head to the board edge.
-func exit_distance(i: int) -> int:
+func is_locked(i: int) -> bool:
+	var k: int = arrows[i]["key"]
+	return k >= 0 and not removed[k]
+
+
+## Free cells from the head (or tail) to the board edge.
+func exit_distance(i: int, tail := false) -> int:
 	var a: Dictionary = arrows[i]
-	var d: Vector2i = a["dir"]
-	var c: Vector2i = a["cells"][-1]
+	var d: Vector2i = a["tail_dir"] if tail else a["dir"]
+	var c: Vector2i = a["cells"][0] if tail else a["cells"][-1]
 	var n := 0
 	while in_bounds(c + d):
 		c += d
@@ -72,7 +86,9 @@ func exit_distance(i: int) -> int:
 
 
 func is_free(i: int) -> bool:
-	return not removed[i] and blocker(i).is_empty()
+	if removed[i] or is_locked(i):
+		return false
+	return blocker(i).is_empty() or (arrows[i]["two_way"] and blocker(i, true).is_empty())
 
 
 func free_arrows() -> Array[int]:
@@ -102,7 +118,7 @@ func neighbours(i: int) -> Array[int]:
 	return out
 
 
-## The free arrow whose removal unblocks the most others.
+## The free arrow whose removal unblocks the most others (keys count too).
 func best_hint() -> int:
 	var free := free_arrows()
 	if free.is_empty():
@@ -116,6 +132,9 @@ func best_hint() -> int:
 		var b := blocker(j)
 		if not b.is_empty() and counts.has(b[0]):
 			counts[b[0]] += 1
+		var k: int = arrows[j]["key"]
+		if counts.has(k):
+			counts[k] += 2
 	var best := free[0]
 	for f in free:
 		if counts[f] > counts[best]:

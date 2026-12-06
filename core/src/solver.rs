@@ -12,6 +12,8 @@ pub enum TapResult {
     Blocked { blocker: usize, distance: i32 },
     /// The arrow was already gone.
     Gone,
+    /// The arrow is locked until its key arrow leaves.
+    Locked,
 }
 
 /// Mutable play state over an immutable level.
@@ -50,8 +52,25 @@ impl<'a> Board<'a> {
     /// First arrow on `i`'s head ray, with the number of free cells before it.
     pub fn blocker(&self, i: usize) -> Option<(usize, i32)> {
         let a = &self.level.arrows[i];
-        let (dx, dy) = a.dir.delta();
-        let [mut x, mut y] = a.head();
+        self.ray_blocker(a.head(), a.dir)
+    }
+
+    /// First arrow on the tail ray of a two-way arrow.
+    pub fn tail_blocker(&self, i: usize) -> Option<(usize, i32)> {
+        let a = &self.level.arrows[i];
+        match a.tail_dir() {
+            Some(d) => self.ray_blocker(a.cells[0], d),
+            None => Some((i, 0)),
+        }
+    }
+
+    pub fn is_locked(&self, i: usize) -> bool {
+        matches!(self.level.arrows[i].key, Some(k) if !self.removed[k])
+    }
+
+    fn ray_blocker(&self, from: [i32; 2], d: crate::Dir) -> Option<(usize, i32)> {
+        let (dx, dy) = d.delta();
+        let [mut x, mut y] = from;
         let mut dist = 0;
         loop {
             x += dx;
@@ -67,7 +86,10 @@ impl<'a> Board<'a> {
     }
 
     pub fn is_free(&self, i: usize) -> bool {
-        !self.removed[i] && self.blocker(i).is_none()
+        if self.removed[i] || self.is_locked(i) {
+            return false;
+        }
+        self.blocker(i).is_none() || (self.level.arrows[i].two_way && self.tail_blocker(i).is_none())
     }
 
     pub fn free_arrows(&self) -> Vec<usize> {
@@ -104,7 +126,11 @@ impl<'a> Board<'a> {
         if self.removed[i] {
             return TapResult::Gone;
         }
-        if let Some((blocker, distance)) = self.blocker(i) {
+        if self.is_locked(i) {
+            return TapResult::Locked;
+        }
+        if !self.is_free(i) {
+            let (blocker, distance) = self.blocker(i).unwrap();
             return TapResult::Blocked { blocker, distance };
         }
         let mut gone = vec![i];
@@ -147,6 +173,26 @@ pub fn solve(level: &Level) -> Option<Vec<usize>> {
         }
     }
     Some(order)
+}
+
+/// Wave index (0-based) of each arrow when all free arrows leave together.
+/// None if the level is stuck.
+pub fn waves(level: &Level) -> Option<Vec<usize>> {
+    let mut b = Board::new(level);
+    let mut wave = vec![usize::MAX; level.arrows.len()];
+    let mut w = 0;
+    while b.remaining > 0 {
+        let free = b.free_arrows();
+        if free.is_empty() {
+            return None;
+        }
+        for f in free {
+            b.remove(f);
+            wave[f] = w;
+        }
+        w += 1;
+    }
+    Some(wave)
 }
 
 /// Fast solvability check for an arrangement that isn't a full Level yet.

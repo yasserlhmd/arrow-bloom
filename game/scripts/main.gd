@@ -7,6 +7,13 @@ const MAX_HEARTS := 3
 const IDLE_HINT_SECONDS := 9.0
 
 var level_no := 1
+var mode := "level"      # "level", "daily" or "challenge"
+var challenge_code := 0
+var elapsed := 0.0
+var album: Control
+var album_grid: GridContainer
+var album_count: Label
+var shapes: Array = []
 var hearts := MAX_HEARTS
 var hearts_lost := 0
 var earned := 0
@@ -41,6 +48,7 @@ func _ready() -> void:
 	_build_home()
 	_build_select()
 	_build_play()
+	_build_album()
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
@@ -57,6 +65,10 @@ func _ready() -> void:
 		var h := str(JavaScriptBridge.eval("location.hash", true))
 		if h.begins_with("#level-") and h.substr(7).is_valid_int():
 			_start_level(clampi(int(h.substr(7)), 1, LevelSource.count()))
+		elif h == "#daily":
+			_start_daily.call_deferred()
+		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
+			_start_challenge.call_deferred(int(h.substr(3)))
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -134,7 +146,7 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 
 
 func _show(screen: Control) -> void:
-	for s in [home, select, play]:
+	for s in [home, select, play, album]:
 		s.visible = (s == screen)
 	overlay.visible = false
 	if screen == home:
@@ -162,6 +174,7 @@ func _toast(text: String) -> void:
 
 var home_play: Button
 var home_coins: Label
+var home_daily: Button
 
 func _build_home() -> void:
 	home = Control.new()
@@ -175,22 +188,36 @@ func _build_home() -> void:
 	v.add_theme_constant_override("separation", 26)
 	home.add_child(v)
 	var logo := LogoView.new()
-	logo.custom_minimum_size = Vector2(520, 260)
+	logo.custom_minimum_size = Vector2(520, 200)
 	v.add_child(logo)
-	v.add_child(_label("ARROW ESCAPE", 58))
-	v.add_child(_label("Tap an arrow. Clear the board.", 28))
-	home_coins = _label("", 28)
+	v.add_child(_label("ARROW ESCAPE", 56))
+	home_coins = _label("", 26)
 	v.add_child(home_coins)
 	home_play = _button("Play", func(): _start_level(int(Save.data["level"])), 40)
 	_accent_button(home_play, Color("#FF7A3D"))
 	v.add_child(home_play)
-	v.add_child(_button("Levels", func(): _refresh_select(); _show(select)))
-	v.add_child(_button("Shop", _open_shop))
-	v.add_child(_button("Light / dark", func():
+	home_daily = _button("Daily puzzle", _start_daily, 30)
+	_accent_button(home_daily, Color("#22A06B"))
+	v.add_child(home_daily)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("v_separation", 18)
+	v.add_child(g)
+	var items := [
+		["Challenge", _open_challenge], ["Album", _open_album],
+		["Levels", func(): _refresh_select(); _show(select)], ["Shop", _open_shop],
+	]
+	for it in items:
+		var b := _button(it[0], it[1], 28)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(b)
+	var theme_btn := _button("Light / dark", func():
 		dark = not dark
 		Save.data["dark"] = dark
 		Save.save()
-		_apply_theme()))
+		_apply_theme(), 24)
+	v.add_child(theme_btn)
 	info_label = _label("", 20)
 	info_label.modulate.a = 0.6
 	v.add_child(info_label)
@@ -199,6 +226,11 @@ func _build_home() -> void:
 func _refresh_home() -> void:
 	var n := int(Save.data["level"])
 	home_play.text = "Play  ·  Level %d" % n
+	var streak := Save.current_streak()
+	if Save.daily_done_today():
+		home_daily.text = "Daily done  ·  streak %d" % streak
+	else:
+		home_daily.text = "Daily puzzle" + ("  ·  streak %d" % streak if streak > 0 else "")
 	home_coins.text = "Coins %d   ·   Hints %d" % [Save.coins(), Save.hints()]
 	info_label.text = "MVP build · levels from: %s" % LevelSource.backend()
 
@@ -313,6 +345,7 @@ func _build_play() -> void:
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
 	board.touched.connect(func(): idle = 0.0)
+	board.locked_tap.connect(func(_i): _toast("Locked: clear the arrow with the key first"))
 
 	var bottom := HBoxContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -323,7 +356,7 @@ func _build_play() -> void:
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 24)
 	play.add_child(bottom)
-	var restart := _button("Restart", func(): _start_level(level_no), 30)
+	var restart := _button("Restart", _restart, 30)
 	restart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(restart)
 	hint_btn = _button("Hint", _use_hint, 30)
@@ -339,32 +372,71 @@ func _start_level(n: int) -> void:
 		_show(home)
 		return
 	level_no = n
+	mode = "level"
+	_start_board(l, "%d · %s" % [n, l["name"]])
+
+
+func _today_seed() -> int:
+	var d := Time.get_date_dict_from_system()
+	return d["year"] * 10000 + d["month"] * 100 + d["day"]
+
+
+func _start_daily() -> void:
+	var d := Time.get_date_dict_from_system()
+	const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	var l := LevelSource.get_seeded(_today_seed(), "Daily · %s %d" % [MONTHS[d["month"] - 1], d["day"]])
+	mode = "daily"
+	_start_board(l, l["name"])
+
+
+func _start_challenge(code: int) -> void:
+	challenge_code = clampi(code, 100000, 999999)
+	var l := LevelSource.get_seeded(challenge_code * 7919 + 13, "Challenge %d" % challenge_code)
+	mode = "challenge"
+	_start_board(l, l["name"])
+
+
+func _start_board(l: Dictionary, title: String) -> void:
+	var n := level_no
 	hearts = MAX_HEARTS
 	hearts_lost = 0
 	earned = 0
 	idle = 0.0
+	elapsed = 0.0
 	wrong_streak = 0
 	board.load_level(l, dark)
-	title_label.text = "%d · %s" % [n, l["name"]]
+	title_label.text = title
 	_refresh_hud()
 	_show(play)
 	hint_btn.scale = Vector2.ONE
-	if n == 1:
+	if mode == "level" and n == 1:
 		_toast("Tap an arrow whose path is clear")
-	elif l.get("shape", "rect") != "rect" and n < 20:
-		_toast("Picture board! Clear it to reveal the image")
-	elif _has_kind(l, "Chain") and not Save.data.get("seen_chain", false):
-		Save.data["seen_chain"] = true
-		Save.save()
+	elif _first_time(l, "Lock", "seen_lock"):
+		_toast("Purple locks open when their key arrow leaves")
+	elif _first_time(l, "TwoWay", "seen_two_way"):
+		_toast("Two-headed arrows can leave either way. Tap the end you want")
+	elif _first_time(l, "Chain", "seen_chain"):
 		_toast("Orange chain arrows take their neighbours with them")
-	elif _has_kind(l, "Coin") and not Save.data.get("seen_coin", false):
-		Save.data["seen_coin"] = true
-		Save.save()
+	elif _first_time(l, "Coin", "seen_coin"):
 		_toast("Gold arrows pay bonus coins")
+	elif l.get("shape", "rect") != "rect" and n < 20 and mode == "level":
+		_toast("Picture board! Clear it to add it to your album")
+
+
+func _first_time(l: Dictionary, k: String, flag: String) -> bool:
+	if Save.data.get(flag, false) or not _has_kind(l, k):
+		return false
+	Save.data[flag] = true
+	Save.save()
+	return true
 
 
 func _has_kind(l: Dictionary, k: String) -> bool:
 	for a in l["arrows"]:
+		if k == "Lock" and a.get("key", null) != null:
+			return true
+		if k == "TwoWay" and a.get("two_way", false):
+			return true
 		if a.get("kind", "") == k:
 			return true
 	return false
@@ -380,6 +452,7 @@ func _process(delta: float) -> void:
 	if not play.visible or overlay.visible or board.locked:
 		return
 	idle += delta
+	elapsed += delta
 	# Contextual hint offer: pulse the button when the player stalls.
 	if idle > IDLE_HINT_SECONDS or wrong_streak >= 2:
 		var k := 1.0 + 0.06 * sin(Time.get_ticks_msec() / 120.0)
@@ -441,24 +514,157 @@ func _on_escaped(_ids: Array, cells: int, coin_arrows: int, chain: bool) -> void
 	_refresh_hud()
 
 
+func _restart() -> void:
+	match mode:
+		"daily": _start_daily()
+		"challenge": _start_challenge(challenge_code)
+		_: _start_level(level_no)
+
+
 func _on_cleared() -> void:
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := 10 + (5 if hearts_lost == 0 else 0)
+	var shape: String = board.level.get("shape", "rect")
+	var picture := shape != "rect"
+	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
+	if picture:
+		Save.data["pictures"][shape] = true
+	var title := "Level %d complete" % level_no
+	var msg := "Board cleared"
+	if picture:
+		msg = "You revealed the %s!" % _shape_title(shape)
+		if new_picture:
+			msg += " New picture for your album."
+	var buttons := []
+	match mode:
+		"level":
+			Save.record_win(level_no, stars)
+			buttons = [["Next level", func(): _start_level(level_no + 1), Color("#FF7A3D")], ["Menu", func(): _show(home), null]]
+		"daily":
+			title = "Daily puzzle done"
+			if not Save.daily_done_today():
+				var streak := Save.record_daily()
+				bonus += 30 + 5 * mini(streak, 10)
+				msg = "Streak: %d day%s. Come back tomorrow for a new board." % [streak, "" if streak == 1 else "s"]
+			else:
+				msg = "Already counted today. New board tomorrow."
+			buttons = [["Menu", func(): _show(home), Color("#FF7A3D")]]
+		"challenge":
+			title = "Challenge %d cleared" % challenge_code
+			var share := "I cleared Arrow Escape challenge %d in %ds with %d star%s. Can you beat it? Open Challenge and enter %d." % [challenge_code, int(elapsed), stars, "" if stars == 1 else "s", challenge_code]
+			msg = "Time %ds. Send your friend this code: %d" % [int(elapsed), challenge_code]
+			buttons = [
+				["Copy challenge message", func():
+					DisplayServer.clipboard_set(share)
+					_toast("Copied. Paste it to a friend"), Color("#FF7A3D")],
+				["New challenge", func(): _start_challenge(randi_range(100000, 999999)), null],
+				["Menu", func(): _show(home), null],
+			]
 	earned += bonus
 	Save.add_coins(earned)
-	Save.record_win(level_no, stars)
+	Save.save()
 	Sfx.play("win")
-	var picture: bool = board.level.get("shape", "rect") != "rect"
-	var shape_title: String = String(board.level["name"]).get_slice("· ", 1) if picture else ""
-	var msg := "You revealed the %s!" % shape_title if picture else "Board cleared"
 	var earned_now := earned
 	earned = 0
 	_refresh_hud()
 	get_tree().create_timer(0.9).timeout.connect(func():
-		_panel("Level %d complete" % level_no, msg, stars, "+%d coins" % earned_now, [
-			["Next level", func(): _start_level(level_no + 1), Color("#FF7A3D")],
-			["Menu", func(): _show(home), null],
-		]))
+		_panel(title, msg, stars, "+%d coins" % earned_now, buttons))
+
+
+func _shape_title(shape: String) -> String:
+	for sh in _shapes():
+		if sh["name"] == shape:
+			return sh["title"]
+	return shape.capitalize()
+
+
+func _shapes() -> Array:
+	if shapes.is_empty():
+		var f := FileAccess.open("res://levels/shapes.json", FileAccess.READ)
+		if f:
+			var parsed = JSON.parse_string(f.get_as_text())
+			if parsed is Array:
+				shapes = parsed
+	return shapes
+
+
+# ---------------------------------------------------------------- challenge
+
+func _open_challenge() -> void:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	var input := LineEdit.new()
+	input.placeholder_text = "6-digit code"
+	input.max_length = 6
+	input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	input.add_theme_font_size_override("font_size", 30)
+	input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(input)
+	var go := _button("Play", func():
+		if input.text.is_valid_int() and input.text.length() == 6:
+			_start_challenge(int(input.text))
+		else:
+			_toast("Enter the 6-digit code your friend sent"), 28)
+	box.add_child(go)
+	_panel("Friend challenge", "Everyone with the same code gets the same board. Beat your friend's time and stars.", -1, "", [
+		["Start a new challenge", func(): _start_challenge(randi_range(100000, 999999)), Color("#FF7A3D")],
+		["Close", func(): overlay.visible = false, null],
+	], box)
+
+
+# ---------------------------------------------------------------- album
+
+func _build_album() -> void:
+	album = Control.new()
+	album.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(album)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 30
+	v.offset_right = -30
+	v.offset_top = 40
+	v.offset_bottom = -30
+	v.add_theme_constant_override("separation", 18)
+	album.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_child(_button("Back", func(): _show(home)))
+	var t := _label("Album", 40)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(t)
+	v.add_child(top)
+	album_count = _label("", 26)
+	v.add_child(album_count)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	album_grid = GridContainer.new()
+	album_grid.columns = 2
+	album_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	album_grid.add_theme_constant_override("h_separation", 18)
+	album_grid.add_theme_constant_override("v_separation", 18)
+	sc.add_child(album_grid)
+
+
+func _open_album() -> void:
+	for c in album_grid.get_children():
+		c.queue_free()
+	var got := 0
+	for sh in _shapes():
+		var card := PictureCard.new()
+		card.rows = sh["rows"]
+		card.title = sh["title"]
+		card.collected = Save.data["pictures"].has(sh["name"])
+		card.color = BoardView.PICTURE_COLORS.get(sh["name"], Color("#5B6CFF"))
+		card.ink = _ink()
+		card.custom_minimum_size = Vector2(0, 300)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		album_grid.add_child(card)
+		if card.collected:
+			got += 1
+	album_count.text = "%d of %d pictures collected. Clear picture boards to fill it." % [got, _shapes().size()]
+	_show(album)
 
 
 func _show_lose() -> void:
@@ -471,7 +677,7 @@ func _show_lose() -> void:
 			else:
 				_spend_earned(CONTINUE_PRICE)
 			_revive(), null])
-	buttons.append(["Restart (free)", func(): _start_level(level_no), null])
+	buttons.append(["Restart (free)", _restart, null])
 	_panel("Out of hearts", "That arrow was blocked. Keep going?", -1, "", buttons)
 
 
@@ -484,7 +690,7 @@ func _revive() -> void:
 
 # ---------------------------------------------------------------- overlays
 
-func _panel(title: String, body: String, stars: int, extra: String, buttons: Array) -> void:
+func _panel(title: String, body: String, stars: int, extra: String, buttons: Array, custom: Control = null) -> void:
 	for c in overlay.get_children():
 		c.queue_free()
 	var dim := ColorRect.new()
@@ -513,6 +719,8 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 		var e := _label(extra, 30)
 		e.add_theme_color_override("font_color", Color("#C99700"))
 		v.add_child(e)
+	if custom:
+		v.add_child(custom)
 	for b in buttons:
 		var btn := _button(b[0], b[1], 30)
 		if b[2] != null:
@@ -615,3 +823,35 @@ class StarsView extends Control:
 				var a := -PI / 2 + k * PI / 5
 				pts.append(c + Vector2(cos(a), sin(a)) * r)
 			draw_colored_polygon(pts, Color("#F2A900") if i < stars else Color(0.6, 0.6, 0.65, 0.35))
+
+
+class PictureCard extends Control:
+	var rows: Array = []
+	var title := ""
+	var collected := false
+	var color := Color.WHITE
+	var ink := Color.BLACK
+
+	func _draw() -> void:
+		var bg := Color(color, 0.12) if collected else Color(0.5, 0.5, 0.55, 0.12)
+		draw_rect(Rect2(Vector2.ZERO, size), bg)
+		var h := rows.size()
+		var w := 0
+		for r in rows:
+			w = maxi(w, String(r).length())
+		var area := Rect2(16, 16, size.x - 32, size.y - 80)
+		var c := minf(area.size.x / w, area.size.y / h)
+		var o := area.position + (area.size - Vector2(w, h) * c) / 2
+		for y in h:
+			var r: String = rows[y]
+			for x in r.length():
+				if r[x] == "#":
+					var rect := Rect2(o + Vector2(x, y) * c, Vector2(c, c)).grow(-c * 0.08)
+					if collected:
+						draw_rect(rect, color)
+					else:
+						draw_rect(rect, Color(0.55, 0.55, 0.6, 0.35), false, 1.5)
+		var font := get_theme_default_font()
+		var label := title if collected else "Locked: %s" % title
+		var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 26)
+		draw_string(font, Vector2((size.x - ts.x) / 2, size.y - 24), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink if collected else Color(ink, 0.5))

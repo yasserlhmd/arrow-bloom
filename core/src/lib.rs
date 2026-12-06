@@ -61,11 +61,31 @@ pub struct Arrow {
     pub dir: Dir,
     #[serde(default)]
     pub kind: Kind,
+    /// Two-way arrows can also leave tail-first (the player picks the end).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub two_way: bool,
+    /// Locked arrows can't move until the arrow with this index has left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<usize>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Arrow {
     pub fn head(&self) -> [i32; 2] {
         *self.cells.last().expect("arrow has at least one cell")
+    }
+
+    /// Direction the tail end travels when a two-way arrow leaves tail-first.
+    pub fn tail_dir(&self) -> Option<Dir> {
+        if self.cells.len() < 2 {
+            return None;
+        }
+        let (a, b) = (self.cells[0], self.cells[1]);
+        let d = (a[0] - b[0], a[1] - b[1]);
+        Dir::ALL.into_iter().find(|x| x.delta() == d)
     }
 }
 
