@@ -12,6 +12,7 @@ var level_no := 1
 var mode := "level"      # "level", "daily" or "challenge"
 var challenge_code := 0
 var elapsed := 0.0
+var tutorial_steps := -1
 var album: Control
 var album_grid: GridContainer
 var album_count: Label
@@ -349,6 +350,10 @@ func _build_play() -> void:
 	board.cleared.connect(_on_cleared)
 	board.touched.connect(func(): idle = 0.0)
 	board.locked_tap.connect(func(_i): _toast("Locked: clear the arrow with the key first"))
+	board.combo_reached.connect(func(n):
+		earned += 1
+		Sfx.play("coin")
+		_refresh_hud())
 
 	var bottom := HBoxContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -476,6 +481,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	hint_btn.scale = Vector2.ONE
 	if mode == "level" and n == 1:
 		_toast("Tap an arrow whose path is clear")
+		board.tutorial_arrow = board.state.best_hint()
+		tutorial_steps = 0
 	elif _first_time(l, "Lock", "seen_lock"):
 		_toast("Purple locks open when their key arrow leaves")
 	elif _first_time(l, "TwoWay", "seen_two_way"):
@@ -572,6 +579,17 @@ func _on_wrong(_arrow: int, repeated: bool) -> void:
 
 func _on_escaped(_ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
 	wrong_streak = 0
+	if tutorial_steps >= 0 and mode == "level" and level_no == 1:
+		tutorial_steps += 1
+		if tutorial_steps < 3 and board.state.remaining > 0:
+			board.tutorial_arrow = board.state.best_hint()
+			if tutorial_steps == 1:
+				_toast("Nice! Blocked arrows bounce back and cost a heart")
+		else:
+			tutorial_steps = -1
+			board.tutorial_arrow = -1
+			if board.state.remaining > 0:
+				_toast("Now find the free arrows yourself")
 	# Coins from arrow length: 1 coin per 5 cells, plus coin arrows.
 	earned += cells / 5 + coin_arrows * 5
 	if coin_arrows > 0:

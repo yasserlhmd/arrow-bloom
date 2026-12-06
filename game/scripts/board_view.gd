@@ -12,7 +12,8 @@ const PICTURE_COLORS := {
 	"heart": Color("#E5484D"), "house": Color("#C8553D"), "fish": Color("#0F9D8F"),
 	"tree": Color("#2E9E5B"), "cat": Color("#8E6C8A"), "diamond": Color("#12A4B6"),
 	"mushroom": Color("#D1495B"), "star": Color("#F2A900"), "cup": Color("#8D6E63"),
-	"rocket": Color("#5B6CFF"),
+	"rocket": Color("#5B6CFF"), "flower": Color("#E8589C"), "umbrella": Color("#7C4DFF"),
+	"crown": Color("#D4A017"), "anchor": Color("#1E5A8A"), "butterfly": Color("#F06A3C"),
 }
 const CHAIN_COLOR := Color("#FF7A3D")
 const COIN_COLOR := Color("#E9B10A")
@@ -39,6 +40,12 @@ var hint_time := 0.0
 var shake := 0.0
 var reveal := -1.0 # >= 0 after the board is cleared
 var xray := 0.0    # seconds of X-ray left
+var tutorial_arrow := -1  # arrow the tutorial hand points at
+var particles: Array = [] # {p: Vector2, v: Vector2, life: float, max: float, c: Color, r: float}
+var combo := 0
+var combo_timer := 0.0
+var floaters: Array = []  # {text, p, life}
+signal combo_reached(n: int)
 var last_wrong := -1
 var locked := false
 var _time := 0.0
@@ -58,6 +65,10 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	set_palette(palette)
 	anims.clear()
 	flashes.clear()
+	particles.clear()
+	floaters.clear()
+	combo = 0
+	tutorial_arrow = -1
 	lock_shake.clear()
 	hint_arrow = -1
 	reveal = -1.0
@@ -87,6 +98,31 @@ func magnet() -> int:
 ## X-ray booster: draw every arrow's path for a few seconds.
 func start_xray(seconds := 5.0) -> void:
 	xray = seconds
+
+
+func _burst(i: int, count: int) -> void:
+	var a: Dictionary = state.arrows[i]
+	var col := _arrow_color(i)
+	var head := _center(Vector2(a["cells"][-1]))
+	var d := Vector2(a["dir"])
+	for k in count:
+		var ang := randf_range(-1.2, 1.2)
+		var v := d.rotated(ang) * randf_range(2.0, 6.0) * cell
+		particles.append({"p": head, "v": v, "life": 0.5, "max": 0.5, "c": col, "r": cell * randf_range(0.05, 0.1)})
+
+
+## Sparkles from random picture cells while the picture blooms.
+func bloom_sparkles() -> void:
+	var cells: Array[Vector2] = []
+	for y in state.h:
+		for x in state.w:
+			if mask[y * state.w + x]:
+				cells.append(Vector2(x, y))
+	for k in mini(40, cells.size()):
+		var c: Vector2 = cells[randi() % cells.size()]
+		var p := _center(c)
+		particles.append({"p": p, "v": Vector2.from_angle(randf() * TAU) * cell * randf_range(1.0, 3.0),
+			"life": 0.9, "max": 0.9, "c": Color(1, 1, 1, 0.9).lerp(accent, 0.3), "r": cell * 0.08})
 
 
 func show_hint() -> int:
@@ -136,6 +172,23 @@ func _process(delta: float) -> void:
 		dirty = true
 	if xray > 0:
 		xray = maxf(0.0, xray - delta)
+		dirty = true
+	if tutorial_arrow >= 0:
+		dirty = true
+	if combo_timer > 0:
+		combo_timer -= delta
+		if combo_timer <= 0:
+			combo = 0
+	for p in particles:
+		p["life"] -= delta
+		p["p"] += p["v"] * delta
+		p["v"] *= 0.92
+	particles = particles.filter(func(p): return p["life"] > 0)
+	for f in floaters:
+		f["life"] -= delta
+		f["p"].y -= delta * cell * 1.2
+	floaters = floaters.filter(func(f): return f["life"] > 0)
+	if not particles.is_empty() or not floaters.is_empty():
 		dirty = true
 	if reveal >= 0 and reveal < 1.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
@@ -214,6 +267,7 @@ func _tap(i: int, end := -1) -> void:
 		flashes[b[0]] = 0.45
 		flashes[i] = 0.45
 		shake = 0.35
+		combo = 0
 		var repeated := (last_wrong == i)
 		last_wrong = i
 		Sfx.play("thud")
@@ -241,6 +295,15 @@ func _tap(i: int, end := -1) -> void:
 			anims[g] = {"type": "pop", "t": 0.0, "dur": 0.4, "dist": 0.0}
 	if hint_arrow in gone:
 		hint_arrow = -1
+	if tutorial_arrow in gone:
+		tutorial_arrow = -1
+	for g in gone:
+		_burst(g, 10 if g == i else 6)
+	combo += 1
+	combo_timer = 1.4
+	if combo >= 3:
+		floaters.append({"text": "Combo x%d" % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
+		combo_reached.emit(combo)
 	Sfx.play("chain" if chain else "pop")
 	if chain:
 		shake = 0.5
@@ -250,6 +313,7 @@ func _tap(i: int, end := -1) -> void:
 		locked = true
 		get_tree().create_timer(0.55).timeout.connect(func():
 			reveal = 0.0
+			bloom_sparkles()
 			cleared.emit())
 
 
@@ -288,7 +352,42 @@ func _draw() -> void:
 		if state.removed[i] and not anims.has(i):
 			continue
 		_draw_arrow(i)
+	for p in particles:
+		var c: Color = p["c"]
+		c.a *= p["life"] / p["max"]
+		draw_circle(p["p"], p["r"], c)
+	var font := get_theme_default_font()
+	for f in floaters:
+		var c := Color("#FF7A3D")
+		c.a = clampf(f["life"] / 0.5, 0.0, 1.0)
+		var fs := int(cell * 0.45) + 14
+		var tsz := font.get_string_size(f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(1, 1, 1, c.a))
+		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
+		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
 	draw_set_transform(Vector2.ZERO)
+
+
+## A simple pointing hand that taps up and down over the target.
+func _draw_hand(target: Vector2) -> void:
+	var bob := absf(sin(_time * 4.0)) * cell * 0.25
+	var tip := target + Vector2(cell * 0.1, cell * 0.15 + bob)
+	var skin := Color("#FFD9B8", 0.85)
+	var line := Color("#2B2D42", 0.85)
+	var w := cell * 0.22
+	# ring at the tap point
+	var ring := fmod(_time * 1.2, 1.0)
+	draw_arc(target, cell * (0.3 + ring * 0.4), 0, TAU, 24, Color(HINT_COLOR, 1.0 - ring), 4.0)
+	# finger
+	draw_line(tip, tip + Vector2(0, cell * 0.55), line, w + 6, true)
+	draw_line(tip, tip + Vector2(0, cell * 0.55), skin, w, true)
+	draw_circle(tip, w / 2 + 3, line)
+	draw_circle(tip, w / 2, skin)
+	# palm
+	var palm := Rect2(tip + Vector2(-w * 0.9, cell * 0.45), Vector2(w * 2.6, cell * 0.55))
+	draw_rect(palm.grow(3), line)
+	draw_rect(palm, skin)
 
 
 func _draw_xray() -> void:
