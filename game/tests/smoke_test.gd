@@ -1,0 +1,34 @@
+extends Node
+## Headless smoke test: plays every level by tapping hinted arrows, with one
+## deliberate wrong tap per level.
+## Run: godot --headless --path game -- --smoke
+
+func run(main) -> void:
+	await get_tree().process_frame
+	var failures := 0
+	var count: int = mini(LevelSource.count(), 120)
+	for n in range(1, count + 1):
+		main._start_level(n)
+		var b: BoardView = main.board
+		var s: PuzzleState = b.state
+		var guard := 0
+		var wrong_done := false
+		while s.remaining > 0 and guard < 2000:
+			guard += 1
+			if not wrong_done:
+				for i in s.arrows.size():
+					if not s.removed[i] and not s.is_free(i):
+						b._tap(i)
+						wrong_done = true
+						break
+			var h := s.best_hint()
+			if h < 0:
+				break
+			b.anims.erase(h)
+			b._tap(h)
+		if s.remaining != 0:
+			failures += 1
+			print("FAIL level ", n, " remaining ", s.remaining)
+		await get_tree().process_frame
+	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " failures=", failures)
+	get_tree().quit(1 if failures > 0 else 0)

@@ -1,0 +1,4 @@
+target/
+build/
+game/.godot/
+game/bin/*.so

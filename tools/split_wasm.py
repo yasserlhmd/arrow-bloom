@@ -1,0 +1,58 @@
+"""Package a Godot web export for hosts that only serve common file types and
+cap file size (Claude artifacts: 32 MiB, no .pck). The wasm is gzipped and
+both binaries are stored as base64 text; a small fetch shim in index.html
+turns them back into the original files in the browser.
+Usage: python3 split_wasm.py <web_build_dir>"""
+import base64, gzip, os, sys
+
+d = sys.argv[1]
+packed = {}
+for name, gz in (("index.wasm", True), ("index.pck", False)):
+    path = os.path.join(d, name)
+    raw = open(path, "rb").read()
+    blob = gzip.compress(raw, 9) if gz else raw
+    out = name + (".gz" if gz else "") + ".b64.txt"
+    open(os.path.join(d, out), "w").write(base64.b64encode(blob).decode())
+    os.remove(path)
+    packed[name] = (out, gz, len(raw))
+    print(f"{name}: {len(raw)} -> {out} ({os.path.getsize(os.path.join(d, out))} bytes)")
+
+entries = ",".join(
+    '"%s":{"src":"%s","gz":%s,"size":%d}' % (k, v[0], "true" if v[1] else "false", v[2])
+    for k, v in packed.items()
+)
+shim = """<script>
+(function () {
+  var files = {%s}, of = window.fetch.bind(window);
+  function b64(text) {
+    var bin = atob(text.trim()), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var key = Object.keys(files).find(function (k) { return url.split('?')[0].endsWith(k); });
+    if (!key) return of(input, init);
+    var f = files[key];
+    return of(f.src).then(function (r) {
+      if (!r.ok) throw new Error(f.src + ' ' + r.status);
+      return r.text();
+    }).then(function (t) {
+      var bytes = b64(t);
+      if (!f.gz) return bytes;
+      var s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(s).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+    }).then(function (bytes) {
+      var type = key.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+      return new Response(bytes, { status: 200, headers: { 'Content-Type': type, 'Content-Length': String(bytes.length) } });
+    });
+  };
+})();
+</script>
+""" % entries
+
+html_path = os.path.join(d, "index.html")
+html = open(html_path).read()
+html = html.replace('<script src="index.js"></script>', shim + '<script src="index.js"></script>', 1)
+assert shim in html, "could not patch index.html"
+open(html_path, "w").write(html)
