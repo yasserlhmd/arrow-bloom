@@ -1,5 +1,10 @@
 # Arrow Bloom
 
+Tap arrows to slide them off the board; clear the board and it blooms into a picture.
+
+- **Play in your browser:** https://yasserlhmd.github.io/arrow-bloom/
+- **Android APK (latest build):** https://github.com/yasserlhmd/arrow-bloom/releases/tag/dev-build
+
 Tap an arrow and it slides off the board in the direction it points. If another
 arrow is in its path it bounces back and you lose a heart. Clear the board to win.
 
