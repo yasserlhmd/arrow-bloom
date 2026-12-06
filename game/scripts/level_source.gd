@@ -7,6 +7,18 @@ extends RefCounted
 ## The web build loads the pack that the same Rust code pre-generated.
 
 const PACK_PATH := "res://levels/levels.json"
+## Main path: 15 albums of 20 levels. Keep in step with core/src/pack.rs.
+const MAIN_LEVELS := 300
+const ALBUM_SIZE := 20
+const ALBUMS := [
+	"First Steps", "Meadow", "Harbour", "Orchard", "Old Town",
+	"Night Sky", "Tea House", "Snowfield", "Lighthouse", "Market",
+	"Canyon", "Lagoon", "Observatory", "Bazaar", "Summit",
+]
+
+
+static func album_of(n: int) -> String:
+	return ALBUMS[((n - 1) / ALBUM_SIZE) % ALBUMS.size()]
 
 static var _pack: Array = []
 static var _core: Object = null
@@ -42,7 +54,7 @@ static func backend() -> String:
 
 static func count() -> int:
 	_init_source()
-	return 999 if (_core or _web_ready()) else _pack.size()
+	return MAIN_LEVELS if (_core or _web_ready()) else mini(_pack.size(), MAIN_LEVELS)
 
 
 static func _parse(json) -> Dictionary:

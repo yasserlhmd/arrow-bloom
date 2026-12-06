@@ -26,7 +26,7 @@ jobs:
         run: cargo test -p arrow_core --release
       - name: Check the level pack is up to date
         run: |
-          cargo run -q -p arrow_core --release --bin levelgen -- pack 120 /tmp/levels.json
+          cargo run -q -p arrow_core --release --bin levelgen -- pack 300 /tmp/levels.json
           cmp /tmp/levels.json game/levels/levels.json || echo "::warning::levels.json differs from a fresh levelgen run"
       - name: Build GDExtension (Linux)
         run: |

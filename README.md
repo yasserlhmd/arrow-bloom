@@ -13,7 +13,7 @@ arrow is in its path it bounces back and you lose a heart. Clear the board to wi
 | Path | What it is |
 |---|---|
 | `core/` | Rust puzzle core (`arrow_core`): removal-order generator, solver, difficulty score, level progression, picture masks. `cargo test -p arrow_core` |
-| `core/src/bin/levelgen.rs` | CLI: `levelgen pack 120 game/levels/levels.json` builds the level pack; `levelgen show 12` prints a level |
+| `core/src/bin/levelgen.rs` | CLI: `levelgen pack 300 game/levels/levels.json` builds the level pack; `levelgen show 12` prints a level |
 | `gdext/` | GDExtension bridge exposing `ArrowCore` to Godot (`make_level`, `make_seeded`, `generate`, `is_solvable`) |
 | `web/` | Same core compiled to plain WebAssembly (`arrow_core.wasm`, ~110 KB) for the web build, called through `JavaScriptBridge` |
 | `game/` | Godot 4.5+ project (GDScript UI and runtime rules) |
@@ -23,7 +23,7 @@ arrow is in its path it bounces back and you lose a heart. Clear the board to wi
 
 `arrow_core::pack::make_level(n)` and `make_seeded(seed)` are deterministic.
 Native builds call them through the GDExtension; the web build calls the same
-code compiled to WebAssembly. Levels 1-120 also ship as `game/levels/levels.json`
+code compiled to WebAssembly. Levels 1-300 also ship as `game/levels/levels.json`
 as a fallback. Daily puzzles use the date as seed (YYYYMMDD); friend challenges
 use a 6-digit code, so everyone with the code gets the same board.
 
@@ -35,9 +35,9 @@ from level 30; the key always leaves in an earlier wave, so boards stay solvable
 
 ```bash
 cargo test -p arrow_core                          # generator/solver tests
-cargo run -p arrow_core --release --bin levelgen -- pack 120 game/levels/levels.json
+cargo run -p arrow_core --release --bin levelgen -- pack 300 game/levels/levels.json
 cargo build -p arrow_gdext --release && cp target/release/libarrow_gdext.so game/bin/
-godot --headless --path game -- --smoke           # plays all 120 levels automatically
+godot --headless --path game -- --smoke           # plays all 300 levels automatically
 godot --headless --path game --export-release Web ../build/web/index.html
 cargo build -p arrow_web --release --target wasm32-unknown-unknown
 cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
@@ -54,7 +54,7 @@ The cloud workspace can't download the Android SDK, so build the APK locally:
 2. Godot: Editor Settings > Export > Android: set the SDK path (Java 17+ is bundled with Android Studio).
 3. Optional Rust on Android: `rustup target add aarch64-linux-android x86_64-linux-android`,
    `cargo install cargo-ndk`, then `cargo ndk -t arm64-v8a -o game/bin/android build -p arrow_gdext --release`.
-   Without it the APK still plays the 120-level pack.
+   Without it the APK still plays the 300-level pack.
 4. Project > Export > Android (preset included) > Export Project, or start an emulator and press the Android one-click deploy button.
 
 ## Testing without a phone

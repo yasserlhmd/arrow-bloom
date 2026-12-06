@@ -362,6 +362,9 @@ func _draw() -> void:
 		c.a = clampf(f["life"] / 0.5, 0.0, 1.0)
 		var fs := int(cell * 0.45) + 14
 		var tsz := font.get_string_size(f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var fp: Vector2 = f["p"]
+		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
+		f["p"] = fp
 		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(1, 1, 1, c.a))
 		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:

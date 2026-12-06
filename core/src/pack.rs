@@ -12,6 +12,10 @@ pub const ALBUMS: &[&str] = &[
     "Canyon", "Lagoon", "Observatory", "Bazaar", "Summit",
 ];
 
+/// Levels per album: 15 albums x 20 = the 300-level main path.
+pub const ALBUM_SIZE: u32 = 20;
+pub const MAIN_LEVELS: u32 = 300;
+
 const CANDIDATES: u64 = 8;
 
 /// Target difficulty with a gentle rise, a harder level every 5th and a
@@ -88,12 +92,12 @@ pub fn make_level(n: u32) -> Level {
     }
     let mut l = best.unwrap();
     l.id = n;
-    let album = ALBUMS[((n - 1) / 10) as usize % ALBUMS.len()];
+    let album = ALBUMS[((n - 1) / ALBUM_SIZE) as usize % ALBUMS.len()];
     l.name = if l.shape != "rect" {
         let title = shapes::by_name(&l.shape).map(|s| s.title).unwrap_or("Picture");
         format!("{album} · {title}")
     } else {
-        format!("{album} {}", (n - 1) % 10 + 1)
+        format!("{album} {}", (n - 1) % ALBUM_SIZE + 1)
     };
     l
 }

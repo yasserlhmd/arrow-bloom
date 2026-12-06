@@ -1,0 +1,91 @@
+extends Node
+## Store screenshots and a share card, rendered by the real game.
+## Run with a display (xvfb-run works):
+##   godot --path game --resolution 1080x1920 -- --shots /tmp/shots
+
+var dir := ""
+
+
+func _snap(main, name: String, wait := 0.8) -> void:
+	await get_tree().create_timer(wait).timeout
+	await RenderingServer.frame_post_draw
+	main.get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	print("shot ", name)
+
+
+func _play_some(main, frac: float) -> void:
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	var goal := int(s.arrows.size() * frac)
+	var done := 0
+	while done < goal:
+		var h := s.best_hint()
+		if h < 0:
+			break
+		b.anims.erase(h)
+		b._tap(h)
+		done += 1
+
+
+func run(main, out: String) -> void:
+	dir = out
+	DirAccess.make_dir_recursive_absolute(dir)
+	await get_tree().process_frame
+	Save.data["level"] = 58
+	Save.data["coins"] = 640
+	Save.data["streak"] = 4
+	for n in range(1, 58):
+		Save.data["stars"][str(n)] = 3 if n % 4 else 2
+	for shp in ["heart", "house", "fish", "tree", "cat", "diamond", "mushroom", "star", "cup", "rocket", "flower", "umbrella", "crown", "anchor"]:
+		Save.data["pictures"][shp] = true
+	main._show(main.home)
+	await _snap(main, "1-home")
+	main._start_level(40)
+	_play_some(main, 0.55)
+	await _snap(main, "2-picture-board", 2.6)
+	main._start_level(47)
+	_play_some(main, 0.2)
+	await _snap(main, "3-hard-board", 2.6)
+	main._refresh_select()
+	main._show(main.select)
+	await _snap(main, "4-levels", 1.0)
+	main._open_album()
+	await _snap(main, "5-album")
+	for shp in ["flower", "cat"]:
+		var png: PackedByteArray = await main._render_share_png(shp)
+		print("share ", shp, " bytes ", png.size())
+		var f := FileAccess.open(dir.path_join("share-%s.png" % shp), FileAccess.WRITE)
+		f.store_buffer(png)
+		f.close()
+	print("SHOTS done ", dir)
+	get_tree().quit()
+
+
+## Scripted play for a short gameplay clip. Record it with Godot's movie mode:
+##   godot --path game --resolution 1080x1920 --write-movie /tmp/demo.avi --fixed-fps 30 -- --demo
+func demo(main) -> void:
+	await get_tree().process_frame
+	Save.data["level"] = 41
+	Save.data["coins"] = 640
+	for lv in [40, 23]:
+		main._start_level(lv)
+		await get_tree().create_timer(1.2).timeout
+		var b: BoardView = main.board
+		var s: PuzzleState = b.state
+		var wrong := false
+		while s.remaining > 0:
+			var h := s.best_hint()
+			if not wrong and s.remaining < s.arrows.size() * 0.7:
+				for i in s.arrows.size():
+					if not s.removed[i] and not s.is_free(i):
+						b._tap(i)
+						wrong = true
+						break
+				await get_tree().create_timer(0.7).timeout
+				continue
+			if h < 0:
+				break
+			b._tap(h)
+			await get_tree().create_timer(0.32).timeout
+		await get_tree().create_timer(2.6).timeout
+	get_tree().quit()

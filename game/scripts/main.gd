@@ -72,6 +72,15 @@ func _ready() -> void:
 			_start_daily.call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
+	var args := OS.get_cmdline_user_args()
+	if "--shots" in args:
+		var t2 = load("res://tests/shots.gd").new()
+		add_child(t2)
+		t2.run(self, args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots")
+	if "--demo" in args:
+		var t3 = load("res://tests/shots.gd").new()
+		add_child(t3)
+		t3.demo(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -234,12 +243,12 @@ func _refresh_home() -> void:
 	else:
 		home_daily.text = "Daily puzzle" + ("  ·  streak %d" % streak if streak > 0 else "")
 	home_coins.text = "Coins %d   ·   Hints %d" % [Save.coins(), Save.hints()]
-	info_label.text = "MVP build · levels from: %s" % LevelSource.backend()
+	info_label.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "0.5")
 
 
 # ---------------------------------------------------------------- level select
 
-var grid: GridContainer
+var grid: VBoxContainer
 
 func _build_select() -> void:
 	select = Control.new()
@@ -263,11 +272,9 @@ func _build_select() -> void:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
-	grid = GridContainer.new()
-	grid.columns = 5
+	grid = VBoxContainer.new()
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("separation", 14)
 	sc.add_child(grid)
 
 
@@ -276,7 +283,28 @@ func _refresh_select() -> void:
 		c.queue_free()
 	var unlocked := int(Save.data["level"])
 	var total := mini(LevelSource.count(), maxi(unlocked + 10, 30))
+	var section: GridContainer = null
 	for n in range(1, total + 1):
+		if (n - 1) % LevelSource.ALBUM_SIZE == 0:
+			var a := (n - 1) / LevelSource.ALBUM_SIZE
+			var first := a * LevelSource.ALBUM_SIZE + 1
+			var last := mini(first + LevelSource.ALBUM_SIZE - 1, LevelSource.count())
+			var won := 0
+			for k in range(first, last + 1):
+				if k < unlocked:
+					won += 1
+			var head := _label("%s  ·  %d/%d" % [LevelSource.album_of(n), won, last - first + 1], 30)
+			head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			if a > 0:
+				head.custom_minimum_size = Vector2(0, 70)
+				head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			grid.add_child(head)
+			section = GridContainer.new()
+			section.columns = 5
+			section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			section.add_theme_constant_override("h_separation", 14)
+			section.add_theme_constant_override("v_separation", 14)
+			grid.add_child(section)
 		var stars := Save.stars_for(n)
 		var b := _button(str(n), func(): _start_level(n), 30)
 		b.custom_minimum_size = Vector2(118, 110)
@@ -293,7 +321,17 @@ func _refresh_select() -> void:
 		b.disabled = n > unlocked
 		if n == unlocked:
 			_accent_button(b, Color("#FF7A3D"))
-		grid.add_child(b)
+		section.add_child(b)
+	if unlocked == 1:
+		return
+	# Scroll so the current level is in view.
+	await get_tree().process_frame
+	var sc := grid.get_parent() as ScrollContainer
+	for sec in grid.get_children():
+		if sec is GridContainer:
+			for b in sec.get_children():
+				if b is Button and b.text == str(mini(unlocked, total)):
+					sc.scroll_vertical = int(b.global_position.y - sc.global_position.y + sc.scroll_vertical - 200)
 
 
 # ---------------------------------------------------------------- play
@@ -603,6 +641,13 @@ func _on_escaped(_ids: Array, cells: int, coin_arrows: int, chain: bool) -> void
 ## Interstitial placeholder: every 3rd level from level 15, unless ads removed.
 func _next_level() -> void:
 	var n := level_no + 1
+	if n > LevelSource.count():
+		_panel("All %d levels cleared!" % LevelSource.count(), "You finished every album. New albums are on the way. Until then, keep your streak going with the daily puzzle or send a friend a challenge.", -1, "", [
+			["Daily puzzle", _start_daily, Color("#FF7A3D")],
+			["Challenge", _open_challenge, null],
+			["Menu", func(): _show(home), null],
+		])
+		return
 	if level_no >= 15 and level_no % 3 == 0 and not Save.data.get("no_ads", false):
 		Analytics.track("ad_interstitial", {"level": str(level_no)})
 		_panel("Ad placeholder", "An interstitial ad shows here in the real build. Remove Ads in the shop turns these off.", -1, "", [
@@ -640,6 +685,8 @@ func _on_cleared() -> void:
 		"level":
 			Save.record_win(level_no, stars)
 			buttons = [["Next level", _next_level, Color("#FF7A3D")], ["Menu", func(): _show(home), null]]
+			if picture:
+				buttons.insert(1, ["Share picture", func(): _share_picture(shape), null])
 		"daily":
 			title = "Daily puzzle done"
 			if not Save.daily_done_today():
@@ -669,6 +716,84 @@ func _on_cleared() -> void:
 	_refresh_hud()
 	get_tree().create_timer(0.9).timeout.connect(func():
 		_panel(title, msg, stars, "+%d coins" % earned_now, buttons))
+
+
+# ---------------------------------------------------------------- share
+
+const SHARE_URL := "https://yasserlhmd.github.io/arrow-bloom/"
+const SHARE_JS := """
+window.abShare = async function (b64, name, text) {
+  const bin = atob(b64); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const f = new File([u], name, {type: 'image/png'});
+  try {
+    if (navigator.canShare && navigator.canShare({files: [f]})) { await navigator.share({files: [f], text}); return 'shared'; }
+  } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  try { await navigator.clipboard.writeText(text); } catch (e) {}
+  return 'downloaded';
+};
+"""
+var last_share_png := PackedByteArray()
+
+
+## Renders a picture card off screen and returns it as PNG bytes
+## (empty when the renderer can't read pixels back, e.g. headless).
+func _render_share_png(shape: String) -> PackedByteArray:
+	var sh := {}
+	for x in _shapes():
+		if x["name"] == shape:
+			sh = x
+	if sh.is_empty() or DisplayServer.get_name() == "headless":
+		return PackedByteArray()
+	var vp := SubViewport.new()
+	vp.size = Vector2i(720, 900)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var art := ShareArt.new()
+	art.rows = sh["rows"]
+	art.title = sh["title"]
+	art.color = BoardView.PICTURE_COLORS.get(shape, Color("#5B6CFF"))
+	art.font = ui_theme.default_font if ui_theme.default_font else ThemeDB.fallback_font
+	art.size = Vector2(vp.size)
+	vp.add_child(art)
+	add_child(vp)
+	var img: Image = null
+	for attempt in 3:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		img = vp.get_texture().get_image()
+		if img and not img.is_empty() and img.get_pixel(360, 4) != Color(0, 0, 0, 1):
+			break
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.queue_free()
+	if img == null or img.is_empty():
+		return PackedByteArray()
+	return img.save_png_to_buffer()
+
+
+func _share_picture(shape: String) -> void:
+	var title := _shape_title(shape)
+	var text := "I revealed the %s in Arrow Bloom, a free arrow puzzle. Play: %s" % [title, SHARE_URL]
+	Analytics.track("share_picture", {"shape": shape})
+	var png := await _render_share_png(shape)
+	last_share_png = png
+	var file := "arrow-bloom-%s.png" % shape
+	if OS.has_feature("web") and not png.is_empty():
+		JavaScriptBridge.eval(SHARE_JS, true)
+		JavaScriptBridge.eval("window.abShare(%s, %s, %s)" % [JSON.stringify(Marshalls.raw_to_base64(png)), JSON.stringify(file), JSON.stringify(text)], true)
+		_toast("Picture ready to share")
+		return
+	DisplayServer.clipboard_set(text)
+	if not png.is_empty():
+		var path := "user://" + file
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f:
+			f.store_buffer(png)
+			f.close()
+			_toast("Picture saved. Share text copied")
+			return
+	_toast("Copied. Paste it to a friend")
 
 
 func _shape_title(shape: String) -> String:
@@ -821,7 +946,12 @@ func _open_album() -> void:
 		album_grid.add_child(card)
 		if card.collected:
 			got += 1
-	album_count.text = "%d of %d pictures collected. Clear picture boards to fill it." % [got, _shapes().size()]
+			var nm: String = sh["name"]
+			card.mouse_filter = Control.MOUSE_FILTER_STOP
+			card.gui_input.connect(func(ev: InputEvent):
+				if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed):
+					_share_picture(nm))
+	album_count.text = "%d of %d pictures collected. Tap one to share it." % [got, _shapes().size()]
 	_show(album)
 
 
@@ -1036,3 +1166,37 @@ class PictureCard extends Control:
 		var label := title if collected else "Locked: %s" % title
 		var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 26)
 		draw_string(font, Vector2((size.x - ts.x) / 2, size.y - 24), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink if collected else Color(ink, 0.5))
+
+
+## The image a player shares: their revealed picture on a card.
+class ShareArt extends Control:
+	var rows: Array = []
+	var title := ""
+	var color := Color.WHITE
+	var font: Font
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#FFFDF8"))
+		draw_rect(Rect2(0, 0, size.x, 12), color)
+		var ink := Color("#1D1B26")
+		_center("Arrow Bloom", 96, 44, ink)
+		var h := rows.size()
+		var w := 0
+		for r in rows:
+			w = maxi(w, String(r).length())
+		var area := Rect2(60, 140, size.x - 120, size.y - 330)
+		var c := minf(area.size.x / w, area.size.y / h)
+		var o := area.position + (area.size - Vector2(w, h) * c) / 2
+		for y in h:
+			var r: String = rows[y]
+			for x in r.length():
+				if r[x] == "#":
+					var rect := Rect2(o + Vector2(x, y) * c, Vector2(c, c)).grow(-c * 0.07)
+					draw_rect(rect, color)
+					draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y * 0.22)), Color(1, 1, 1, 0.22))
+		_center("I revealed the %s!" % title, size.y - 130, 40, ink)
+		_center("Free arrow puzzle · yasserlhmd.github.io/arrow-bloom", size.y - 70, 24, Color(ink, 0.6))
+
+	func _center(t: String, y: float, fs: int, col: Color) -> void:
+		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string(font, Vector2((size.x - ts.x) / 2, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
