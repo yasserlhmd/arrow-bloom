@@ -38,12 +38,16 @@ var hint_arrow := -1
 var hint_time := 0.0
 var shake := 0.0
 var reveal := -1.0 # >= 0 after the board is cleared
+var xray := 0.0    # seconds of X-ray left
 var last_wrong := -1
 var locked := false
 var _time := 0.0
 
 
-func load_level(l: Dictionary, dark: bool) -> void:
+var pal := Palette.get_theme("light")
+
+
+func load_level(l: Dictionary, palette: Dictionary) -> void:
 	level = l
 	state.setup(l)
 	mask.clear()
@@ -51,7 +55,7 @@ func load_level(l: Dictionary, dark: bool) -> void:
 		var row: String = l["mask"][y] if y < l["mask"].size() else ""
 		for x in state.w:
 			mask.append(x < row.length() and row[x] == "#")
-	set_theme_colors(dark)
+	set_palette(palette)
 	anims.clear()
 	flashes.clear()
 	lock_shake.clear()
@@ -62,12 +66,27 @@ func load_level(l: Dictionary, dark: bool) -> void:
 	queue_redraw()
 
 
-func set_theme_colors(dark: bool) -> void:
-	ink = Color("#ECEAF4") if dark else Color("#2B2D42")
-	dot = Color("#2C2F42") if dark else Color("#E4DED3")
+func set_palette(p: Dictionary) -> void:
+	pal = p
+	var dark := Palette.is_dark(p)
+	ink = p["ink"]
+	dot = p["dot"]
 	var shape: String = level.get("shape", "rect")
 	accent = PICTURE_COLORS.get(shape, Color("#5B6CFF") if dark else Color("#2B2D42"))
 	queue_redraw()
+
+
+## Magnet booster: every free arrow leaves at once. Returns how many left.
+func magnet() -> int:
+	var free := state.free_arrows()
+	for f in free:
+		_tap(f, -1)
+	return free.size()
+
+
+## X-ray booster: draw every arrow's path for a few seconds.
+func start_xray(seconds := 5.0) -> void:
+	xray = seconds
 
 
 func show_hint() -> int:
@@ -114,6 +133,9 @@ func _process(delta: float) -> void:
 		dirty = true
 	if hint_arrow >= 0:
 		hint_time += delta
+		dirty = true
+	if xray > 0:
+		xray = maxf(0.0, xray - delta)
 		dirty = true
 	if reveal >= 0 and reveal < 1.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
@@ -170,7 +192,7 @@ func _end_for(i: int, p: Vector2) -> int:
 
 
 func _tap(i: int, end := -1) -> void:
-	if anims.has(i):
+	if anims.has(i) or state.removed[i]:
 		return
 	var a: Dictionary = state.arrows[i]
 	if state.is_locked(i):
@@ -260,11 +282,30 @@ func _draw() -> void:
 			else:
 				draw_circle(r.get_center(), cell * 0.07, dot)
 
+	if xray > 0:
+		_draw_xray()
 	for i in state.arrows.size():
 		if state.removed[i] and not anims.has(i):
 			continue
 		_draw_arrow(i)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_xray() -> void:
+	var fade := clampf(xray, 0.0, 1.0)
+	for i in state.arrows.size():
+		if state.removed[i] or anims.has(i):
+			continue
+		var a: Dictionary = state.arrows[i]
+		var b := state.blocker(i)
+		var col := Color(HINT_COLOR, 0.55 * fade) if b.is_empty() else Color(ERROR_COLOR, 0.45 * fade)
+		var d := Vector2(a["dir"])
+		var start := _center(Vector2(a["cells"][-1]))
+		var steps: int = (b[1] + 1) if not b.is_empty() else state.exit_distance(i) + 1
+		var k := 1
+		while k <= steps:
+			draw_circle(start + d * cell * k, cell * 0.11, col)
+			k += 1
 
 
 func _arrow_color(i: int) -> Color:
@@ -351,7 +392,7 @@ func _draw_arrow(i: int) -> void:
 	if locked_now:
 		col = col.lerp(dot, 0.45)
 	col.a *= alpha
-	var width := cell * 0.26 * scale
+	var width := cell * (0.32 if pal.get("thick", false) else 0.26) * scale
 
 	var u0 := s - (0.42 if n == 1 else 0.0)
 	var u1 := (n - 1) + s

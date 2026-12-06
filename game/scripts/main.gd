@@ -5,6 +5,8 @@ const HINT_PRICE := 40
 const CONTINUE_PRICE := 100
 const MAX_HEARTS := 3
 const IDLE_HINT_SECONDS := 9.0
+const MAGNET_PRICE := 120
+const XRAY_PRICE := 60
 
 var level_no := 1
 var mode := "level"      # "level", "daily" or "challenge"
@@ -33,12 +35,12 @@ var hint_btn: Button
 var toast: Label
 var info_label: Label
 
-var dark := false
+var pal := Palette.get_theme("light")
 var ui_theme := Theme.new()
 
 
 func _ready() -> void:
-	dark = bool(Save.data["dark"])
+	pal = Palette.get_theme(Save.data.get("theme", "dark" if Save.data.get("dark", false) else "light"))
 	bg = ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,11 +80,11 @@ func _ready() -> void:
 # ---------------------------------------------------------------- theme
 
 func _ink() -> Color:
-	return Color("#ECEAF4") if dark else Color("#2B2D42")
+	return pal["ink"]
 
 
 func _apply_theme() -> void:
-	var bgc := Color("#171925") if dark else Color("#F5F1EA")
+	var bgc: Color = pal["bg"]
 	bg.color = bgc
 	RenderingServer.set_default_clear_color(bgc)
 	ui_theme.default_font_size = 30
@@ -95,7 +97,7 @@ func _apply_theme() -> void:
 		sb.content_margin_right = 26
 		sb.content_margin_top = 16
 		sb.content_margin_bottom = 16
-		var base := Color("#2B2D42") if not dark else Color("#3A3E5C")
+		var base: Color = pal["button"]
 		match state:
 			"hover": sb.bg_color = base.lightened(0.08)
 			"pressed": sb.bg_color = base.darkened(0.2)
@@ -103,19 +105,22 @@ func _apply_theme() -> void:
 			"focus": sb.draw_center = false
 			_: sb.bg_color = base
 		ui_theme.set_stylebox(state, "Button", sb)
-	ui_theme.set_color("font_color", "Button", Color("#F5F1EA"))
-	ui_theme.set_color("font_hover_color", "Button", Color.WHITE)
-	ui_theme.set_color("font_pressed_color", "Button", Color.WHITE)
-	ui_theme.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.5))
+	var bt: Color = pal["button_text"]
+	ui_theme.set_color("font_color", "Button", bt)
+	ui_theme.set_color("font_hover_color", "Button", bt)
+	ui_theme.set_color("font_pressed_color", "Button", bt)
+	ui_theme.set_color("font_disabled_color", "Button", Color(bt, 0.5))
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#23263A") if dark else Color("#FFFDF8")
+	panel.bg_color = pal["panel"]
 	panel.set_corner_radius_all(32)
 	panel.shadow_color = Color(0, 0, 0, 0.25)
 	panel.shadow_size = 18
 	panel.set_content_margin_all(36)
 	ui_theme.set_stylebox("panel", "PanelContainer", panel)
 	if board:
-		board.set_theme_colors(dark)
+		board.set_palette(pal)
+	if logo:
+		logo.ink = pal["ink"]
 	if hearts_view:
 		hearts_view.queue_redraw()
 
@@ -175,6 +180,7 @@ func _toast(text: String) -> void:
 var home_play: Button
 var home_coins: Label
 var home_daily: Button
+var logo: LogoView
 
 func _build_home() -> void:
 	home = Control.new()
@@ -187,10 +193,10 @@ func _build_home() -> void:
 	v.custom_minimum_size.x = 520
 	v.add_theme_constant_override("separation", 26)
 	home.add_child(v)
-	var logo := LogoView.new()
+	logo = LogoView.new()
 	logo.custom_minimum_size = Vector2(520, 200)
 	v.add_child(logo)
-	v.add_child(_label("ARROW ESCAPE", 56))
+	v.add_child(_label("ARROW BLOOM", 56))
 	home_coins = _label("", 26)
 	v.add_child(home_coins)
 	home_play = _button("Play", func(): _start_level(int(Save.data["level"])), 40)
@@ -207,17 +213,12 @@ func _build_home() -> void:
 	var items := [
 		["Challenge", _open_challenge], ["Album", _open_album],
 		["Levels", func(): _refresh_select(); _show(select)], ["Shop", _open_shop],
+		["Themes", _open_themes], ["Stats", _open_stats],
 	]
 	for it in items:
 		var b := _button(it[0], it[1], 28)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		g.add_child(b)
-	var theme_btn := _button("Light / dark", func():
-		dark = not dark
-		Save.data["dark"] = dark
-		Save.save()
-		_apply_theme(), 24)
-	v.add_child(theme_btn)
 	info_label = _label("", 20)
 	info_label.modulate.a = 0.6
 	v.add_child(info_label)
@@ -309,7 +310,9 @@ func _build_play() -> void:
 	top.offset_bottom = 108
 	top.add_theme_constant_override("separation", 16)
 	play.add_child(top)
-	var menu_btn := _button("Menu", func(): _show(home), 26)
+	var menu_btn := _button("Menu", func():
+		_track_quit()
+		_show(home), 26)
 	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(menu_btn)
 	var spacer := Control.new()
@@ -339,7 +342,7 @@ func _build_play() -> void:
 	board = BoardView.new()
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board.offset_top = 236
-	board.offset_bottom = -170
+	board.offset_bottom = -250
 	play.add_child(board)
 	board.wrong_tap.connect(_on_wrong)
 	board.escaped.connect(_on_escaped)
@@ -363,6 +366,67 @@ func _build_play() -> void:
 	hint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_accent_button(hint_btn, Color("#22A06B"))
 	bottom.add_child(hint_btn)
+
+	# Boosters, bought with coins.
+	var boosters := HBoxContainer.new()
+	boosters.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	boosters.offset_left = 60
+	boosters.offset_right = -60
+	boosters.offset_top = -232
+	boosters.offset_bottom = -158
+	boosters.alignment = BoxContainer.ALIGNMENT_CENTER
+	boosters.add_theme_constant_override("separation", 18)
+	play.add_child(boosters)
+	var mag := _button("Magnet · %d" % MAGNET_PRICE, _use_magnet, 24)
+	mag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_accent_button(mag, Color("#8B5CF6"))
+	boosters.add_child(mag)
+	var xr := _button("X-ray · %d" % XRAY_PRICE, _use_xray, 24)
+	xr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_accent_button(xr, Color("#0EA5E9"))
+	boosters.add_child(xr)
+
+
+func _pay(price: int) -> bool:
+	if Save.coins() + earned < price:
+		_offer_ad("Not enough coins", "Watch an ad for 50 coins?", func():
+			Save.add_coins(50)
+			_refresh_hud())
+		return false
+	if Save.coins() >= price:
+		Save.spend(price)
+	else:
+		_spend_earned(price)
+	_refresh_hud()
+	return true
+
+
+func _use_magnet() -> void:
+	if board.locked or not _pay(MAGNET_PRICE):
+		return
+	var n := board.magnet()
+	Analytics.track("booster_used", {"level": _level_key(), "booster": "magnet", "cleared": n})
+	_toast("Magnet pulled out %d arrows" % n)
+
+
+func _use_xray() -> void:
+	if board.locked or not _pay(XRAY_PRICE):
+		return
+	board.start_xray(5.0)
+	Analytics.track("booster_used", {"level": _level_key(), "booster": "xray"})
+	_toast("Green paths are clear, red ones are blocked")
+
+
+func _level_key() -> String:
+	match mode:
+		"daily": return "daily-%d" % _today_seed()
+		"challenge": return "challenge-%d" % challenge_code
+	return str(level_no)
+
+
+func _track_quit() -> void:
+	if play.visible and not board.locked and board.state.remaining > 0:
+		Analytics.track("level_quit", {"level": _level_key(), "left": board.state.remaining, "time": elapsed})
 
 
 func _start_level(n: int) -> void:
@@ -404,7 +468,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	idle = 0.0
 	elapsed = 0.0
 	wrong_streak = 0
-	board.load_level(l, dark)
+	Analytics.track("level_start", {"level": "daily-%d" % _today_seed() if mode == "daily" else ("challenge-%d" % challenge_code if mode == "challenge" else str(level_no))})
+	board.load_level(l, pal)
 	title_label.text = title
 	_refresh_hud()
 	_show(play)
@@ -477,6 +542,7 @@ func _use_hint() -> void:
 			_refresh_hud())
 		return
 	board.show_hint()
+	Analytics.track("hint_used", {"level": _level_key()})
 	idle = 0.0
 	wrong_streak = 0
 	_refresh_hud()
@@ -494,11 +560,13 @@ func _on_wrong(_arrow: int, repeated: bool) -> void:
 		_toast("Still blocked: no heart lost")
 		return
 	hearts -= 1
+	Analytics.track("wrong_tap", {"level": _level_key()})
 	hearts_lost += 1
 	_refresh_hud()
 	if hearts <= 0:
 		board.locked = true
 		Sfx.play("lose")
+		Analytics.track("level_lose", {"level": _level_key(), "left": board.state.remaining, "time": elapsed})
 		get_tree().create_timer(0.4).timeout.connect(_show_lose)
 
 
@@ -514,7 +582,20 @@ func _on_escaped(_ids: Array, cells: int, coin_arrows: int, chain: bool) -> void
 	_refresh_hud()
 
 
+## Interstitial placeholder: every 3rd level from level 15, unless ads removed.
+func _next_level() -> void:
+	var n := level_no + 1
+	if level_no >= 15 and level_no % 3 == 0 and not Save.data.get("no_ads", false):
+		Analytics.track("ad_interstitial", {"level": str(level_no)})
+		_panel("Ad placeholder", "An interstitial ad shows here in the real build. Remove Ads in the shop turns these off.", -1, "", [
+			["Continue", func(): _start_level(n), Color("#FF7A3D")],
+		])
+		return
+	_start_level(n)
+
+
 func _restart() -> void:
+	_track_quit()
 	match mode:
 		"daily": _start_daily()
 		"challenge": _start_challenge(challenge_code)
@@ -522,6 +603,7 @@ func _restart() -> void:
 
 
 func _on_cleared() -> void:
+	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost})
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := 10 + (5 if hearts_lost == 0 else 0)
 	var shape: String = board.level.get("shape", "rect")
@@ -539,7 +621,7 @@ func _on_cleared() -> void:
 	match mode:
 		"level":
 			Save.record_win(level_no, stars)
-			buttons = [["Next level", func(): _start_level(level_no + 1), Color("#FF7A3D")], ["Menu", func(): _show(home), null]]
+			buttons = [["Next level", _next_level, Color("#FF7A3D")], ["Menu", func(): _show(home), null]]
 		"daily":
 			title = "Daily puzzle done"
 			if not Save.daily_done_today():
@@ -551,7 +633,7 @@ func _on_cleared() -> void:
 			buttons = [["Menu", func(): _show(home), Color("#FF7A3D")]]
 		"challenge":
 			title = "Challenge %d cleared" % challenge_code
-			var share := "I cleared Arrow Escape challenge %d in %ds with %d star%s. Can you beat it? Open Challenge and enter %d." % [challenge_code, int(elapsed), stars, "" if stars == 1 else "s", challenge_code]
+			var share := "I cleared Arrow Bloom challenge %d in %ds with %d star%s. Can you beat it? Open Challenge and enter %d." % [challenge_code, int(elapsed), stars, "" if stars == 1 else "s", challenge_code]
 			msg = "Time %ds. Send your friend this code: %d" % [int(elapsed), challenge_code]
 			buttons = [
 				["Copy challenge message", func():
@@ -611,6 +693,64 @@ func _open_challenge() -> void:
 		["Start a new challenge", func(): _start_challenge(randi_range(100000, 999999)), Color("#FF7A3D")],
 		["Close", func(): overlay.visible = false, null],
 	], box)
+
+
+# ---------------------------------------------------------------- stats
+
+func _open_stats() -> void:
+	var lines := Analytics.summary_lines(12)
+	var body := "Kept on this device only. Nothing is sent." if lines.is_empty() else "\n".join(lines)
+	var box := ScrollContainer.new()
+	box.custom_minimum_size = Vector2(0, 520)
+	box.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var l := _label(body, 20)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(l)
+	var total_wins := 0
+	for k in Analytics.levels:
+		total_wins += int(Analytics.levels[k]["wins"])
+	_panel("Your stats", "", -1, "%d boards cleared · streak %d" % [total_wins, Save.current_streak()], [
+		["Close", func(): overlay.visible = false, null],
+	], box)
+
+
+# ---------------------------------------------------------------- themes
+
+func _open_themes() -> void:
+	var owned: Array = Save.data.get("owned_themes", [])
+	var buttons := []
+	for key in Palette.THEMES:
+		var t: Dictionary = Palette.THEMES[key]
+		var have: bool = t["price"] == 0 or key in owned
+		var label: String = t["title"]
+		if Save.data.get("theme", "light") == key:
+			label += "  (in use)"
+		elif not have:
+			label += "  ·  %d coins" % t["price"]
+		var k: String = key
+		buttons.append([label, func(): _pick_theme(k), t])
+	buttons.append(["Close", func(): overlay.visible = false, null])
+	_panel("Themes", "Light, dark and high contrast are free. Earn coins to unlock the others.", -1, "Coins: %d" % Save.coins(), buttons)
+
+
+func _pick_theme(key: String) -> void:
+	var t: Dictionary = Palette.THEMES[key]
+	var owned: Array = Save.data.get("owned_themes", [])
+	if t["price"] > 0 and not key in owned:
+		if not Save.spend(t["price"]):
+			_toast("Not enough coins yet")
+			return
+		owned.append(key)
+		Save.data["owned_themes"] = owned
+		Analytics.track("theme_bought", {"theme": key})
+	Save.data["theme"] = key
+	Save.save()
+	pal = Palette.get_theme(key)
+	_apply_theme()
+	_refresh_home()
+	overlay.visible = false
+	_toast("%s theme on" % t["title"])
 
 
 # ---------------------------------------------------------------- album
@@ -723,7 +863,20 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 		v.add_child(custom)
 	for b in buttons:
 		var btn := _button(b[0], b[1], 30)
-		if b[2] != null:
+		if b[2] is Dictionary:
+			# Theme swatch: the button shows the theme's own colours.
+			for st in ["normal", "hover", "pressed"]:
+				var sb := StyleBoxFlat.new()
+				sb.bg_color = Color(b[2]["bg"])
+				sb.border_color = Color(b[2]["button"])
+				sb.set_border_width_all(4)
+				sb.set_corner_radius_all(22)
+				sb.content_margin_top = 16
+				sb.content_margin_bottom = 16
+				btn.add_theme_stylebox_override(st, sb)
+			for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+				btn.add_theme_color_override(fc, Color(b[2]["ink"]))
+		elif b[2] != null:
 			_accent_button(btn, b[2])
 		v.add_child(btn)
 	overlay.visible = true
@@ -755,6 +908,15 @@ func _open_shop() -> void:
 			Save.save()
 			_toast("Ads removed (test only)")
 			overlay.visible = false, null],
+		["Starter pack: 1000 coins, 5 hints, no ads (stub)", func():
+			Save.add_coins(1000)
+			Save.data["hints"] = Save.hints() + 5
+			Save.data["no_ads"] = true
+			Save.save()
+			Analytics.track("purchase_stub", {"item": "starter_pack"})
+			_refresh_home()
+			overlay.visible = false
+			_toast("Starter pack added (test only)"), Color("#FF7A3D")],
 		["+500 coins pack (stub)", func():
 			Save.add_coins(500)
 			_refresh_home()
@@ -791,6 +953,7 @@ class HeartsView extends Control:
 
 class LogoView extends Control:
 	var t := 0.0
+	var ink := Color("#2B2D42")
 
 	func _process(delta: float) -> void:
 		t += delta
@@ -798,7 +961,7 @@ class LogoView extends Control:
 
 	func _draw() -> void:
 		var c := size / 2
-		var cols := [Color("#2B2D42"), Color("#FF7A3D"), Color("#22A06B"), Color("#E9B10A")]
+		var cols := [ink, Color("#FF7A3D"), Color("#22A06B"), Color("#E9B10A")]
 		for i in 4:
 			var y := c.y - 90 + i * 60
 			var x := c.x - 150 + fposmod(t * 90.0 + i * 70.0, 300.0)

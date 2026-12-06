@@ -41,6 +41,8 @@ pub fn stats(level: &Level, active_cells: usize) -> Stats {
         depth,
         tight_steps: if depth > 0 { tight as f32 / depth as f32 } else { 0.0 },
         avg_len: if n > 0 { cells as f32 / n as f32 } else { 0.0 },
+        bot_hearts: 0.0,
+        bot_fail: 0.0,
     }
 }
 
@@ -55,5 +57,7 @@ pub fn score(s: &Stats) -> f32 {
     let depth = s.depth as f32 * 2.2;
     let scarcity = (1.0 - free_ratio) * 12.0;
     let tight = s.tight_steps * 10.0;
-    size + depth + scarcity + tight
+    // Simulated casual players: how many hearts they lose, how often they fail.
+    let bots = s.bot_hearts * 6.0 + s.bot_fail * 15.0;
+    size + depth + scarcity + tight + bots
 }

@@ -1,4 +1,4 @@
-//! Arrow Escape puzzle core.
+//! Arrow Bloom puzzle core.
 //!
 //! A board is a grid of cells. Each arrow is a snake of one or more cells
 //! (tail first, head last) whose head points in a direction. Tapping an arrow
@@ -10,6 +10,7 @@
 //! the "is blocked by" graph has no cycle. The generator builds boards from a
 //! removal order so every level is solvable by construction.
 
+pub mod bots;
 pub mod difficulty;
 pub mod generator;
 pub mod pack;
@@ -98,6 +99,11 @@ pub struct Stats {
     pub depth: usize,
     pub tight_steps: f32,
     pub avg_len: f32,
+    /// Casual-bot hearts lost per attempt and fail rate (see bots.rs).
+    #[serde(default)]
+    pub bot_hearts: f32,
+    #[serde(default)]
+    pub bot_fail: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

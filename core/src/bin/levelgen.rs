@@ -14,9 +14,9 @@ fn main() {
             let levels = pack::make_pack(count);
             for l in &levels {
                 eprintln!(
-                    "{:>3} {:<24} {:>2}x{:<2} arrows {:>3} depth {:>2} free {:>3} fill {:>3.0}% diff {:>5.1} (target {:>5.1})",
+                    "{:>3} {:<24} {:>2}x{:<2} arrows {:>3} depth {:>2} free {:>3} bot hearts {:.2} fail {:>3.0}% diff {:>5.1} (target {:>5.1})",
                     l.id, l.name, l.width, l.height, l.stats.arrows, l.stats.depth,
-                    l.stats.initial_free, l.stats.fill * 100.0, l.difficulty, pack::target(l.id)
+                    l.stats.initial_free, l.stats.bot_hearts, l.stats.bot_fail * 100.0, l.difficulty, pack::target(l.id)
                 );
             }
             std::fs::write(&out, serde_json::to_string(&levels).unwrap()).unwrap();

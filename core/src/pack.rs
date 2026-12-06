@@ -12,12 +12,12 @@ pub const ALBUMS: &[&str] = &[
     "Canyon", "Lagoon", "Observatory", "Bazaar", "Summit",
 ];
 
-const CANDIDATES: u64 = 6;
+const CANDIDATES: u64 = 8;
 
 /// Target difficulty with a gentle rise, a harder level every 5th and a
 /// breather right after.
 pub fn target(n: u32) -> f32 {
-    let base = 20.0 + 26.0 * (1.0 - (-(n as f32) / 45.0).exp()) + n as f32 * 0.05;
+    let base = 21.0 + 30.0 * (1.0 - (-(n as f32) / 45.0).exp()) + n as f32 * 0.07;
     match n % 5 {
         0 => base * 1.18,
         1 if n > 5 => base * 0.85,
@@ -60,8 +60,18 @@ fn params_for(n: u32, seed: u64) -> (GenParams, String) {
     (p, shape)
 }
 
+/// Highest acceptable casual-bot fail rate: none early, a little later on.
+pub fn max_fail(n: u32) -> f32 {
+    match n {
+        0..=14 => 0.0,
+        15..=49 => 0.12,
+        _ => 0.25,
+    }
+}
+
 pub fn make_level(n: u32) -> Level {
     let goal = target(n);
+    let cost = |l: &Level| (l.difficulty - goal).abs() + (l.stats.bot_fail - max_fail(n)).max(0.0) * 200.0;
     let mut best: Option<Level> = None;
     for k in 0..CANDIDATES {
         let seed = n as u64 * 1000 + k;
@@ -70,7 +80,7 @@ pub fn make_level(n: u32) -> Level {
         l.shape = shape;
         let better = match &best {
             None => true,
-            Some(b) => (l.difficulty - goal).abs() < (b.difficulty - goal).abs(),
+            Some(b) => cost(&l) < cost(b),
         };
         if better {
             best = Some(l);

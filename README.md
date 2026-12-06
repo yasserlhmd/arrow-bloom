@@ -1,4 +1,4 @@
-# Arrow Escape (MVP)
+# Arrow Bloom
 
 Tap an arrow and it slides off the board in the direction it points. If another
 arrow is in its path it bounces back and you lose a heart. Clear the board to win.
@@ -62,5 +62,11 @@ The cloud workspace can't download the Android SDK, so build the APK locally:
 
 ## Not in this MVP yet
 
-Ads and purchases are stubs (no SDK, nothing charged). Analytics, themes shop,
-level editor and store builds are next.
+Round 3 added simulated-player bots (`core/src/bots.rs`) that feed the
+difficulty score and cap the casual-bot fail rate per stage, themes (light,
+dark, high contrast free; Ocean, Sunset, Forest for coins), boosters (Magnet,
+X-ray), an on-device analytics log with a Stats screen (`game/scripts/analytics.gd`,
+sender disabled) and an interstitial placeholder every 3rd level from 15.
+
+Ads and purchases are stubs (no SDK, nothing charged). Next: real ad/IAP SDKs,
+self-hosted analytics sender, level editor and store builds.

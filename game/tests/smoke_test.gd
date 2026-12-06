@@ -18,6 +18,9 @@ func run(main) -> void:
 		var s: PuzzleState = b.state
 		var guard := 0
 		var wrong_done := false
+		if n > count + 1:
+			b.magnet()
+			b.start_xray()
 		while s.remaining > 0 and guard < 2000:
 			guard += 1
 			if not wrong_done:
@@ -39,5 +42,6 @@ func run(main) -> void:
 			failures += 1
 			print("FAIL level ", n, " remaining ", s.remaining)
 		await get_tree().process_frame
+	print("analytics levels tracked: ", Analytics.levels.size())
 	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " +daily +20 challenges", " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)

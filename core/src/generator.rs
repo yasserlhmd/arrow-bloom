@@ -315,6 +315,9 @@ pub fn generate(p: &GenParams) -> Level {
     };
     let active_count = active.iter().filter(|&&a| a).count();
     level.stats = difficulty::stats(&level, active_count);
+    let bot = crate::bots::simulate(&level, 0.5, 30, p.seed);
+    level.stats.bot_hearts = bot.hearts;
+    level.stats.bot_fail = bot.fail_rate;
     level.difficulty = difficulty::score(&level.stats);
     level
 }
