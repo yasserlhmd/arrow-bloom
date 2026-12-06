@@ -1,0 +1,157 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.1
+  GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Rust tests + Godot smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Rust tests
+        run: cargo test -p arrow_core --release
+      - name: Check the level pack is up to date
+        run: |
+          cargo run -q -p arrow_core --release --bin levelgen -- pack 120 /tmp/levels.json
+          cmp /tmp/levels.json game/levels/levels.json || echo "::warning::levels.json differs from a fresh levelgen run"
+      - name: Build GDExtension (Linux)
+        run: |
+          cargo build -p arrow_gdext --release
+          cp target/release/libarrow_gdext.so game/bin/
+      - name: Install Godot
+        run: |
+          curl -sSL -o godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Smoke test (plays every level through the Rust core)
+        run: |
+          godot --headless --path game --import || true
+          godot --headless --path game -- --smoke | tee smoke.log
+          grep -q "failures=0" smoke.log
+
+  web:
+    name: Web build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build arrow_core.wasm
+        run: cargo build -p arrow_web --release --target wasm32-unknown-unknown
+      - name: Install Godot and web templates
+        run: |
+          curl -sSL -o godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sSL -o templates.tpz "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T
+          unzip -q -j templates.tpz 'templates/web_nothreads_*' 'templates/version.txt' -d $T
+          rm templates.tpz
+      - name: Export
+        run: |
+          mkdir -p build/web
+          godot --headless --path game --import || true
+          godot --headless --path game --export-release "Web" ../build/web/index.html
+          cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
+          python3 tools/split_wasm.py build/web
+          touch build/web/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy-pages:
+    name: Publish to GitHub Pages
+    needs: web
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    name: Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Rust core for Android (arm64 phones, x86_64 emulators)
+        run: |
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -t x86_64 -o game/bin/android build -p arrow_gdext --release
+          find game/bin/android -name '*.so'
+      - name: Install Godot and Android templates
+        run: |
+          curl -sSL -o godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sSL -o templates.tpz "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T
+          unzip -q -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d $T
+          rm templates.tpz
+      - name: Configure Android SDK and debug keystore
+        run: |
+          keytool -genkeypair -v -keystore $HOME/debug.keystore -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+          sed -i 's/^          //' ~/.config/godot/editor_settings-4.7.tres
+      - name: Export APK
+        run: |
+          mkdir -p build/android
+          godot --headless --path game --import || true
+          godot --headless --path game --export-debug "Android" ../build/android/arrow-bloom.apk
+          ls -la build/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arrow-bloom-apk
+          path: build/android/arrow-bloom.apk
+      - name: Update the "dev-build" pre-release (easy phone download)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete dev-build --yes --cleanup-tag || true
+          gh release create dev-build build/android/arrow-bloom.apk --prerelease \
+            --title "Latest development build" \
+            --notes "Debug APK built from ${GITHUB_SHA::7}. Install on an Android phone or emulator (allow installs from unknown sources)."

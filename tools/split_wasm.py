@@ -2,12 +2,14 @@
 cap file size (Claude artifacts: 32 MiB, no .pck). The wasm is gzipped and
 both binaries are stored as base64 text; a small fetch shim in index.html
 turns them back into the original files in the browser.
-Usage: python3 split_wasm.py <web_build_dir>"""
+Usage: python3 split_wasm.py <web_build_dir> [--pack]
+Without --pack it only adds the arrow_core.wasm loader (for normal hosts like GitHub Pages)."""
 import base64, gzip, os, sys
 
 d = sys.argv[1]
+pack = "--pack" in sys.argv
 packed = {}
-for name, gz in (("index.wasm", True), ("index.pck", False)):
+for name, gz in ((("index.wasm", True), ("index.pck", False)) if pack else ()):
     path = os.path.join(d, name)
     raw = open(path, "rb").read()
     blob = gzip.compress(raw, 9) if gz else raw
@@ -21,7 +23,7 @@ entries = ",".join(
     '"%s":{"src":"%s","gz":%s,"size":%d}' % (k, v[0], "true" if v[1] else "false", v[2])
     for k, v in packed.items()
 )
-shim = """<script>
+shim = "" if not pack else """<script>
 (function () {
   var files = {%s}, of = window.fetch.bind(window);
   function b64(text) {
@@ -49,7 +51,7 @@ shim = """<script>
   };
 })();
 </script>
-""" % entries
+""" % entries if pack else ""
 
 # arrow_core (Rust) as plain WebAssembly, for live level generation on the web.
 shim += """<script>
