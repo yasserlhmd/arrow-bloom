@@ -591,10 +591,37 @@ func _tap(i: int, end := -1, auto := false) -> void:
 		wrong_tap.emit(i, repeated)
 		return
 	last_wrong = -1
+	_escape(i, tail, [], auto)
+
+
+## Shared-board multiplayer: another player cleared these arrows. Removes
+## exactly the given ids (the tapper's chain result) with the usual effects.
+## escaped fires with remote = true while this runs.
+var remote := false
+
+func force_escape(ids: Array, tail := false) -> void:
+	var left: Array[int] = []
+	for g in ids:
+		if int(g) >= 0 and int(g) < state.arrows.size() and not state.removed[int(g)]:
+			left.append(int(g))
+	if left.is_empty():
+		return
+	anims.erase(left[0])
+	remote = true
+	_escape(left[0], tail, left)
+	remote = false
+
+
+var last_tail := false
+
+func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
+	last_tail = tail
 	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
-	if chain:
+	if not only.is_empty():
+		gone = only
+	elif chain:
 		for n in state.neighbours(i):
 			gone.append(n)
 	var cells := 0
