@@ -976,5 +976,9 @@
  "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.": "المراحل الصعبة: وقت النظرة محدود، ونفاد القلوب خسارة حقيقية. أكمل بالعملات أو ابدأ من جديد.",
  "Faster win screen and tidier messages.": "شاشة فوز أسرع ورسائل أرتب.",
  "Leave this board?": "مغادرة هذه اللوحة؟",
- "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة."
+ "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة.",
+ "This one can leave": "هذا السهم يستطيع الخروج",
+ "No moves left, so one arrow was cleared for you": "لا توجد حركة متاحة، فأزلنا لك سهمًا واحدًا",
+ "%s fills the whole board, so some arrows will be up to %d long.": "مستوى %s يملأ اللوحة كلها، لذا قد يصل طول بعض الأسهم إلى %d.",
+ "Tip: %s is hardest with more arrows on the board.": "نصيحة: مستوى %s أصعب مع أسهم أكثر على اللوحة."
 }
