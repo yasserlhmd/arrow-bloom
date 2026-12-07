@@ -1,10 +1,19 @@
 [
  {
-  "version": "0.10.3",
+  "version": "0.10.4",
   "date": "2026-12-07",
   "notes": [
    "A new win moment: the last arrow rings out, colour blooms across the board and the result card arrives step by step.",
    "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm."
+  ]
+ },
+ {
+  "version": "0.10.3",
+  "date": "2026-12-07",
+  "notes": [
+   "Level map: drag and flick it up and down freely. A drag never opens a level.",
+   "New buttons on the map: jump back to your level, and an overview of every album with your stars.",
+   "Pinch the map to zoom out to the overview, then tap an album to fly into it."
   ]
  },
  {

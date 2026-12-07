@@ -1285,7 +1285,10 @@ func _draw() -> void:
 	draw_set_transform(off)
 	var font := get_theme_default_font()
 	for f in floaters:
-		var c := Color("#FF7A3D")
+		var bgc := Color(pal.get("bg", "#FFFFFF"))
+		# Bright gold on dark themes, deep orange on light ones, so the text
+		# always stands out from the board behind it.
+		var c := Color("#FFC94D") if bgc.get_luminance() < 0.5 else Color("#E8601C")
 		c.a = clampf(f["life"] / 0.5, 0.0, 1.0)
 		# Pop in big, settle, then drift up and fade.
 		var pop := 1.0 + 0.5 * clampf((f["life"] - 0.75) / 0.15, 0.0, 1.0)
@@ -1294,7 +1297,7 @@ func _draw() -> void:
 		var fp: Vector2 = f["p"]
 		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
 		f["p"] = fp
-		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(1, 1, 1, c.a))
+		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(6, fs / 6), Color(bgc.darkened(0.3) if bgc.get_luminance() < 0.5 else Color.WHITE, c.a))
 		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
 		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
