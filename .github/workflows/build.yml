@@ -53,6 +53,10 @@ jobs:
         run: |
           timeout 600 godot --headless --path game -- --mptest | tee mp.log
           grep -q "MPTEST role= failures=0" mp.log
+      - name: Finger gestures on every screen (tap, hold, pinch, pan, flick, double-tap, scroll)
+        run: |
+          timeout 300 godot --headless --path game -- --input-test | tee input.log
+          grep -q "INPUT failures=0" input.log
       - name: Friend-testing features (feedback, what's new)
         run: |
           timeout 300 godot --headless --path game -- --tester-test | tee tester.log

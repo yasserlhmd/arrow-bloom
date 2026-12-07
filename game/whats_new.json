@@ -1,10 +1,19 @@
 [
  {
-  "version": "0.10.2",
+  "version": "0.10.3",
   "date": "2026-12-07",
   "notes": [
    "A new win moment: the last arrow rings out, colour blooms across the board and the result card arrives step by step.",
    "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm."
+  ]
+ },
+ {
+  "version": "0.10.2",
+  "date": "2026-12-07",
+  "notes": [
+   "Music is back: it was playing far too quietly to hear on a phone.",
+   "Smoother pinch-zoom: the board stays under your fingers, never jumps, and glides after a flick.",
+   "Zooming or dragging past the edge now stretches and springs back."
   ]
  },
  {

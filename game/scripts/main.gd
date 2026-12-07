@@ -124,8 +124,12 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args):
 		_splash()
+	if "--input-test" in args:
+		var it = load("res://tests/input_test.gd").new()
+		add_child(it)
+		it.run(self)
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
 		add_child(tt)

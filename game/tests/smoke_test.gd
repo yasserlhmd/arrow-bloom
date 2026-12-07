@@ -56,6 +56,7 @@ func run(main) -> void:
 	failures += await _editor(main)
 	failures += await _hall(main)
 	failures += await _gestures(main)
+	failures += await _music_level()
 	failures += await _phase1(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
@@ -662,6 +663,48 @@ func _hall(main) -> int:
 
 ## Synthetic touches and clicks on the board: taps, pinch, drag, double-tap,
 ## long-press peek, the fit button, and drag-scrolling lists.
+## Music must be clearly audible next to the effects on a phone speaker
+## (v0.9.0 and earlier mixed it about 30 dB under them: it sounded missing).
+func _music_level() -> int:
+	var f := 0
+	var peak_of := func(w: AudioStreamWAV) -> float:
+		var d := w.data
+		var pk := 0
+		for i in range(0, d.size(), 2):
+			pk = maxi(pk, absi(d.decode_s16(i)))
+		return float(pk) / 32767.0
+	var t0 := Time.get_ticks_msec()
+	Sfx._start_music_render(0)
+	Sfx.render_now()
+	var ms := Time.get_ticks_msec() - t0
+	var wav: AudioStreamWAV = Sfx._music_cache.get(0)
+	if wav == null:
+		print("FAIL music did not render")
+		return 1
+	var music_db := linear_to_db(peak_of.call(wav)) + Sfx.MUSIC_DB + linear_to_db(Sfx.music_volume)
+	var pop_db := linear_to_db(peak_of.call(Sfx._streams["pop"])) + linear_to_db(Sfx.sound_volume)
+	var gap := pop_db - music_db
+	print("music peak %.1f dB, tap note %.1f dB, gap %.1f dB, render %d ms" % [music_db, pop_db, gap, ms])
+	if gap > 14.0 or gap < 2.0:
+		f += 1
+		print("FAIL music level: %.1f dB under the effects (want 2 to 14)" % gap)
+	if wav.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+		f += 1
+		print("FAIL music does not loop")
+	# Ducking under a win comes back to full level.
+	Sfx._music.stream = wav
+	Sfx._music.volume_db = Sfx.MUSIC_DB
+	Sfx._music.play()
+	Sfx.duck(0.01)
+	Sfx.duck(0.01)
+	await get_tree().create_timer(1.6).timeout
+	if absf(Sfx._music.volume_db - Sfx.MUSIC_DB) > 0.1:
+		f += 1
+		print("FAIL music stuck quiet after a duck: ", Sfx._music.volume_db)
+	Sfx._music.stop()
+	return f
+
+
 func _gestures(main) -> int:
 	var f := 0
 	main._start_level(40)
@@ -674,6 +717,14 @@ func _gestures(main) -> int:
 		return b._center(Vector2(s.arrows[i]["cells"][-1]))
 	var mouse := func(p: Vector2, down: bool):
 		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		b._gui_input(e)
+	# The mouse events the engine makes from the first finger.
+	var emu := func(p: Vector2, down: bool):
+		var e := InputEventMouseButton.new()
+		e.device = InputEvent.DEVICE_ID_EMULATION
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = down
 		e.position = p
@@ -709,13 +760,13 @@ func _gestures(main) -> int:
 	# 2. A pinch that starts on an arrow zooms and never launches it.
 	h = s.best_hint()
 	p = at.call(h)
+	emu.call(p, true)
 	touch.call(0, p, true)
-	mouse.call(p, true)
 	touch.call(1, p + Vector2(80, 0), true)
 	drag.call(1, p + Vector2(200, 0), Vector2(120, 0))
 	touch.call(1, p + Vector2(200, 0), false)
+	emu.call(p, false)
 	touch.call(0, p, false)
-	mouse.call(p, false)
 	if s.removed[h] or b.zoom <= 1.01:
 		f += 1
 		print("FAIL gesture: pinch removed=", s.removed[h], " zoom=", b.zoom)
