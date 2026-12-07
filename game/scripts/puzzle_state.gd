@@ -18,26 +18,33 @@ func setup(level: Dictionary) -> void:
 	arrows.clear()
 	occ.resize(w * h)
 	occ.fill(-1)
-	for a in level["arrows"]:
-		var cells: Array[Vector2i] = []
-		for c in a["cells"]:
-			cells.append(Vector2i(int(c[0]), int(c[1])))
-		var idx := arrows.size()
-		var tail_dir := Vector2i.ZERO
-		if cells.size() >= 2:
-			tail_dir = cells[0] - cells[1]
-		var key = a.get("key", null)
-		arrows.append({
-			"cells": cells, "dir": DIRS[a["dir"]], "kind": a.get("kind", "Normal"), "len": cells.size(),
-			"two_way": bool(a.get("two_way", false)) and cells.size() >= 2, "tail_dir": tail_dir,
-			"key": -1 if key == null else int(key),
-		})
-		for c in cells:
-			occ[c.y * w + c.x] = idx
 	removed.clear()
-	removed.resize(arrows.size())
-	removed.fill(false)
-	remaining = arrows.size()
+	remaining = 0
+	for a in level["arrows"]:
+		add_arrow(a)
+
+
+## Puts one arrow (level JSON form) on the board and returns its index.
+## Infinite free run adds arrows this way while the board is in play.
+func add_arrow(a: Dictionary) -> int:
+	var cells: Array[Vector2i] = []
+	for c in a["cells"]:
+		cells.append(Vector2i(int(c[0]), int(c[1])))
+	var idx := arrows.size()
+	var tail_dir := Vector2i.ZERO
+	if cells.size() >= 2:
+		tail_dir = cells[0] - cells[1]
+	var key = a.get("key", null)
+	arrows.append({
+		"cells": cells, "dir": DIRS[a["dir"]], "kind": a.get("kind", "Normal"), "len": cells.size(),
+		"two_way": bool(a.get("two_way", false)) and cells.size() >= 2, "tail_dir": tail_dir,
+		"key": -1 if key == null else int(key),
+	})
+	for c in cells:
+		occ[c.y * w + c.x] = idx
+	removed.append(false)
+	remaining += 1
+	return idx
 
 
 func in_bounds(c: Vector2i) -> bool:

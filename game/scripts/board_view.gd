@@ -136,6 +136,23 @@ func magnet() -> int:
 	return free.size()
 
 
+## Infinite free run: a new arrow grows in after a short delay (so the arrow
+## that just left has slid out of the way). Returns its index.
+func spawn(a: Dictionary, delay := 0.3) -> int:
+	var i := state.add_arrow(a)
+	level["arrows"].append(a)
+	anims[i] = {"type": "spawn", "t": -delay, "dur": 0.32 + delay, "delay": delay, "dist": 0}
+	var gen := _gen
+	get_tree().create_timer(delay).timeout.connect(func():
+		if gen != _gen or state.removed[i]:
+			return
+		Sfx.play("pop", 1.5, -10.0, 0.05)
+		rings.append({"p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.35, "max": 0.35,
+			"c": Color(_arrow_color(i), 0.5), "r0": cell * 0.2, "r1": cell * 0.9, "w": cell * 0.08}))
+	queue_redraw()
+	return i
+
+
 ## X-ray booster: draw every arrow's path for a few seconds.
 func start_xray(seconds := 5.0) -> void:
 	xray = seconds
@@ -747,6 +764,10 @@ func _draw_arrow(i: int) -> void:
 			"pop":
 				alpha = 1.0 - t
 				scale = 1.0 + t * 0.6
+			"spawn":
+				var k := clampf((an["t"]) / (an["dur"] - an["delay"]), 0.0, 1.0)
+				scale = 1.0 + 2.7 * pow(k - 1.0, 3.0) + 1.7 * pow(k - 1.0, 2.0)
+				alpha = k
 	# Level intro: arrows pop in one after another with a little overshoot.
 	if intro < 1.5:
 		var delay := 0.35 * float(i) / maxf(1.0, state.arrows.size() - 1)

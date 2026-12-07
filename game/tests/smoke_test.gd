@@ -50,6 +50,7 @@ func run(main) -> void:
 			print("FAIL album name level ", n, ": ", nm)
 	failures += await _round7(main)
 	failures += await _round8(main)
+	failures += await _free_run(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -220,4 +221,104 @@ func _round8(main) -> int:
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
+	return f
+
+
+## Custom free run: settings screen, Finite board, Infinite refills, hearts.
+func _free_run(main) -> int:
+	var f := 0
+	var saved: Dictionary = Save.data.duplicate(true)
+	var fr: FreeRun = main.free_run
+	if not FreeRun.available():
+		print("free run skipped: no live Rust core")
+		return 0
+	fr.open()
+	if not fr.screen.visible or main.home.visible:
+		f += 1
+		print("FAIL free run screen not shown")
+	fr._surprise()
+	# Finite, every special type, Expert: the board follows the settings.
+	fr.settings.merge({"width": 8, "height": 10, "arrows": 24, "length": 1, "two_way": true, "chain": true,
+		"coin": true, "lock": true, "difficulty": 3, "infinite": false, "hearts": false}, true)
+	fr.start(true)
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	if main.mode != "free" or s.w != 8 or s.h != 10 or s.arrows.size() != 24:
+		f += 1
+		print("FAIL free run finite board ", main.mode, " ", s.w, "x", s.h, " arrows ", s.arrows.size())
+	var guard := 0
+	while s.remaining > 0 and guard < 500:
+		guard += 1
+		var h := s.best_hint()
+		if h < 0:
+			break
+		b.anims.erase(h)
+		b._tap(h)
+	if s.remaining != 0:
+		f += 1
+		print("FAIL free run finite board not cleared, left ", s.remaining)
+	# Infinite: the count stays up, new arrows start blocked, never stuck.
+	fr.settings.merge({"width": 7, "height": 9, "arrows": 16, "difficulty": 2, "infinite": true, "lock": true, "chain": false}, true)
+	fr.start(true)
+	b = main.board
+	s = b.state
+	var start_n := s.remaining
+	var blocked_spawns := 0
+	var spawns := 0
+	for step in 80:
+		var before := s.arrows.size()
+		var h := s.best_hint()
+		if h < 0:
+			f += 1
+			print("FAIL infinite board stuck at step ", step)
+			break
+		b.anims.erase(h)
+		b._tap(h)
+		for j in range(before, s.arrows.size()):
+			spawns += 1
+			if not s.is_free(j):
+				blocked_spawns += 1
+	if spawns < 70 or blocked_spawns != spawns:
+		f += 1
+		print("FAIL infinite spawns ", spawns, " blocked ", blocked_spawns)
+	if s.remaining < start_n - 2 or fr.cleared < 80:
+		f += 1
+		print("FAIL infinite count ", s.remaining, " of ", start_n, " cleared ", fr.cleared)
+	main._refresh_hud()
+	if not main.progress_pill.label_override.begins_with("Cleared"):
+		f += 1
+		print("FAIL infinite progress label")
+	fr.finish()
+	if fr.best() < 80:
+		f += 1
+		print("FAIL infinite best not saved ", fr.best())
+	main.overlay.visible = false
+	# Hearts on: three different blocked taps end the run.
+	fr.settings["hearts"] = true
+	fr.settings["infinite"] = false
+	fr.start(true)
+	b = main.board
+	s = b.state
+	var wrongs := 0
+	for i in s.arrows.size():
+		if wrongs < 3 and not s.removed[i] and not s.is_free(i) and not s.is_locked(i):
+			b.anims.clear()
+			b._tap(i)
+			wrongs += 1
+	if wrongs == 3 and (main.hearts != 0 or not b.locked):
+		f += 1
+		print("FAIL free run hearts ", main.hearts)
+	# Restart replays the same board.
+	fr.settings["hearts"] = false
+	fr.start(true)
+	var first: Array = main.board.level["arrows"].duplicate(true)
+	main._restart()
+	if JSON.stringify(first) != JSON.stringify(main.board.level["arrows"]):
+		f += 1
+		print("FAIL free run restart changed the board")
+	main.overlay.visible = false
+	main._show(main.home)
+	Save.data = saved
+	Save.save()
+	print("free run ok: infinite spawns ", spawns, " all blocked")
 	return f
