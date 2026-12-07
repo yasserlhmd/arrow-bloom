@@ -13,7 +13,7 @@ extends Control
 ## Other parts of the game can put their own controls inside a section:
 ##   SettingsScreen.provide("audio", func(box: VBoxContainer) -> void: ...)
 ## Ids used today: "audio" (audio panel), "profile" (Account section),
-## "drops" (Gameplay section).
+## "drops" (Gameplay section; the switch itself is Drops.enabled()).
 ## Every option is saved in Save.data["settings"]; read one anywhere with
 ## SettingsScreen.pref("key", default).
 
@@ -600,7 +600,10 @@ func _sec_gameplay(box: VBoxContainer) -> void:
 			BoardView.peek_on = on
 			set_pref("peek", on))
 	_toggle(c, tr("Surprise drops"), tr("Now and then a bonus gift drops onto the board."),
-		func(): return bool(pref("drops", true)), func(on: bool): set_pref("drops", on))
+		func(): return Drops.enabled(), func(on: bool):
+			Drops.set_enabled(on)
+			if not on and main.get("drops"):
+				main.drops.clear())
 	if _providers.has("drops") and not _indexing:
 		_providers["drops"].call(c)
 	var c2 := _card(box)
@@ -611,8 +614,6 @@ func _sec_gameplay(box: VBoxContainer) -> void:
 				main._refresh_timer())
 	_toggle(c2, tr("Go to the next level by itself"), tr("After a win, the next level starts in a few seconds unless you tap."),
 		func(): return bool(pref("auto_next", false)), func(on: bool): set_pref("auto_next", on))
-	_toggle(c2, tr("Ask before leaving a level"), tr("Home and Level map ask first, so a stray tap doesn't lose your board."),
-		func(): return bool(pref("confirm_leave", false)), func(on: bool): set_pref("confirm_leave", on))
 
 
 func _sec_display(box: VBoxContainer) -> void:
