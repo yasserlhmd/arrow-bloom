@@ -501,5 +501,34 @@
   "w_solo": 15,
   "w_combo": 10,
   "aid_cost": 5
+ },
+ "sponsors": {
+  "_about": "Sponsor campaigns (game/scripts/monet/sponsors.gd). Real campaigns come from the server in Phase B. test_only ones show only with --sponsor-demo.",
+  "max_inbox_active": 1,
+  "campaigns": [
+   {
+    "id": "demo_juice",
+    "name": "Bloom Juice",
+    "short": "BJ",
+    "color": "#FF7A3D",
+    "placements": [
+     "inbox",
+     "drop",
+     "skin"
+    ],
+    "countries": [],
+    "langs": [],
+    "start": "",
+    "end": "",
+    "reward": {
+     "coins": 40
+    },
+    "daily_cap": 1,
+    "total_cap": 3,
+    "title": "A gift from Bloom Juice",
+    "body": "Thanks for playing! Here are 40 coins on us.",
+    "test_only": true
+   }
+  ]
  }
 }

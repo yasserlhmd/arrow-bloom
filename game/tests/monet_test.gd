@@ -94,6 +94,43 @@ func run(main) -> int:
 	Profile.social_moment(main, func(): pass)
 	f += check(main.overlay.visible and Profile._p()["social_asked"], "name asked at the first social moment")
 	main.overlay.visible = false
+	# Inbox: gift, news, friends; one labelled sponsor message only for known adults who allow it.
+	Save.data["inbox"] = []
+	Save.data["gift_day"] = ""
+	Save.data.erase("sponsors")
+	Sponsors.demo = true
+	Save.data["privacy"] = {}
+	Inbox.refresh(main)
+	f += check(not Inbox.messages("gifts").is_empty() and not Inbox.messages("news").is_empty(), "inbox has the gift and news")
+	f += check(Inbox.messages("gifts").filter(func(m): return str(m.get("sponsor", "")) != "").is_empty(), "no sponsor message at unknown age")
+	Privacy.set_answer(y - 30, 1, false)
+	Inbox.refresh(main)
+	var sp := Inbox.messages("gifts").filter(func(m): return str(m.get("sponsor", "")) != "")
+	f += check(sp.size() == 1, "one sponsor message for an adult")
+	Inbox.refresh(main)
+	f += check(Inbox.messages("gifts").filter(func(m): return str(m.get("sponsor", "")) != "").size() == 1, "never two sponsor messages")
+	var c0 := Save.coins()
+	Inbox.claim(main, sp[0])
+	f += check(Save.coins() == c0 + 40, "sponsor message pays its reward")
+	Save.data["privacy"]["sponsors"] = false
+	f += check(Sponsors.pick("inbox").is_empty() and Sponsors.pick("drop").is_empty(), "sponsors off: nothing picked")
+	Save.data["privacy"]["sponsors"] = true
+	Entitlements.edition = "school"
+	f += check(Sponsors.pick("inbox").is_empty(), "no sponsors in the school edition")
+	Entitlements.edition = "store"
+	var gm: Dictionary = Inbox.find("gift:" + Time.get_date_string_from_system())
+	var c1 := Save.coins()
+	Inbox.claim(main, gm)
+	f += check(Save.coins() == c1 + main.GIFT_COINS and not main._gift_ready(), "gift claimed from the inbox")
+	Inbox.add("friends", "req:x", "%s wants to add you as a friend, so you can invite each other to play.")["args"] = ["Bob"]
+	f += check(Inbox.badge("friends") == 1, "friend request badge")
+	var targeted := {"id": "t", "placements": ["inbox"], "countries": ["SA"], "reward": {"coins": 5}, "daily_cap": 1}
+	Save.data["privacy"]["ads"] = false
+	f += check(not Sponsors.eligible(targeted, "inbox", "SA", "ar"), "targeted campaigns need ads consent")
+	Save.data["privacy"]["ads"] = true
+	f += check(Sponsors.eligible(targeted, "inbox", "SA", "ar") and not Sponsors.eligible(targeted, "inbox", "US", "en"), "country targeting")
+	f += check(not Sponsors.eligible({"id": "n", "placements": ["inbox"], "reward": {}}, "inbox"), "a sponsor message always has a reward")
+	Sponsors.demo = false
 	# Delete my data wipes profile, privacy and grants.
 	Profile.set_custom_name("Bob")
 	Privacy.delete_all(main)

@@ -142,6 +142,7 @@ func _ready() -> void:
 		var mt = load("res://tests/mp_test.gd").new()
 		add_child(mt)
 		mt.run(self, args)
+	Sponsors.demo = "--sponsor-demo" in args or "--profile-shots" in args
 	if "--profile-shots" in args:
 		var psh = load("res://tests/profile_shots.gd").new()
 		add_child(psh)
@@ -290,6 +291,7 @@ func _on_invite(from: String, who: String, room: String, mode: String) -> void:
 			open_online()
 		online_screen.join(room, from)
 	var text := tr("%s invites you to play %s.") % [who, title]
+	Inbox.add("friends", "inv:%s:%s" % [from, room], "%s invites you to play %s.", "")["args"] = [who, title]
 	if online_screen:
 		online_screen.popup(tr("Game invite"), text, [
 			["Join", join, UiKit.CORAL, "play"], [tr("Not now"), func(): online_screen._close_popup(), null, "close"]])
@@ -299,6 +301,7 @@ func _on_invite(from: String, who: String, room: String, mode: String) -> void:
 
 func _on_friend_request(from: String, who: String) -> void:
 	var text := tr("%s wants to add you as a friend, so you can invite each other to play.") % who
+	Inbox.add("friends", "req:" + from, "%s wants to add you as a friend, so you can invite each other to play.", "")["args"] = [who]
 	if online_screen:
 		online_screen.popup(tr("Friend request"), text, [
 			["Accept", func():
@@ -935,6 +938,16 @@ const HOME_WIDE := 1700.0
 
 
 var home_profile: Button = null
+var home_inbox: Button = null
+var home_inbox_badge: Label = null
+
+
+func _refresh_inbox_button() -> void:
+	if not home_inbox_badge:
+		return
+	var n := Inbox.badge()
+	home_inbox_badge.visible = n > 0
+	home_inbox_badge.text = str(mini(n, 9)) + ("+" if n > 9 else "")
 
 
 func _refresh_profile_button() -> void:
@@ -974,6 +987,26 @@ func _build_home() -> void:
 	top.add_child(sp)
 	home_coin = _pill("coin", _open_shop)
 	top.add_child(home_coin[0])
+	home_inbox = _button("", func(): Inbox.open(self), 24)
+	home_inbox.custom_minimum_size = Vector2(64, 64)
+	home_inbox.tooltip_text = tr("Inbox")
+	var mi := UiKit.Icon.new("mail", pal["button_text"], 34)
+	home_inbox.add_child(mi)
+	UiKit.center_in_parent(mi)
+	home_inbox_badge = Label.new()
+	home_inbox_badge.add_theme_font_size_override("font_size", 16)
+	home_inbox_badge.add_theme_color_override("font_color", Color.WHITE)
+	home_inbox_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home_inbox_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color("#E5484D")
+	bsb.set_corner_radius_all(12)
+	home_inbox_badge.add_theme_stylebox_override("normal", bsb)
+	home_inbox_badge.size = Vector2(24, 24)
+	home_inbox_badge.position = Vector2(42, -4)
+	home_inbox_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_inbox.add_child(home_inbox_badge)
+	top.add_child(home_inbox)
 	home_profile = _button("", func(): Profile.open(self), 24)
 	home_profile.custom_minimum_size = Vector2(64, 64)
 	home_profile.tooltip_text = tr("Your profile")
@@ -1138,6 +1171,8 @@ func _greeting() -> String:
 
 func _refresh_home() -> void:
 	_refresh_profile_button()
+	Inbox.refresh(self)
+	_refresh_inbox_button()
 	if _trained() and not overlay.visible and Profile.help_card_due():
 		Profile.open_help_card.call_deferred(self)
 	if home_academy_dot:

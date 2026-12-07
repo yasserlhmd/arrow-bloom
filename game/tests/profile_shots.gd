@@ -33,6 +33,12 @@ func run(main, dir: String) -> void:
 	Profile.open_help_card(main)
 	await get_tree().create_timer(0.5).timeout
 	await _snap(dir + "/p5-help.png")
+	Privacy.set_answer(1990, 1, true)
+	Save.data["gift_day"] = ""
+	main._refresh_home()
+	Inbox.open(main, "gifts")
+	await get_tree().create_timer(0.5).timeout
+	await _snap(dir + "/p10-inbox.png")
 	I18n.set_lang("ar")
 	main.overlay.visible = false
 	Profile.open(main)
