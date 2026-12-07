@@ -343,6 +343,15 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.1), Vector2(r * 1.5, r * 0.8)), col)
 			ci.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(0, r * 0.15), col, w * 1.1)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.35), c + Vector2(-r * 0.32, 0), c + Vector2(r * 0.32, 0)]), col)
+		"fit":
+			# Four corner brackets: "fit the whole board".
+			var q := r * 0.7
+			var L := r * 0.38
+			for sx in [-1.0, 1.0]:
+				for sy in [-1.0, 1.0]:
+					var k := c + Vector2(sx * q, sy * q)
+					ci.draw_line(k, k - Vector2(sx * L, 0), col, w * 1.1)
+					ci.draw_line(k, k - Vector2(0, sy * L), col, w * 1.1)
 		"target":
 			ci.draw_arc(c, r * 0.75, 0, TAU, 28, col, w, true)
 			ci.draw_arc(c, r * 0.42, 0, TAU, 20, col, w, true)

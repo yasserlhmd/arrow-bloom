@@ -522,8 +522,8 @@ func _build_game() -> void:
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 24
 	top.offset_right = -24
-	top.offset_top = 28
-	top.offset_bottom = 100
+	top.offset_top = 16
+	top.offset_bottom = 84
 	top.add_theme_constant_override("separation", 16)
 	game.add_child(top)
 	top.add_child(_btn("close", "", _confirm_leave, null, 26))
@@ -540,14 +540,14 @@ func _build_game() -> void:
 	rows_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	rows_box.offset_left = 24
 	rows_box.offset_right = -24
-	rows_box.offset_top = 112
+	rows_box.offset_top = ROWS_TOP
 	rows_box.offset_bottom = 380
 	rows_box.add_theme_constant_override("separation", 6)
 	game.add_child(rows_box)
 	board = BoardView.new()
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board.offset_top = 390
-	board.offset_bottom = -90
+	board.offset_bottom = -76
 	game.add_child(board)
 	board.escaped.connect(_on_escaped)
 	board.wrong_tap.connect(_on_wrong)
@@ -612,7 +612,7 @@ func _build_rows() -> void:
 	var i := 0
 	for k in keys:
 		var row := RacerRow.new()
-		row.custom_minimum_size.y = 60 if keys.size() > 2 else 76
+		row.custom_minimum_size.y = 50 if keys.size() > 2 else 64
 		row.ink = _ink()
 		row.panel = pal["panel"]
 		row.color = TEAM_COLORS.get(k, COLORS[i % COLORS.size()])
@@ -627,6 +627,17 @@ func _build_rows() -> void:
 		who.modulate.a = 0.75
 		rows_box.add_child(who)
 	_refresh_rows()
+	_fit_board()
+
+
+## The board starts right under the score rows, so a 1- or 2-row match
+## (co-op, duel) gets the space a 4-player race needs for its rows.
+const ROWS_TOP := 92.0
+
+func _fit_board() -> void:
+	var h := rows_box.get_combined_minimum_size().y
+	rows_box.offset_bottom = ROWS_TOP + h
+	board.offset_top = ROWS_TOP + h + 10.0
 
 
 func _name_of(id: String) -> String:

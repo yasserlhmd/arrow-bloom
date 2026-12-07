@@ -415,7 +415,7 @@ func start(new_seed := true) -> void:
 ## Called by main._start_board: free run's own HUD bits.
 func setup_play() -> void:
 	if not finish_btn:
-		finish_btn = icon_button("flag", "Finish", finish, Color("#14B8A6"), 26)
+		finish_btn = icon_button("flag", "Finish", finish, Color("#14B8A6"), 22)
 		finish_btn.custom_minimum_size.y = 0
 		main.restart_btn.get_parent().add_child(finish_btn)
 	finish_btn.visible = infinite()

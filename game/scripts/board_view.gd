@@ -21,6 +21,7 @@ const CHAIN_COLOR := Color("#FF7A3D")
 const COIN_COLOR := Color("#E9B10A")
 const TWO_WAY_COLOR := Color("#2F80ED")
 const HINT_COLOR := Color("#22C08A")
+const PEEK_COLOR := Color("#F59E0B")
 const ERROR_COLOR := Color("#E5484D")
 
 var level: Dictionary = {}
@@ -75,7 +76,17 @@ var _press_pos := Vector2.ZERO
 var _pressing := false
 var _gesture := false    # this press turned into a pinch or a drag
 var _last_empty_tap := -10.0
+var _last_empty_pos := Vector2.ZERO
+var _press_t := 0.0
+# Long-press "peek": hold an arrow to see the line it will travel. Letting
+# go after a peek never launches it.
+const PEEK_HOLD := 0.45
+var peek := -1           # arrow being peeked, or -1
+var peek_end := 0        # which end of a two-way arrow
+var _peek_t := 0.0
+var _press_arrow := -1
 signal zoomed(z: float)
+signal peeked(i: int)
 
 
 var pal := Palette.get_theme("light")
@@ -118,6 +129,7 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	intro = 9.0 if Sfx.reduced_motion else 0.0
 	zoom = 1.0
 	pan = Vector2.ZERO
+	peek = -1
 	_touches.clear()
 	_pressing = false
 	tutorial_arrow = -1
@@ -220,8 +232,8 @@ func show_hint() -> int:
 func _layout() -> void:
 	if state.w == 0:
 		return
-	var pad := 16.0
-	var avail := size - Vector2(pad, pad) * 2
+	var pad := Vector2(8.0, 12.0)
+	var avail := size - pad * 2
 	base_cell = minf(minf(avail.x / state.w, avail.y / state.h), 96.0)
 	cell = base_cell * zoom
 	var grid := Vector2(state.w, state.h) * cell
@@ -257,7 +269,10 @@ func _center(c: Vector2) -> Vector2:
 
 func _process(delta: float) -> void:
 	_time += delta
-	var dirty := false
+	_tick_press()
+	if peek >= 0:
+		_peek_t += delta
+	var dirty := peek >= 0
 	for i in anims.keys():
 		var a: Dictionary = anims[i]
 		a["t"] += delta
@@ -350,10 +365,11 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			_touches.erase(event.index)
 		if _touches.size() >= 2:
-			_gesture = true
+			_cancel_press()
 			var ps: Array = _touches.values()
 			_pinch_d = ps[0].distance_to(ps[1])
 			_pinch_mid = (ps[0] + ps[1]) / 2.0
+		accept_event()
 		return
 	if event is InputEventScreenDrag:
 		_touches[event.index] = event.position
@@ -367,9 +383,15 @@ func _gui_input(event: InputEvent) -> void:
 			_pinch_d = d
 			_pinch_mid = mid
 			queue_redraw()
-			accept_event()
+		elif event.index != 0 and _gesture and zoom > 1.01:
+			# The first finger lifted after a pinch: the one still down keeps
+			# panning (finger 0 already pans through the mouse events).
+			pan += event.relative
+			queue_redraw()
+		accept_event()
 		return
 	if event is InputEventMagnifyGesture:
+		_cancel_press()
 		zoom_at(event.position, event.factor)
 		accept_event()
 		return
@@ -390,20 +412,68 @@ func _gui_input(event: InputEvent) -> void:
 			touched.emit()
 			_pressing = true
 			_press_pos = event.position
+			_press_t = _time
 			_gesture = _touches.size() >= 2
+			_press_arrow = -1 if _gesture or locked else _pick(event.position)
 		elif _pressing:
 			_pressing = false
-			if not _gesture and event.position.distance_to(_press_pos) < 18.0:
+			var was_peek := peek >= 0
+			_end_peek()
+			if not _gesture and not was_peek and event.position.distance_to(_press_pos) < TAP_SLOP:
 				_release_tap(_press_pos)
 		accept_event()
 		return
 	# One-finger (or mouse) drag pans a zoomed board.
 	if event is InputEventMouseMotion and _pressing and _touches.size() < 2:
-		if zoom > 1.01 and (_gesture or event.position.distance_to(_press_pos) >= 18.0):
-			_gesture = true
+		if event.position.distance_to(_press_pos) >= TAP_SLOP:
+			_end_peek()
+			_press_arrow = -1
+			if zoom > 1.01:
+				_gesture = true
+		if _gesture and zoom > 1.01:
 			pan += event.relative
 			queue_redraw()
 		accept_event()
+
+
+## Finger movement (in board pixels) that still counts as a tap.
+const TAP_SLOP := 18.0
+
+
+## A second finger or a pinch turns the current press into a gesture: it
+## will never fire a tap or a peek.
+func _cancel_press() -> void:
+	_gesture = true
+	_press_arrow = -1
+	_end_peek()
+
+
+## Test hook: fire the peek signal as a held arrow would.
+func _on_peek_for_test() -> void:
+	peeked.emit(0)
+
+
+func _end_peek() -> void:
+	if peek >= 0:
+		peek = -1
+		queue_redraw()
+
+
+## Called every frame: a still finger on an arrow turns into a peek.
+func _tick_press() -> void:
+	if not _pressing or _gesture or _press_arrow < 0 or peek >= 0 or locked:
+		return
+	if _time - _press_t < PEEK_HOLD:
+		return
+	if state.removed[_press_arrow] or anims.has(_press_arrow):
+		_press_arrow = -1
+		return
+	peek = _press_arrow
+	var e := _end_for(peek, _press_pos)
+	peek_end = 1 if e == 1 else 0
+	_peek_t = 0.0
+	peeked.emit(peek)
+	queue_redraw()
 
 
 func _release_tap(p: Vector2) -> void:
@@ -412,11 +482,31 @@ func _release_tap(p: Vector2) -> void:
 	var i := _pick(p)
 	if i >= 0:
 		_tap(i, _end_for(i, p))
-	elif zoom > 1.01:
-		# Double-tap an empty spot to zoom back out.
-		if _time - _last_empty_tap < 0.35:
+		_last_empty_tap = -10.0
+		return
+	# Double-tap an empty spot: zoom in there, or back out to fit.
+	if _time - _last_empty_tap < 0.35 and p.distance_to(_last_empty_pos) < 60.0:
+		_last_empty_tap = -10.0
+		if zoom > 1.01:
 			reset_zoom()
-		_last_empty_tap = _time
+		else:
+			zoom_smooth(p, 2.0)
+		return
+	_last_empty_tap = _time
+	_last_empty_pos = p
+
+
+## Animated zoom to `target` around point `at` (double-tap).
+func zoom_smooth(at: Vector2, target: float) -> void:
+	_zoom_anchor = at
+	var tw := create_tween()
+	tw.tween_method(_zoom_step, zoom, clampf(target, 1.0, MAX_ZOOM), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+var _zoom_anchor := Vector2.ZERO
+
+func _zoom_step(z: float) -> void:
+	zoom_at(_zoom_anchor, z / zoom)
 
 
 ## Tapped cell, or the nearest arrow cell within reach (generous hit area).
@@ -651,6 +741,8 @@ func _draw() -> void:
 		if state.removed[i] and not anims.has(i):
 			continue
 		_draw_arrow(i)
+	if peek >= 0:
+		_draw_peek()
 	for r in rings:
 		var u: float = 1.0 - r["life"] / r["max"]
 		var e := 1.0 - pow(1.0 - u, 3.0)  # ease out
@@ -698,6 +790,36 @@ func _draw_hand(target: Vector2) -> void:
 	var palm := Rect2(tip + Vector2(-w * 0.9, cell * 0.45), Vector2(w * 2.6, cell * 0.55))
 	draw_rect(palm.grow(3), line)
 	draw_rect(palm, skin)
+
+
+## The held arrow's path: a dotted line from its head to the board edge,
+## with a ring where something is in the way. Neutral colour on purpose:
+## the player still reads the board; X-ray is the booster that judges it.
+func _draw_peek() -> void:
+	if peek < 0 or state.removed[peek]:
+		return
+	var a: Dictionary = state.arrows[peek]
+	var tail := peek_end == 1
+	var d := Vector2(a["tail_dir"] if tail else a["dir"])
+	var start := _center(Vector2(a["cells"][0] if tail else a["cells"][-1]))
+	var b := state.blocker(peek, tail)
+	var steps: int = state.exit_distance(peek, tail)
+	var free_steps: int = (b[1] + 1) if not b.is_empty() else steps + 1
+	var grow := clampf(_peek_t / 0.25, 0.0, 1.0)
+	var reach := steps + 0.5
+	var end := start + d * cell * reach * grow
+	# Clear stretch bold, the part past a blocker faint and dashed.
+	var stop := start + d * cell * minf(free_steps, reach * grow)
+	draw_line(start + d * cell * 0.45, stop, Color(PEEK_COLOR, 0.85), maxf(4.0, cell * 0.12), true)
+	if not b.is_empty() and grow >= 1.0:
+		draw_dashed_line(stop, end, Color(PEEK_COLOR, 0.45), maxf(3.0, cell * 0.07), cell * 0.25, true)
+		var pulse := 0.5 + 0.5 * sin(_peek_t * 8.0)
+		draw_arc(stop, cell * (0.34 + 0.05 * pulse), 0, TAU, 28, PEEK_COLOR, maxf(3.0, cell * 0.08), true)
+	elif grow >= 1.0:
+		# Clear to the edge: a small chevron where it leaves.
+		var perp := Vector2(-d.y, d.x)
+		var tip := start + d * cell * reach
+		draw_polyline(PackedVector2Array([tip - d * cell * 0.25 + perp * cell * 0.22, tip, tip - d * cell * 0.25 - perp * cell * 0.22]), PEEK_COLOR, maxf(4.0, cell * 0.1), true)
 
 
 func _draw_xray() -> void:
