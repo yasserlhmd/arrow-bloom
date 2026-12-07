@@ -158,4 +158,35 @@ func free_run(main, out: String) -> void:
 	ed._changed()
 	ed.share()
 	await _snap(main, "f5-share", 0.5)
+	main.overlay.visible = false
+	# Puzzle Hall with sample boards (offline shot, no server).
+	var hall: PuzzleHall = fr.hall
+	hall.open(3)
+	await _snap(main, "f7-classics", 1.0)
+	var now := int(Time.get_unix_time_from_system())
+	var names := [["Spiral Garden", "Lina", 60, 44, 12, 25], ["Lock and Key", "Omar", 34, 26, 6, 15], ["Blue Maze", "Sara", 22, 18, 9, 4], ["First try", "Yousef", 12, 7, 2, 3]]
+	hall.items = []
+	for k in names.size():
+		var p := fr.params()
+		p.merge({"width": 6 + k, "height": 7 + k, "arrows": 12 + k * 4, "two_way": k % 2 == 0, "lock": k == 1, "seed": 50 + k}, true)
+		var l := LevelSource.custom_board(p)
+		var n: Array = names[k]
+		var agg := {"players": n[2], "plays": n[2] + n[3], "finishers": n[3], "first_try": n[4], "likes": n[5], "reports": 0, "replays": n[3], "shares": 2}
+		agg["week"] = HallRank.week_id(now)
+		agg["wk"] = agg.duplicate()
+		hall.items.append({"id": "s%d" % k, "code": BoardCode.encode(l), "name": n[0], "by": n[1], "by_id": n[1], "t": now - k * 86400, "agg": agg})
+	var fake := FakeOnline.new()
+	fake.reply = {"boards": hall.items, "now": now}
+	hall.backend = fake
+	hall.open(0)
+	await _snap(main, "f6-hall", 1.0)
 	get_tree().quit()
+
+
+class FakeOnline extends RefCounted:
+	var online := true
+	var reply := {}
+
+	func hall_rpc(_id: String, _p: Dictionary) -> Dictionary:
+		await Engine.get_main_loop().process_frame
+		return reply

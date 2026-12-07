@@ -45,12 +45,16 @@ var editor: BoardEditor
 ## A fixed board (from the editor or a friend) instead of generated settings.
 var fixed := {}
 var from_editor := false
+var hall_id := ""          # Puzzle Hall board in play ("" = not a Hall board)
+var hall: PuzzleHall
+var _won_sent := false
 var _value_labels := {}   # setting -> Label
 var _summary: Label
 
 
 func _init(m: Node) -> void:
 	main = m
+	hall = PuzzleHall.new(m, self)
 	var saved = Save.data.get("free_run", {})
 	if saved is Dictionary:
 		for k in DEFAULTS:
@@ -114,7 +118,7 @@ func open() -> void:
 	main.add_child(screen)
 	main.move_child(screen, main.play.get_index() + 1)
 	main._show(screen)
-	main._fit_pill.call_deferred(_coin)
+	_fit_coin.call_deferred()
 
 
 func _build() -> Control:
@@ -180,8 +184,9 @@ func _build() -> Control:
 	var own := HBoxContainer.new()
 	own.add_theme_constant_override("separation", 14)
 	v.add_child(own)
-	own.add_child(icon_button("pencil", "Design a board", open_editor, null, 24))
-	own.add_child(icon_button("inbox", "Friend's board", func(): BoardEditor.ask_code(main, self), null, 24))
+	own.add_child(icon_button("pencil", "Design", open_editor, null, 22))
+	own.add_child(icon_button("inbox", "Friend's", func(): BoardEditor.ask_code(main, self), null, 22))
+	own.add_child(icon_button("star", "Hall", func(): hall.open(), null, 22))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
@@ -364,9 +369,11 @@ func open_editor() -> void:
 # ---------------------------------------------------------------- the run
 
 ## Plays a fixed board: a test from the editor or a friend's shared board.
-func play_board(l: Dictionary, title_text: String, test := false) -> void:
+func play_board(l: Dictionary, title_text: String, test := false, from_hall := "") -> void:
 	fixed = l.duplicate(true)
 	from_editor = test
+	hall_id = from_hall
+	_won_sent = false
 	cleared = 0
 	mistakes = 0
 	hints = 0
@@ -380,9 +387,12 @@ func play_board(l: Dictionary, title_text: String, test := false) -> void:
 ## the same board (Restart).
 func start(new_seed := true) -> void:
 	if not fixed.is_empty() and not new_seed:
-		play_board(fixed, main.title_label.text, from_editor)
+		play_board(fixed, main.title_label.text, from_editor, hall_id)
+		if hall_id != "":
+			hall.record(hall_id, {"played": true})
 		return
 	fixed = {}
+	hall_id = ""
 	from_editor = false
 	if not available():
 		main._toast("Free run needs the live puzzle engine, which isn't loaded here")
@@ -504,8 +514,38 @@ func finish(out_of_hearts := false) -> void:
 		var won := not out_of_hearts and b.state.remaining == 0
 		if from_editor and won and editor:
 			editor.beaten(fixed)
-		var again := func(): play_board(fixed, main.title_label.text, from_editor)
+		var again := func(): start(false)
 		var buttons := [["Play again", again, UiKit.CORAL, "restart"]]
+		if hall_id != "":
+			var id := hall_id
+			if won and not _won_sent:
+				_won_sent = true
+				hall.record(id, {"won": true})
+			var mine: Dictionary = hall.by_id.get(id, {}).get("mine", {}) if hall.by_id.get(id, {}).get("mine", null) is Dictionary else {}
+			var liked := bool(mine.get("l", false))
+			buttons = [
+				["Unlike" if liked else "Like this board", func():
+					hall.record(id, {"liked": not liked})
+					if hall.by_id.has(id):
+						var m2 = hall.by_id[id].get("mine", null)
+						if not (m2 is Dictionary):
+							m2 = {}
+						m2["l"] = not liked
+						hall.by_id[id]["mine"] = m2
+					main._toast("Thanks! Likes help good boards rise" if not liked else "Like removed")
+					main.overlay.visible = false
+					finish(out_of_hearts), UiKit.CORAL, "heart"],
+				["Share it", func():
+					hall.record(id, {"shared": true})
+					var text := "Try this Arrow Bloom board: %s%s%s" % [main.SHARE_URL, BoardCode.LINK_PREFIX, BoardCode.encode(fixed)]
+					DisplayServer.clipboard_set(text)
+					main._toast("Link copied. Send it to a friend"), null, "share"],
+				["Play again", again, null, "restart"],
+				["Back to the Hall", func(): hall.open(), null, "star"],
+				["Report", func():
+					hall.record(id, {"reported": true})
+					main._toast("Reported. We'll take a look"), null, "erase"],
+			]
 		if from_editor:
 			buttons.insert(0, ["Back to editor", open_editor, UiKit.CORAL if won else null, "pencil"])
 			buttons[1][2] = null
@@ -519,3 +559,8 @@ func finish(out_of_hearts := false) -> void:
 		["Change settings", open, null, "custom"],
 		["Home", func(): main._show(main.home), null, "home"],
 	])
+
+func _fit_coin() -> void:
+	if not _coin.is_empty() and is_instance_valid(_coin[0]):
+		main._fit_pill(_coin)
+

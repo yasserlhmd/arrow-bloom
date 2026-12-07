@@ -200,8 +200,10 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 
 func _show(screen: Control) -> void:
 	var screens := [home, map_screen, shop, play, album]
-	if free_run and free_run.screen:
-		screens.append(free_run.screen)
+	if free_run:
+		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null]:
+			if extra and is_instance_valid(extra):
+				screens.append(extra)
 	for s in screens:
 		s.visible = (s == screen)
 	overlay.visible = false
@@ -941,6 +943,7 @@ func _claim_gift() -> void:
 
 func _open_more() -> void:
 	_panel("More", "", -1, "", [
+		["Puzzle Hall", func(): free_run.hall.open(), null, "star"],
 		["Friend challenge", _open_challenge, null],
 		["Replay training", func(): _start_training(0), null],
 		["Your stats", _open_stats, null],
