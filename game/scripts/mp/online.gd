@@ -7,6 +7,8 @@ extends Node
 ##   u/<id>/in    your inbox: friend requests, accepts, game invites
 ##   near/<hash>  players on the same network right now (hash of the public
 ##                IP address, so the address itself is never published)
+##   u/<id>/ch/<c>   retained: a challenge waiting for <id> to play
+##   u/<id>/chr/<c>  retained: a friend's reply to <id>'s challenge
 ##   lobby        Quick Match with anyone
 ##   r/<room>     one party / match (see MatchNet)
 ##
@@ -20,6 +22,7 @@ signal invite_received(from: String, name: String, room: String, mode: String)
 signal request_received(from: String, name: String)
 signal room_message(room: String, msg: Dictionary)
 signal lobby_message(msg: Dictionary)
+signal challenges_changed
 
 const PREFIX := "arrowbloom/v1/"
 const BROKERS := ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"]
@@ -122,6 +125,8 @@ func _on_up(_url: String) -> void:
 	up = true
 	_connecting = false
 	mqtt.subscribe(PREFIX + "u/%s/in" % my_id())
+	mqtt.subscribe(PREFIX + "u/%s/ch/+" % my_id())
+	mqtt.subscribe(PREFIX + "u/%s/chr/+" % my_id())
 	for f in friends():
 		mqtt.subscribe(PREFIX + "u/%s/on" % f)
 	for r in _rooms:
@@ -196,6 +201,10 @@ func _on_message(topic: String, payload: String) -> void:
 				var f: Dictionary = Save.data["friends"][id]
 				f["n"] = clean_name(p.get("n", f.get("n", "")))
 		friends_changed.emit()
+		return
+	if rest.begins_with("u/%s/ch" % my_id()):
+		if payload != "":
+			_on_challenge(rest, payload)
 		return
 	var msg = JSON.parse_string(payload)
 	if not msg is Dictionary or int(msg.get("v", 0)) != 1:
@@ -316,6 +325,88 @@ func remember_players(players: Dictionary) -> void:
 		r.push_front({"id": id, "n": players[id]["n"]})
 	Save.data["mp_recent"] = r.slice(0, 10)
 	Save.save()
+
+
+# ---------------------------------------------------------------- challenges
+## Async challenges: play a board, a friend tries to beat your score on the
+## same board whenever they like. Kept as retained messages on the relay so
+## they wait for friends who are offline.
+## Save.data["chal_in"]:   id -> {from, n, seed, score, arrows, misses, fin, t}
+## Save.data["chal_sent"]: id -> {to, n, seed, score, ..., reply: {...}}
+
+func challenges_in() -> Dictionary:
+	return _dict("chal_in")
+
+
+func challenges_sent() -> Dictionary:
+	return _dict("chal_sent")
+
+
+func _dict(k: String) -> Dictionary:
+	var d = Save.data.get(k, {})
+	if not d is Dictionary:
+		d = {}
+	Save.data[k] = d
+	return d
+
+
+static func new_seed() -> int:
+	return randi() % 900000 + 100000
+
+
+## Send my finished run on `seed` to a friend.
+func send_challenge(to: String, to_name: String, seed: int, row: Dictionary) -> void:
+	var id := "%08x" % randi()
+	var c := {"v": 1, "id": id, "from": my_id(), "n": my_name(), "seed": seed, "score": int(row["score"]),
+		"arrows": int(row["arrows"]), "misses": int(row["misses"]), "fin": int(row["fin"]), "t": int(Time.get_unix_time_from_system())}
+	publish_raw(PREFIX + "u/%s/ch/%s" % [to, id], JSON.stringify(c), true)
+	var sent := c.duplicate()
+	sent["to"] = to
+	sent["n"] = to_name
+	challenges_sent()[id] = sent
+	Save.save()
+	challenges_changed.emit()
+
+
+## I played a friend's challenge: tell them my score and clear it.
+func answer_challenge(id: String, row: Dictionary) -> void:
+	var c: Dictionary = challenges_in().get(id, {})
+	if c.is_empty():
+		return
+	var reply := {"v": 1, "id": id, "from": my_id(), "n": my_name(), "score": int(row["score"]),
+		"arrows": int(row["arrows"]), "misses": int(row["misses"]), "fin": int(row["fin"])}
+	publish_raw(PREFIX + "u/%s/chr/%s" % [c["from"], id], JSON.stringify(reply), true)
+	publish_raw(PREFIX + "u/%s/ch/%s" % [my_id(), id], "", true)
+	c["mine"] = reply
+	_dict("chal_done")[id] = c
+	challenges_in().erase(id)
+	Save.save()
+	challenges_changed.emit()
+
+
+func dismiss_result(id: String) -> void:
+	challenges_sent().erase(id)
+	Save.save()
+	challenges_changed.emit()
+
+
+func _on_challenge(rest: String, payload: String) -> void:
+	var d = JSON.parse_string(payload)
+	if not d is Dictionary:
+		return
+	var id := str(d.get("id", ""))
+	if id == "":
+		return
+	if rest.contains("/chr/"):
+		var s: Dictionary = challenges_sent()
+		if s.has(id):
+			s[id]["reply"] = d
+		publish_raw(PREFIX + rest, "", true)   # delivered: clear it
+	elif not _dict("chal_done").has(id):
+		d["n"] = clean_name(d.get("n", ""))
+		challenges_in()[id] = d
+	Save.save()
+	challenges_changed.emit()
 
 
 # ---------------------------------------------------------------- nearby

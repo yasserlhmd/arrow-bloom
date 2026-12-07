@@ -36,7 +36,9 @@ func run(m, args: Array) -> void:
 	var role := _arg(args, "--role", "")
 	var players := int(_arg(args, "--players", "2"))
 	Engine.time_scale = 5.0
-	if broker != "":
+	if role.begins_with("lan"):
+		Online.broker_override = PackedStringArray(["ws://127.0.0.1:9/none"])
+	elif broker != "":
 		Online.broker_override = PackedStringArray([broker])
 		Online.nearby_override = "testnet"
 	else:
@@ -48,8 +50,12 @@ func run(m, args: Array) -> void:
 	net = scr.net
 	if "--mpshots" in args:
 		await _shots(_arg(args, "--mpshots", "/tmp/mpshots"))
-	elif broker == "":
+	elif broker == "" and not role.begins_with("lan"):
 		await _offline()
+	elif role == "lanhost":
+		await _lan_host()
+	elif role == "languest":
+		await _lan_guest()
 	elif role == "host":
 		await _host(players)
 	else:
@@ -155,6 +161,66 @@ func _offline() -> void:
 	var s := RaceRules.stats()
 	check(int(s["matches"]) >= 4, "stats: matches counted")
 	print(RaceRules.stats_text())
+	await _local("turns")
+	await _local("duel")
+	await _solo()
+
+
+func _press_first() -> void:
+	var bs := scr.popup_layer.find_children("*", "Button", true, false)
+	if not bs.is_empty():
+		(bs[0] as Button).pressed.emit()
+
+
+## One-phone modes: drive the hand-off popups and play every turn.
+func _local(kind: String) -> void:
+	scr._start_local(kind, ["Ali", "Bea", "Cy"])
+	var t := 0.0
+	var tap_t := 0.0
+	var wrongs := 0
+	while t < 200.0:
+		await get_tree().process_frame
+		var d := get_process_delta_time()
+		t += d / Engine.time_scale
+		tap_t += d
+		if scr.lp["rounds"].size() >= RaceRules.ROUNDS and scr.popup_layer.visible:
+			break
+		if scr.popup_layer.visible and tap_t > 0.5:
+			tap_t = 0.0
+			_press_first()
+			continue
+		if scr.board.locked or tap_t < 0.25:
+			continue
+		tap_t = 0.0
+		var st: PuzzleState = scr.board.state
+		if wrongs < 2 * scr.lp["round"]:
+			for i in st.arrows.size():
+				if not st.removed[i] and not st.is_free(i) and not st.is_locked(i) and not st.arrows[i]["two_way"]:
+					wrongs += 1
+					scr.board._tap(i)
+					break
+			continue
+		var h := st.best_hint()
+		if h >= 0:
+			scr.board.anims.erase(h)
+			scr.board._tap(h)
+	check(scr.lp["rounds"].size() == RaceRules.ROUNDS, "%s: 3 rounds on one phone (%d)" % [kind, scr.lp["rounds"].size()])
+	var m := RaceRules.score_match(scr.lp["rounds"])
+	check(m.size() == 3, "%s: 3 players scored" % kind)
+	print("LOCAL ", kind, " ", JSON.stringify(m.map(func(r): return [scr.lp["players"][r["id"]]["n"], r["total"]])))
+	scr._new_party()
+
+
+## Async challenge as a solo run (sending needs the relay; here just play).
+func _solo() -> void:
+	scr.pending = {"kind": "answer", "id": "x", "n": "Sara", "score": 100}
+	Online.challenges_in()["x"] = {"id": "x", "from": "f1", "n": "Sara", "seed": 123456, "score": 100}
+	net.start_solo(123456)
+	await _play_match()
+	check(net.rounds.size() == 1 and net.racers.size() == 1, "solo challenge: one round, one player")
+	check(scr.pending.is_empty(), "solo challenge handled")
+	check(not Online.challenges_in().has("x"), "answered challenge removed")
+	scr._new_party()
 
 
 func _snap(path: String) -> void:
@@ -181,7 +247,25 @@ func _shots(dir: String) -> void:
 	scr.scroll.scroll_vertical = 100000
 	await get_tree().create_timer(0.3).timeout
 	await _snap(dir + "/1-lobby-b.png")
+	Online.challenges_in()["c1"] = {"id": "c1", "from": "f1", "n": "Sara", "seed": 1234, "score": 412}
+	Online.challenges_sent()["c2"] = {"id": "c2", "to": "f2", "n": "Khalid", "seed": 99, "score": 380, "reply": {"score": 344}}
+	scr._refresh_lists()
+	await get_tree().create_timer(0.3).timeout
+	scr.scroll.scroll_vertical = 100000
+	await get_tree().create_timer(0.3).timeout
+	await _snap(dir + "/1-lobby-c.png")
 	scr.scroll.scroll_vertical = 0
+	scr._start_local("duel", ["Yaser", "Sara", "Omar"])
+	await get_tree().create_timer(1.0).timeout
+	for k in 5:
+		var hh := scr.board.state.best_hint()
+		if hh >= 0:
+			scr.board._tap(hh)
+		await get_tree().create_timer(0.5).timeout
+	await _snap(dir + "/4-duel.png")
+	scr._new_party()
+	if "--part2" in OS.get_cmdline_user_args():
+		return
 	for mode in ["coop", "race"]:
 		net.set_mode(mode)
 		net.start_match()
@@ -224,6 +308,43 @@ func _host(players: int) -> void:
 		await get_tree().create_timer(2.0).timeout
 		scr._back_to_party()
 	check(Online.recent().size() >= players - 1, "recent players remembered")
+	# Async challenge: send one to the guest and wait for the reply.
+	var fid: String = Online.friends().keys()[0]
+	scr._new_party()
+	scr.pending = {"kind": "send", "to": fid, "n": "Guest", "seed": 424242}
+	net.start_solo(424242)
+	await _play_match()
+	await _wait(func(): return Online.challenges_sent().size() == 1 and Online.challenges_sent().values()[0].has("reply"), 90, "challenge reply")
+	var c: Dictionary = Online.challenges_sent().values()[0] if Online.challenges_sent().size() > 0 else {}
+	print("CHALLENGE mine=", c.get("score", -1), " reply=", c.get("reply", {}).get("score", -1))
+
+
+func _lan_host() -> void:
+	scr._lan_host()
+	check(net.link != null and scr.lan.role == "host", "hosting a Wi-Fi game")
+	await _wait(func(): return net.humans() >= 2, 40, "Wi-Fi guest joined")
+	net.set_bots(true)
+	for mode in ["race", "grab"]:
+		net.set_mode(mode)
+		await get_tree().create_timer(1.0).timeout
+		net.start_match()
+		var res := await _play_match()
+		_check_result(res, mode, RaceRules.SEATS)
+		await get_tree().create_timer(2.0).timeout
+		scr._back_to_party()
+
+
+func _lan_guest() -> void:
+	scr.lan.scan()
+	await _wait(func(): return not scr.lan.hosts.is_empty(), 30, "found a Wi-Fi game")
+	if scr.lan.hosts.is_empty():
+		return
+	scr._lan_join(scr.lan.hosts.keys()[0])
+	await _wait(func(): return net.members.size() >= 2 and not net.is_host(), 30, "joined Wi-Fi game")
+	for mode in ["race", "grab"]:
+		await _wait(func(): return net.phase == "countdown" and net.mode == mode, 60, "Wi-Fi host started %s" % mode)
+		var res := await _play_match()
+		_check_result(res, mode, RaceRules.SEATS)
 
 
 func _guest() -> void:
@@ -236,6 +357,12 @@ func _guest() -> void:
 		await _wait(func(): return net.phase == "countdown" and net.mode == mode, 60, "host started %s" % mode)
 		var res := await _play_match()
 		_check_result(res, mode, RaceRules.SEATS)
+	await _wait(func(): return Online.challenges_in().size() == 1, 90, "challenge arrived")
+	if Online.challenges_in().size() == 1:
+		scr._play_challenge(Online.challenges_in().keys()[0])
+		await _play_match()
+		check(Online.challenges_in().is_empty(), "challenge answered")
+		await get_tree().create_timer(3.0).timeout
 
 
 func _rules() -> void:

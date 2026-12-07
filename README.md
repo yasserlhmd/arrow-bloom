@@ -45,6 +45,17 @@ host picks a mode and switches bots on or off:
 | Grab | one shared board, rivals | whoever taps the most arrows first |
 | Team race | 2 teams, each team shares a board | first team to clear (scored like Race) |
 
+Also in the same screen:
+- **Challenges** (async): tap the gold target by a friend, play one board,
+  and they get the same board to beat your score whenever they like (kept on
+  the relay as retained messages, so it waits while they're offline).
+- **Play on this phone**: *Take turns* (each player plays the same board,
+  pass the phone) and *Tap duel* (players alternate single taps on one board;
+  every arrow scores for the tapper, a blocked tap costs a heart and the turn).
+- **Same Wi-Fi, no internet** (Android/desktop app only): one phone hosts,
+  others find it by UDP broadcast and connect over TCP (`lan_link.gd`); every
+  online mode works the same way.
+
 Matches are 3 rounds. Scoring lives in `game/scripts/mp/race_rules.gd`.
 Transport: MQTT over secure WebSocket to a free public broker
 (`broker.emqx.io`, fallback `broker.hivemq.com`), no account, all behind the

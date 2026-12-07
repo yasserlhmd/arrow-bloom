@@ -42,6 +42,12 @@ var rows := {}
 var count_label: Label
 var hint_label: Label
 
+var lan: LanLink
+var lan_box: VBoxContainer
+var chal_box: VBoxContainer
+var pending := {}          # solo run for a challenge: {kind: send|answer, ...}
+var local_mode := ""       # "", "turns" (pass the phone), "duel" (alternate taps)
+var lp := {}               # local (one phone) match state
 var my_c := 0
 var my_m := 0
 var my_h := RaceRules.HEARTS
@@ -75,6 +81,14 @@ func _ready() -> void:
 	Online.friends_changed.connect(_refresh_lists)
 	Online.nearby_changed.connect(_refresh_lists)
 	Online.request_received.connect(func(_f, _n): _refresh_lists())
+	Online.challenges_changed.connect(_refresh_lists)
+	lan = LanLink.new()
+	add_child(lan)
+	lan.hosts_changed.connect(_refresh_lists)
+	lan.link_lost.connect(func():
+		if net.link:
+			_toast("Lost the Wi-Fi game")
+			_new_party())
 	Online.connection_changed.connect(func(_up):
 		_refresh_conn()
 		if net.phase == "party" and net.offline and Online.up and net.humans() == 1:
@@ -262,6 +276,22 @@ func _build_lobby() -> void:
 	friends_box = _section(v, "Friends", "star")
 	nearby_box = _section(v, "Nearby (same Wi-Fi)", "map")
 	recent_box = _section(v, "Played with recently", "again")
+	chal_box = _section(v, "Challenges", "target")
+	var local := _section(v, "Play on this phone", "play")
+	var lr := HBoxContainer.new()
+	lr.add_theme_constant_override("separation", 12)
+	local.add_child(lr)
+	var tt := _btn("again", "Take turns", func(): _setup_local("turns"), UiKit.GREEN, 24)
+	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lr.add_child(tt)
+	var du := _btn("challenge", "Tap duel", func(): _setup_local("duel"), UiKit.SKY, 24)
+	du.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lr.add_child(du)
+	var ld := _label("Take turns: each player plays the same board, then pass the phone. Tap duel: players take turns tapping one board.", 20)
+	ld.modulate.a = 0.7
+	local.add_child(ld)
+	if LanLink.available():
+		lan_box = _section(v, "Same Wi-Fi, no internet", "map")
 	quick_btn = _btn("challenge", "Quick match with anyone", _quick, null, 24)
 	v.add_child(quick_btn)
 	var how := _btn("hint", "How scoring works", _open_rules, null, 24)
@@ -271,6 +301,8 @@ func _build_lobby() -> void:
 func _new_party() -> void:
 	_close_popup()
 	_show_view(lobby)
+	local_mode = ""
+	pending.clear()
 	net.leave()
 	net.create_party(Online.up)
 	_refresh_all()
@@ -412,6 +444,9 @@ func _refresh_lists() -> void:
 				_toast("Invite sent to %s" % fr[fid]["n"]), UiKit.CORAL, 20))
 		elif net.members.has(id):
 			bs.append(_label("In party", 20))
+		if Online.up:
+			var fname: String = fr[id]["n"]
+			bs.append(_btn("target", "", func(): _challenge(fid, fname), UiKit.GOLD, 20))
 		friends_box.add_child(_person_row(str(fr[id]["n"]) + ("" if on else "  · offline"), 1 if on else 0, bs))
 	if ids.is_empty():
 		var l := _label("No friends yet. Add people from Nearby or from your last match.", 20)
@@ -439,6 +474,8 @@ func _refresh_lists() -> void:
 		var l := _label("Nobody nearby yet. Friends on your Wi-Fi show up here when they open this screen." if Online.up else "Connect to the internet to see players near you.", 20)
 		l.modulate.a = 0.7
 		nearby_box.add_child(l)
+	_refresh_challenges()
+	_refresh_lan()
 	# Recent players not yet friends.
 	var shown := 0
 	for r in Online.recent():
@@ -536,7 +573,9 @@ func _on_round_started(n: int, level: Dictionary) -> void:
 	_close_popup()
 	_show_view(game)
 	var info: Dictionary = RaceRules.MODES[net.mode]
-	round_label.text = "%s · Round %d of %d" % [info["title"], n, RaceRules.ROUNDS]
+	round_label.text = "%s · Round %d of %d" % [info["title"], n, net.rounds_total]
+	if not pending.is_empty():
+		round_label.text = "Challenge" if pending["kind"] == "send" else "Beat %s: %d" % [pending["n"], pending["score"]]
 	timer_label.text = "%d:%02d" % [RaceRules.ROUND_SECONDS / 60, RaceRules.ROUND_SECONDS % 60]
 	my_c = 0
 	my_m = 0
@@ -661,6 +700,9 @@ static func _ordinal(n: int) -> String:
 func _on_escaped(ids: Array, _cells: int, _coins: int, _chain: bool) -> void:
 	if board.remote:
 		return
+	if local_mode != "":
+		_local_escaped(ids)
+		return
 	if net.mode == "race":
 		my_c += ids.size()
 		if board.state.remaining == 0 and my_fin < 0:
@@ -684,6 +726,9 @@ func _on_remote_tap(bid: String, ids: Array, tail: bool, by: String) -> void:
 func _on_wrong(_arrow: int, repeated: bool) -> void:
 	if repeated:
 		hint_label.text = "Still blocked: no heart lost"
+		return
+	if local_mode != "":
+		_local_wrong()
 		return
 	Sfx.play("heart", 1.0, -3.0)
 	if net.mode == "race":
@@ -720,6 +765,9 @@ func _check_out() -> void:
 
 
 func _process(delta: float) -> void:
+	if local_mode != "":
+		_local_process(delta)
+		return
 	if _counting > -1.0:
 		var before := ceili(_counting)
 		_counting -= delta
@@ -760,7 +808,9 @@ func _process(delta: float) -> void:
 
 func _on_round_finished(n: int, res: Dictionary) -> void:
 	board.locked = true
-	if n >= RaceRules.ROUNDS:
+	if not pending.is_empty():
+		return
+	if n >= net.rounds_total:
 		return
 	var box := _table(res, false)
 	var next := _label("Next round starting…", 24)
@@ -770,6 +820,9 @@ func _on_round_finished(n: int, res: Dictionary) -> void:
 
 
 func _on_match_finished(res: Dictionary) -> void:
+	if not pending.is_empty():
+		_challenge_done()
+		return
 	var title := ""
 	var place := int(res["my_place"])
 	if res["mode"] == "coop":
@@ -951,12 +1004,19 @@ func _close_popup() -> void:
 func _confirm_leave() -> void:
 	popup("Leave the match?", "Your score for this match won't count.", [
 		["Keep playing", func(): _close_popup(), UiKit.GREEN, "play"],
+		["Back to lobby", func():
+			local_mode = ""
+			pending.clear()
+			_new_party(), null, "friends"],
 		["Leave", leave, null, "home"],
 	])
 
 
 ## Android back button.
 func back() -> void:
+	if local_mode != "" or not pending.is_empty():
+		_confirm_leave()
+		return
 	if popup_layer.visible and net.phase not in ["round_over", "match_over"]:
 		_close_popup()
 	elif game.visible and net.phase in ["countdown", "racing", "round_over"]:
@@ -969,7 +1029,376 @@ func back() -> void:
 
 func leave() -> void:
 	net.leave()
+	lan.stop()
 	main.close_online()
+
+
+# ---------------------------------------------------------------- challenges
+
+func _challenge(fid: String, fname: String) -> void:
+	popup("Challenge %s" % fname, "Play one board. %s gets the same board and tries to beat your score, whenever they're free." % fname, [
+		["Play my board", func():
+			pending = {"kind": "send", "to": fid, "n": fname, "seed": Online.new_seed()}
+			net.start_solo(pending["seed"]), UiKit.GOLD, "target"],
+		["Cancel", func(): _close_popup(), null, "close"]])
+
+
+func _play_challenge(id: String) -> void:
+	var c: Dictionary = Online.challenges_in()[id]
+	pending = {"kind": "answer", "id": id, "n": c["n"], "score": int(c["score"])}
+	net.start_solo(int(c["seed"]))
+
+
+func _challenge_done() -> void:
+	var row: Dictionary = net.rounds[0]["rows"][0]
+	var p := pending.duplicate()
+	pending.clear()
+	var body := "%d points: %d arrows, %d mis-tap%s" % [row["score"], row["arrows"], row["misses"], "" if row["misses"] == 1 else "s"]
+	if int(row["fin"]) >= 0:
+		body += ", cleared in %.1f s" % (int(row["fin"]) / 1000.0)
+	if p["kind"] == "send":
+		Online.send_challenge(p["to"], p["n"], int(p["seed"]), row)
+		popup("Challenge sent", body + ".\n\n%s will see it the next time they open the game." % p["n"], [
+			["Back to lobby", _new_party, UiKit.CORAL, "friends"]])
+	else:
+		Online.answer_challenge(p["id"], row)
+		var mine := int(row["score"])
+		var theirs := int(p["score"])
+		var title := "You beat %s!" % p["n"] if mine > theirs else ("A draw!" if mine == theirs else "%s wins this one" % p["n"])
+		if mine > theirs:
+			Sfx.play("bloom")
+			board.confetti(60)
+		popup(title, "You %d  vs  %s %d\n%s" % [mine, p["n"], theirs, body], [
+			["Back to lobby", _new_party, UiKit.CORAL, "friends"]])
+
+
+func _refresh_challenges() -> void:
+	if not is_instance_valid(chal_box):
+		return
+	for c in chal_box.get_children():
+		c.queue_free()
+	var any := false
+	for id in Online.challenges_in():
+		var c: Dictionary = Online.challenges_in()[id]
+		var cid: String = id
+		any = true
+		chal_box.add_child(_person_row("%s: beat %d" % [c["n"], c["score"]], -1, [
+			_btn("play", "Play", func(): _play_challenge(cid), UiKit.GOLD, 20)]))
+	for id in Online.challenges_sent():
+		var c: Dictionary = Online.challenges_sent()[id]
+		var cid: String = id
+		any = true
+		var t := ""
+		var bs: Array = []
+		if c.has("reply"):
+			var r: Dictionary = c["reply"]
+			var won := int(c["score"]) > int(r["score"])
+			t = "You %d vs %s %d: %s" % [c["score"], c["n"], r["score"], "you won" if won else ("draw" if int(c["score"]) == int(r["score"]) else "%s won" % c["n"])]
+			bs.append(_btn("close", "", func(): Online.dismiss_result(cid), null, 20))
+		else:
+			t = "Sent to %s: %d, waiting" % [c["n"], c["score"]]
+		chal_box.add_child(_person_row(t, -1, bs))
+	if not any:
+		var l := _label("Tap the gold target next to a friend to send a challenge. It waits for them even when they're offline.", 20)
+		l.modulate.a = 0.7
+		chal_box.add_child(l)
+
+
+# ---------------------------------------------------------------- same Wi-Fi
+
+func _refresh_lan() -> void:
+	if lan_box == null or not is_instance_valid(lan_box):
+		return
+	for c in lan_box.get_children():
+		c.queue_free()
+	if net.link and lan.role == "host":
+		lan_box.add_child(_label("You're hosting. Friends on this Wi-Fi tap Join on their phone.", 20))
+		lan_box.add_child(_btn("close", "Stop hosting", _new_party, null, 22))
+		return
+	if net.link and lan.role == "guest":
+		lan_box.add_child(_label("Connected to a Wi-Fi game.", 20))
+		return
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 12)
+	lan_box.add_child(r)
+	var hb := _btn("map", "Host", _lan_host, UiKit.SKY, 22)
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(hb)
+	var sb := _btn("hint", "Look for games" if lan.role != "scan" else "Looking…", func():
+		lan.scan()
+		_refresh_lan(), null, 22)
+	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(sb)
+	for ip in lan.hosts:
+		var h: Dictionary = lan.hosts[ip]
+		var hip: String = ip
+		lan_box.add_child(_person_row("%s's game" % h["n"], 1, [_btn("friends", "Join", func(): _lan_join(hip), UiKit.CORAL, 20)]))
+
+
+func _lan_host() -> void:
+	net.leave()
+	if not lan.host({"n": Online.my_name(), "id": net.my_id, "room": "lan"}):
+		_toast("Couldn't start a Wi-Fi game on this device")
+		_new_party()
+		return
+	net.create_party(false, lan)
+	net.room = "lan"
+	_refresh_all()
+
+
+func _lan_join(ip: String) -> void:
+	var h: Dictionary = lan.hosts.get(ip, {})
+	net.leave()
+	if not lan.join(ip):
+		_toast("Couldn't reach that game")
+		return
+	net.join_lan(lan, str(h.get("id", "")), str(h.get("room", "lan")))
+	_refresh_all()
+
+
+# ---------------------------------------------------------------- one phone
+
+func _setup_local(kind: String) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var edits: Array = []
+	var defaults := [Online.my_name(), "Player 2", "Player 3", "Player 4"]
+	for i in 4:
+		var e := LineEdit.new()
+		e.text = defaults[i] if i < 2 else ""
+		e.placeholder_text = "Player %d (optional)" % (i + 1) if i >= 2 else ""
+		e.max_length = 14
+		e.add_theme_font_size_override("font_size", 26)
+		box.add_child(e)
+		edits.append(e)
+	var title := "Take turns" if kind == "turns" else "Tap duel"
+	var desc := "Everyone plays the same board, one after another. Pass the phone when it's your turn. 3 rounds." if kind == "turns" \
+		else "Everyone shares one board and taps one arrow per turn. Each arrow you clear scores for you; a blocked tap costs a heart and your turn. 3 rounds."
+	popup(title, desc, [
+		["Start", func():
+			var names: Array = []
+			for e in edits:
+				var n := Online.clean_name(e.text) if e.text.strip_edges() != "" else ""
+				if n != "":
+					names.append(n)
+			if names.size() < 2:
+				_toast("Enter at least 2 names")
+				return
+			_start_local(kind, names), UiKit.GREEN, "play"],
+		["Cancel", func(): _close_popup(), null, "close"]], box)
+
+
+func _start_local(kind: String, names: Array) -> void:
+	net.leave()
+	local_mode = kind
+	var players := {}
+	for i in names.size():
+		players["p%d" % i] = {"n": names[i]}
+	lp = {"players": players, "order": players.keys(), "round": 0, "rounds": [], "turn": 0,
+		"res": {}, "level": {}, "clock": 0.0, "playing": false, "count": -1.0}
+	_local_round()
+
+
+func _local_round() -> void:
+	lp["round"] += 1
+	lp["turn"] = 0
+	lp["res"] = {}
+	for id in lp["players"]:
+		lp["res"][id] = {"c": 0, "m": 0, "h": RaceRules.HEARTS, "fin": -1, "out": false}
+	lp["level"] = LevelSource.get_seeded(Online.new_seed() * 7919 + 7, "Round %d" % lp["round"])
+	_show_view(game)
+	_close_popup()
+	round_label.text = "%s · Round %d of %d" % ["Take turns" if local_mode == "turns" else "Tap duel", lp["round"], RaceRules.ROUNDS]
+	board.load_level(lp["level"], pal)
+	board.locked = true
+	_local_rows()
+	if local_mode == "turns":
+		_local_pass()
+	else:
+		board.locked = false
+		timer_label.text = ""
+		_local_hint()
+
+
+## Take turns: hand the phone to the next player.
+func _local_pass() -> void:
+	var id: String = lp["order"][lp["turn"]]
+	board.load_level(lp["level"], pal)
+	board.locked = true
+	timer_label.text = "%d:%02d" % [RaceRules.ROUND_SECONDS / 60, RaceRules.ROUND_SECONDS % 60]
+	_local_rows()
+	popup("%s's turn" % lp["players"][id]["n"], "Pass the phone to %s. Everyone else, no peeking!" % lp["players"][id]["n"], [
+		["I'm ready", func():
+			_close_popup()
+			lp["clock"] = 0.0
+			lp["count"] = MatchNet.COUNTDOWN
+			hint_label.text = "%s, clear it as fast as you can!" % lp["players"][id]["n"], UiKit.GREEN, "play"]])
+
+
+func _cur() -> String:
+	return lp["order"][lp["turn"]]
+
+
+func _local_hint() -> void:
+	var r: Dictionary = lp["res"][_cur()]
+	hint_label.text = "%s's turn · %d heart%s" % [lp["players"][_cur()]["n"], r["h"], "" if r["h"] == 1 else "s"]
+	_local_rows()
+
+
+func _local_escaped(ids: Array) -> void:
+	var r: Dictionary = lp["res"][_cur()]
+	r["c"] += ids.size()
+	if local_mode == "turns":
+		if board.state.remaining == 0:
+			r["fin"] = int(lp["clock"] * 1000)
+			_local_turn_over()
+		_local_rows()
+		return
+	if board.state.remaining == 0:
+		_local_rows()
+		get_tree().create_timer(1.0).timeout.connect(_local_round_over)
+		return
+	_local_next()
+
+
+func _local_wrong() -> void:
+	var r: Dictionary = lp["res"][_cur()]
+	r["m"] += 1
+	r["h"] -= 1
+	Sfx.play("heart", 1.0, -3.0)
+	if r["h"] <= 0:
+		r["out"] = true
+	if local_mode == "turns":
+		if r["out"]:
+			_local_turn_over()
+		_local_rows()
+		return
+	_local_next()
+
+
+## Tap duel: next player who still has hearts.
+func _local_next() -> void:
+	var n: int = lp["order"].size()
+	for k in n:
+		lp["turn"] = (lp["turn"] + 1) % n
+		if not lp["res"][_cur()]["out"]:
+			_local_hint()
+			return
+	_local_round_over()
+
+
+func _local_turn_over() -> void:
+	board.locked = true
+	lp["playing"] = false
+	lp["turn"] += 1
+	if lp["turn"] >= lp["order"].size():
+		get_tree().create_timer(0.8).timeout.connect(_local_round_over)
+	else:
+		get_tree().create_timer(0.8).timeout.connect(_local_pass)
+
+
+func _local_round_over() -> void:
+	if local_mode == "":
+		return
+	board.locked = true
+	var data := {}
+	for id in lp["res"]:
+		var r: Dictionary = lp["res"][id]
+		data[id] = {"c": r["c"], "tot": board.state.arrows.size(), "m": r["m"], "fin": r["fin"]}
+	var rows: Array = RaceRules.score_round(data) if local_mode == "turns" else RaceRules.score_grab(data)
+	lp["rounds"].append(rows)
+	var final: bool = lp["round"] >= RaceRules.ROUNDS
+	var table := _local_table(RaceRules.score_match(lp["rounds"]) if final else rows, final)
+	if final:
+		var best: Dictionary = RaceRules.score_match(lp["rounds"])[0]
+		Sfx.play("bloom")
+		board.confetti(60)
+		popup("%s wins!" % lp["players"][best["id"]]["n"], "", [
+			["Play again", func(): _start_local(local_mode, _local_names()), UiKit.GREEN, "again"],
+			["Back to lobby", _new_party, UiKit.CORAL, "friends"]], table)
+	else:
+		popup("Round %d results" % lp["round"], "", [["Next round", _local_round, UiKit.GREEN, "play"]], table)
+
+
+func _local_names() -> Array:
+	var out: Array = []
+	for id in lp["order"]:
+		out.append(lp["players"][id]["n"])
+	return out
+
+
+func _local_table(rows: Array, final: bool) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	for r in rows:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		box.add_child(h)
+		var pl := _label(str(r["place"]), 32)
+		pl.custom_minimum_size.x = 40
+		h.add_child(pl)
+		if int(r["place"]) == 1:
+			h.add_child(UiKit.Icon.new("trophy", UiKit.GOLD, 30))
+		var nl := _label(lp["players"][r["id"]]["n"], 26, true)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(nl)
+		var dl := _label(("%d round wins" % r["wins"]) if final else ("%d arrows" % r["arrows"]), 20)
+		dl.modulate.a = 0.7
+		h.add_child(dl)
+		h.add_child(_label(str(r["total"] if final else r["score"]), 32))
+	return box
+
+
+func _local_rows() -> void:
+	for c in rows_box.get_children():
+		c.queue_free()
+	rows.clear()
+	var i := 0
+	for id in lp["order"]:
+		var r: Dictionary = lp["res"][id]
+		var row := RacerRow.new()
+		row.custom_minimum_size.y = 60
+		row.ink = _ink()
+		row.panel = pal["panel"]
+		row.color = COLORS[i % COLORS.size()]
+		row.me = lp["turn"] < lp["order"].size() and id == lp["order"][lp["turn"]]
+		row.label = lp["players"][id]["n"]
+		row.frac = float(r["c"]) / maxf(1.0, float(board.state.arrows.size()))
+		row.hearts = r["h"]
+		var sc: int = r["c"] * RaceRules.PER_ARROW + r["m"] * RaceRules.PER_MISS
+		row.state = "Out" if r["out"] else (("%.1f s" % (r["fin"] / 1000.0)) if r["fin"] >= 0 else str(sc))
+		rows_box.add_child(row)
+		rows[id] = row
+		i += 1
+
+
+func _local_process(delta: float) -> void:
+	if local_mode != "turns":
+		return
+	if lp["count"] > -1.0:
+		var before := ceili(lp["count"])
+		lp["count"] -= delta
+		if lp["count"] > 0.0:
+			count_label.text = str(ceili(lp["count"]))
+			if ceili(lp["count"]) != before:
+				Sfx.play("tick")
+		elif lp["count"] > -0.7:
+			if count_label.text != "GO!":
+				count_label.text = "GO!"
+				board.locked = false
+				lp["playing"] = true
+				Sfx.play("unlock")
+		else:
+			count_label.text = ""
+			lp["count"] = -1.0
+	if lp["playing"]:
+		lp["clock"] += delta
+		var left := maxf(0.0, RaceRules.ROUND_SECONDS - lp["clock"])
+		timer_label.text = "%d:%02d" % [int(ceil(left)) / 60, int(ceil(left)) % 60]
+		if left <= 0.0:
+			lp["res"][_cur()]["out"] = true
+			hint_label.text = "Time's up!"
+			_local_turn_over()
 
 
 # ---------------------------------------------------------------- widgets

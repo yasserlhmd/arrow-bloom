@@ -53,6 +53,9 @@ var rounds: Array = []
 var level := {}
 var clock := 0.0
 var quick := false
+var rounds_total := RaceRules.ROUNDS
+var fixed_seed := -1          # solo challenges: everyone plays this board
+var link: LanLink = null      # same-Wi-Fi play without internet
 var seekers := {}
 var search_t := 0.0
 var first_other_t := -1.0
@@ -78,6 +81,8 @@ func is_host() -> bool:
 
 
 func _host_now() -> String:
+	if not _joined and host != "":
+		return host   # still joining: never act as host
 	if host != "" and (host == my_id or (members.has(host) and _now - float(members[host]["seen"]) < SILENT_OUT)):
 		return host
 	var best := my_id
@@ -115,21 +120,59 @@ func _board_of(id: String) -> String:
 
 # ---------------------------------------------------------------- party
 
-func create_party(use_relay := true) -> void:
-	offline = not (use_relay and Online.up)
+func create_party(use_relay := true, lan: LanLink = null) -> void:
+	_set_link(lan)
+	rounds_total = RaceRules.ROUNDS
+	fixed_seed = -1
+	offline = lan == null and not (use_relay and Online.up)
 	room = "%08x%04x" % [_rng.randi(), _rng.randi() & 0xFFFF]
 	host = my_id
 	members = {my_id: {"n": Online.my_name(), "bot": false, "seen": _now}}
 	phase = "party"
 	_joined = true
 	_reset_match()
-	if not offline:
+	if not offline and link == null:
 		Online.join_room(room)
 	_broadcast_party()
 	party_changed.emit()
 
 
+## A one-player run on a fixed board (async challenges).
+func start_solo(seed: int) -> void:
+	create_party(false)
+	rounds_total = 1
+	fixed_seed = seed
+	bots_on = false
+	mode = "race"
+	_host_round(1)
+
+
+func _set_link(lan: LanLink) -> void:
+	if link and link != lan and link.message.is_connected(_handle):
+		link.message.disconnect(_handle)
+	link = lan
+	if link and not link.message.is_connected(_handle):
+		link.message.connect(_handle)
+
+
+## Same-Wi-Fi guest: join the host found on the local network.
+func join_lan(lan: LanLink, host_id: String, r: String) -> void:
+	_set_link(lan)
+	offline = false
+	room = r
+	host = host_id
+	members = {my_id: {"n": Online.my_name(), "bot": false, "seen": _now}}
+	phase = "party"
+	_joined = false
+	_reset_match()
+	status.emit("Joining…")
+	_send({"t": "hi", "id": my_id, "n": Online.my_name()})
+	party_changed.emit()
+
+
 func join_party(r: String, from_host: String) -> void:
+	_set_link(null)
+	rounds_total = RaceRules.ROUNDS
 	offline = false
 	room = r
 	host = from_host
@@ -146,8 +189,11 @@ func join_party(r: String, from_host: String) -> void:
 func leave() -> void:
 	if room != "":
 		_send({"t": "bye", "id": my_id})
-		if not offline:
+		if not offline and link == null:
 			Online.leave_room(room)
+	if link:
+		link.stop()
+		_set_link(null)
 	if quick:
 		Online.watch_lobby(false)
 	room = ""
@@ -252,6 +298,8 @@ func _send(msg: Dictionary) -> void:
 	if offline:
 		msg["v"] = 1
 		_handle(msg)
+	elif link:
+		link.send(msg)
 	else:
 		Online.send_room(room, msg)
 
@@ -269,8 +317,8 @@ func _handle(msg: Dictionary) -> void:
 				_broadcast_party()
 				party_changed.emit()
 		"party":
-			if id == my_id:
-				return
+			if id == my_id or host == my_id:
+				return   # the party's own host ignores stray claims
 			var ms: Dictionary = msg.get("members", {})
 			host = str(msg.get("host", id))
 			mode = str(msg.get("mode", "race"))
@@ -366,8 +414,10 @@ func _host_round(n: int) -> void:
 			seats[id] = {"n": racers[id]["n"], "bot": racers[id]["bot"], "team": racers[id]["team"]}
 	var seed := _rng.randi() % 900000 + 100000
 	var lv := LevelSource.get_seeded(seed * 7919 + 101 * n, "Round %d" % n)
+	if fixed_seed >= 0:
+		lv = LevelSource.get_seeded(fixed_seed, "Challenge")
 	lv.erase("stats")
-	_send({"t": "round", "id": my_id, "r": n, "lv": lv, "mode": mode, "seats": seats})
+	_send({"t": "round", "id": my_id, "r": n, "of": rounds_total, "lv": lv, "mode": mode, "seats": seats})
 
 
 func _start_round(msg: Dictionary) -> void:
@@ -380,6 +430,7 @@ func _start_round(msg: Dictionary) -> void:
 	if n == 1:
 		_reset_match()
 	mode = str(msg.get("mode", mode))
+	rounds_total = int(msg.get("of", RaceRules.ROUNDS))
 	round_no = n
 	level = msg.get("lv", {})
 	var tot: int = level.get("arrows", []).size()
@@ -405,7 +456,7 @@ func _start_round(msg: Dictionary) -> void:
 	_end_at = -1.0
 	phase = "countdown"
 	clock = 0.0
-	if not offline:
+	if not offline and link == null:
 		Online.remember_players(racers)
 	round_started.emit(n, level)
 
@@ -540,7 +591,7 @@ func _finish_round() -> void:
 	_record_round(res)
 	phase = "round_over"
 	round_finished.emit(round_no, res)
-	if round_no >= RaceRules.ROUNDS:
+	if round_no >= rounds_total:
 		_finish_match()
 	else:
 		_next_round_at = _now + BETWEEN_ROUNDS
