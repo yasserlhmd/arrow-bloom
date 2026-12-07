@@ -48,6 +48,7 @@ func run(main) -> void:
 		if not nm.begins_with(LevelSource.album_of(n)):
 			failures += 1
 			print("FAIL album name level ", n, ": ", nm)
+	failures += await _win_card(main)
 	failures += await _round7(main)
 	failures += await _round8(main)
 	failures += await _replays(main)
@@ -66,6 +67,44 @@ func run(main) -> void:
 	print("analytics levels tracked: ", Analytics.levels.size())
 	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " +daily +20 challenges", " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## The level-clear celebration always ends on a readable result card: on
+## the normal path, after a tap to skip, and (watchdog) when the hand-over
+## to the card is lost.
+func _win_card(main) -> int:
+	var f := 0
+	for step in ["normal", "skip", "lost"]:
+		main._start_level(2)
+		var b: BoardView = main.board
+		while b.state.remaining > 0:
+			b.anims.erase(b.state.best_hint())
+			b._tap(b.state.best_hint())
+		match step:
+			"skip":
+				main.win_skipped = true
+				b.skip_celebration()
+			"lost":
+				main._win_pending = Callable()   # pretend the hand-over never came
+		await get_tree().create_timer(4.6 if step == "lost" else 2.6).timeout
+		if not main._card_ok():
+			f += 1
+			print("FAIL win card not shown (", step, ")")
+		for c in main.overlay.get_children():
+			if c is PanelContainer and c.scale.x < 0.5:
+				f += 1
+				print("FAIL win card too small (", step, ") ", c.scale)
+		main.overlay.visible = false
+	# A panel measured on its first, too tall frame still ends up readable.
+	main._open_settings()
+	await get_tree().create_timer(0.5).timeout
+	for c in main.overlay.get_children():
+		if c is PanelContainer and c.scale.x < 0.5:
+			f += 1
+			print("FAIL settings panel too small ", c.scale)
+	main.overlay.visible = false
+	print("WIN CARD failures=", f)
+	return f
 
 
 ## Undo, zoom, legend, tour and streak freezes (round 7).

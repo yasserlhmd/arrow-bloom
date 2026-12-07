@@ -2001,6 +2001,8 @@ func _start_challenge(code: int) -> void:
 func _start_board(l: Dictionary, title: String) -> void:
 	var n := level_no
 	_win_pending = Callable()
+	_win_cb = Callable()
+	_win_gen += 1
 	hearts = MAX_HEARTS
 	hearts_lost = 0
 	earned = 0
@@ -3316,9 +3318,15 @@ func _win_delay() -> float:
 ## Runs cb once the board's celebration hands over (or right away after a
 ## skip), plus a short breath.
 var _win_pending := Callable()
+var _win_cb := Callable()     # what shows the result, kept for the watchdog
+var _win_gen := 0             # bumps per board, so an old watchdog stands down
+const WIN_WATCHDOG := 4.0     # seconds after the clear by which a card must be up
+var _win_card_up := -1        # _win_gen of the board whose card made it on screen
 
 
 func _after_win(cb: Callable) -> void:
+	_win_cb = cb
+	_start_win_watchdog()
 	if not board.handed_over():
 		_win_pending = cb
 		return
@@ -3330,6 +3338,47 @@ func _on_win_handover() -> void:
 		var cb := _win_pending
 		_win_pending = Callable()
 		_run_after_win(cb)
+
+
+## Whatever happens (a lost timer, a tween on a freed node, a card measured
+## wrong), a cleared board always ends with a readable result card: if none
+## is up a few seconds after the clear, skip the celebration and show it.
+func _start_win_watchdog() -> void:
+	var gen := _win_gen
+	get_tree().create_timer(WIN_WATCHDOG, true, false, true).timeout.connect(func():
+		if gen != _win_gen or _win_card_up == gen or not play.visible or board.state.remaining != 0:
+			return
+		if _card_ok():
+			return
+		push_warning("win watchdog: no result card, showing it now")
+		Analytics.track("win_watchdog", {"level": _level_key(), "pending": _win_pending.is_valid()})
+		win_skipped = true
+		board.skip_celebration()
+		var cb := _win_pending if _win_pending.is_valid() else _win_cb
+		_win_pending = Callable()
+		if not _card_ok() and cb.is_valid():
+			cb.call()
+		# A card that exists but is invisible or tiny: put it right.
+		for c in overlay.get_children():
+			if c is PanelContainer:
+				c.modulate.a = 1.0
+				c.scale = Vector2.ONE * _fit_panel(c)
+				for k in c.find_children("*", "Control", true, false):
+					k.modulate.a = 1.0
+		overlay.visible = true
+		overlay.modulate.a = 1.0)
+
+
+## Is a result card (or any panel) up, visible and a sensible size?
+func _card_ok() -> bool:
+	if not overlay.visible or overlay.modulate.a < 0.5:
+		return false
+	for c in overlay.get_children():
+		if c is PanelContainer and c.visible and not c.is_queued_for_deletion() and c.modulate.a > 0.5 and c.scale.x >= 0.45:
+			var r := Rect2(c.position + c.size * (1.0 - c.scale.x) / 2.0, c.size * c.scale.x)
+			if r.intersects(Rect2(Vector2.ZERO, overlay.size)):
+				return true
+	return false
 
 
 func _run_after_win(cb: Callable) -> void:
@@ -3459,11 +3508,10 @@ func _win_card_in(p: Control, calm: bool, sp: float) -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(p):
 		return
-	p.reset_size()
-	var k := minf(1.0, (Layout.size.y - 40.0) / maxf(1.0, p.size.y))
-	p.pivot_offset = p.size / 2
+	var k := _fit_panel(p)
 	p.scale = Vector2(k, k)
-	p.position = ((overlay.size - p.size) / 2.0).round()
+	_watch_panel_size(p)
+	_win_card_up = _win_gen
 	var home_y := p.position.y
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(p, "modulate:a", 1.0, 0.3 * sp)
@@ -3520,10 +3568,49 @@ func _win_transition(cb: Callable) -> void:
 func _pop_panel(p) -> void:
 	if not is_instance_valid(p):
 		return
-	var k := minf(1.0, (Layout.size.y - 40.0) / maxf(1.0, p.size.y))
-	p.pivot_offset = p.size / 2
+	# Wrapped labels report a far too tall size until the container has laid
+	# them out at their real width. Measuring that first size shrank cards to
+	# a speck (a "stuck" win screen) or made Settings tiny, so measure a frame
+	# later, and refit whenever the card or the screen changes size.
+	p.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(p):
+		return
+	var k := _fit_panel(p)
+	p.modulate.a = 1.0
+	_win_card_up = _win_gen
+	_watch_panel_size(p)
 	p.scale = Vector2(0.85, 0.85) * k
 	create_tween().tween_property(p, "scale", Vector2(k, k), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Centres a panel on the overlay and returns the scale that keeps it on
+## screen. Uses the overlay's real size, never less than half size.
+func _fit_panel(p: Control) -> float:
+	p.reset_size()
+	var avail := overlay.size.y if overlay.size.y > 100.0 else Layout.size.y
+	var k := clampf((avail - 40.0) / maxf(1.0, p.size.y), 0.5, 1.0)
+	p.pivot_offset = p.size / 2
+	p.position = ((overlay.size - p.size) / 2.0).round()
+	return k
+
+
+func _watch_panel_size(p: Control) -> void:
+	var refit := func():
+		if is_instance_valid(p) and p.is_inside_tree():
+			var k := _fit_panel(p)
+			p.scale = Vector2(k, k)
+	if not p.resized.is_connected(refit):
+		p.resized.connect(refit, CONNECT_DEFERRED)
+	if not overlay.resized.is_connected(_refit_overlay_panels):
+		overlay.resized.connect(_refit_overlay_panels, CONNECT_DEFERRED)
+
+
+func _refit_overlay_panels() -> void:
+	for c in overlay.get_children():
+		if c is PanelContainer and c.is_inside_tree():
+			var k := _fit_panel(c)
+			c.scale = Vector2(k, k)
 
 
 ## Stub for a rewarded ad (AppLovin MAX comes later).
