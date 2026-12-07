@@ -55,6 +55,10 @@ var ui_theme := Theme.new()
 
 
 func _ready() -> void:
+	# The Settings screen (when present) shows the full Audio settings page.
+	for c in ProjectSettings.get_global_class_list():
+		if c["class"] == "SettingsScreen":
+			load(c["path"]).provide("audio", AudioPanel.fill)
 	var st: Dictionary = Save.data.get("settings", {})
 	I18n.setup(str(st.get("lang", "auto")))
 	Analytics.track("app_open", {"at_level": int(Save.data.get("level", 1)), "coins": Save.coins()})
@@ -2751,6 +2755,9 @@ func _open_stats() -> void:
 func _open_settings() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
+	var audio := _button(tr("Audio settings"), _open_audio, 26)
+	_icon_label(audio, "sound", false)
+	box.add_child(audio)
 	box.add_child(_volume_row(tr("Music"), "music_volume"))
 	box.add_child(_volume_row(tr("Sounds"), "sound_volume"))
 	var rows := [
@@ -2835,6 +2842,21 @@ func _open_settings() -> void:
 		]), 22)
 	box.add_child(reset)
 	_panel(tr("Settings"), "", -1, "", [["Done", func(): overlay.visible = false, Color("#FF7A3D")]], box)
+
+
+## Audio settings: every sound control, test buttons and diagnostics.
+func _open_audio() -> void:
+	var box := VBoxContainer.new()
+	AudioPanel.fill(box)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(540, clampf(Layout.size.y * 0.62, 360.0, 900.0))
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	_panel(tr("Audio"), "", -1, "", [
+		[tr("Back"), _open_settings, null],
+		["Done", func(): overlay.visible = false, Color("#FF7A3D")],
+	], scroll)
 
 
 # ---------------------------------------------------------------- cloud save

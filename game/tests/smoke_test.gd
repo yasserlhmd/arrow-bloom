@@ -685,6 +685,27 @@ func _music_level() -> int:
 	var pop_db := linear_to_db(peak_of.call(Sfx._streams["pop"])) + linear_to_db(Sfx.sound_volume)
 	var gap := pop_db - music_db
 	print("music peak %.1f dB, tap note %.1f dB, gap %.1f dB, render %d ms" % [music_db, pop_db, gap, ms])
+	# Audio routing: Music and Sfx must lead to Master (see sfx.gd bus setup;
+	# add_bus() broke this on the web), and the Audio settings page builds.
+	if not Sfx.routing_ok():
+		f += 1
+		print("FAIL audio routing: " + Sfx.diagnostics())
+	if AudioServer.get_bus_index("Music") != 1 or AudioServer.get_bus_index("Sfx") != 2:
+		f += 1
+		print("FAIL audio buses out of order")
+	var ap := VBoxContainer.new()
+	AudioPanel.fill(ap)
+	if ap.get_child_count() < 12 or not Sfx.diagnostics().contains("Routing OK"):
+		f += 1
+		print("FAIL audio settings page: %d rows, %s" % [ap.get_child_count(), Sfx.diagnostics()])
+	ap.free()
+	var keep := Sfx.music_pick
+	Sfx.music_pick = 3
+	Sfx.set_mood(0)
+	if Sfx.mood != 3:
+		f += 1
+		print("FAIL music pick ignored")
+	Sfx.music_pick = keep
 	if gap > 14.0 or gap < 2.0:
 		f += 1
 		print("FAIL music level: %.1f dB under the effects (want 2 to 14)" % gap)
