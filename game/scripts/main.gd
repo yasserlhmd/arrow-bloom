@@ -392,8 +392,11 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 
-## In-game splash: the boot image (same art) comes alive as the arrows bloom
-## open, then fades into the home screen. Tap to skip.
+## In-game splash: the boot image (same art) comes alive. The centre pops,
+## eight arrows shoot out one by one, each with a whoosh and a rising note,
+## the bloom lands with a chord, the name drops in letter by letter and the
+## tagline chimes. On the web, browsers keep sound off until the first tap, so
+## the splash waits on a "Tap to start" there. Tap later to skip.
 func _splash() -> void:
 	var sp := Control.new()
 	sp.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -407,7 +410,7 @@ func _splash() -> void:
 	var art := SplashArt.new()
 	art.set_anchors_preset(Control.PRESET_FULL_RECT)
 	art.font = ui_theme.default_font
-	art.t = 0.0
+	art.full = false
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(art)
 	var done := func():
@@ -415,42 +418,145 @@ func _splash() -> void:
 			return
 		sp.set_meta("closing", true)
 		var tw := create_tween()
-		tw.tween_property(sp, "modulate:a", 0.0, 0.35)
+		tw.tween_property(sp, "modulate:a", 0.0, 0.4)
 		tw.tween_callback(sp.queue_free)
+	art.finished.connect(done)
 	sp.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed:
-			done.call())
-	var tw := create_tween()
-	tw.tween_interval(0.15)
-	tw.tween_property(art, "t", 1.0, 1.3)
-	tw.tween_callback(func(): Sfx.play("bloom", 1.0, -8.0))
-	tw.tween_interval(0.5)
-	tw.tween_callback(done)
+			if not art.started:
+				art.start()
+			elif art.k > 0.6:
+				done.call())
+	if OS.has_feature("web"):
+		art.waiting = true   # first tap unlocks audio, then the show starts
+	else:
+		art.start()
 
 
-## The splash picture: the bloom mark, the name and a tagline. Also rendered
-## to art/splash.png for the engine's boot screen (tests/render_assets.gd).
+## The splash picture and its timeline. full = true draws the finished frame
+## (used to render art/splash.png for the engine's boot screen).
 class SplashArt extends Control:
-	var t := 1.0
+	signal finished
+	var full := true
 	var font: Font
+	var waiting := false
+	var started := false
+	var k := 0.0            # seconds since the show started
+	var _fired := {}
+	var _sparks: Array = []
+	const INK := Color("#2B2D42")
+	const CORAL := Color("#FF7A3D")
+	const TITLE := "ARROW BLOOM"
+	const SHOOT := 0.3      # first arrow leaves
+	const GAP := 0.09       # between arrows
+	const LANDED := 1.35    # bloom complete
+	const LETTERS := 1.55
+	const TAG := 2.35
+	const END := 3.3
+
+	func start() -> void:
+		started = true
+		waiting = false
+		k = 0.0
+		Sfx.duck(END + 0.5)
+
+	func _once(key: String) -> bool:
+		if _fired.has(key):
+			return false
+		_fired[key] = true
+		return true
+
+	func _process(delta: float) -> void:
+		queue_redraw()
+		if full or not started:
+			return
+		k += delta
+		if _once("pop"):
+			Sfx.play("pop", 0.5, -2.0, 0.0)
+			Sfx.buzz(12, 0.3)
+		for i in 8:
+			if k >= SHOOT + i * GAP and _once("a%d" % i):
+				Sfx.play("whoosh", 0.9 + i * 0.06, -5.0)
+				Sfx.play("pop", Sfx.step_pitch(i), -4.0, 0.0)
+				Sfx.buzz(6, 0.15)
+		if k >= LANDED and _once("land"):
+			Sfx.play("sting", 1.0, 0.0, 0.0)
+			Sfx.play("bloom", 1.0, -6.0, 0.0)
+			Sfx.buzz_win()
+			var c := _centre()
+			var cols := [INK, CORAL, Color("#22A06B"), Color("#E9B10A")]
+			for n in 46:
+				var a := randf() * TAU
+				var v := Vector2(cos(a), sin(a)) * randf_range(180.0, 520.0)
+				_sparks.append({"p": c, "v": v, "life": randf_range(0.6, 1.1), "c": cols[n % 4], "r": randf_range(4.0, 9.0)})
+		for j in TITLE.length():
+			if TITLE[j] != " " and k >= LETTERS + j * 0.06 and _once("l%d" % j):
+				Sfx.play("click", 1.4 + j * 0.05, -4.0, 0.0)
+		if k >= TAG and _once("tag"):
+			Sfx.play("star", 1.5, -4.0, 0.0)
+		for s in _sparks:
+			s["life"] -= delta
+			s["p"] += s["v"] * delta
+			s["v"] *= 0.93
+			s["v"].y += 220.0 * delta
+		_sparks = _sparks.filter(func(s): return s["life"] > 0)
+		if k >= END and _once("end"):
+			finished.emit()
+
+	func _centre() -> Vector2:
+		return Vector2(size.x / 2, size.y * 0.42)
 
 	func _draw() -> void:
-		var c := Vector2(size.x / 2, size.y * 0.42)
+		var c := _centre()
 		var r := minf(size.x, size.y) * 0.3
-		UiKit.draw_bloom(self, c, r, t, Color("#2B2D42"))
-		if font:
-			var a := clampf((t - 0.55) / 0.45, 0.0, 1.0)
-			var fs := int(size.x * 0.095)
-			var title := "ARROW BLOOM"
-			var ts := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-			draw_string(font, Vector2((size.x - ts.x) / 2, c.y + r * 1.55 + (1.0 - a) * 20.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2B2D42", a))
-			var tag := "Tap. Slide. Bloom."
-			var fs2 := int(size.x * 0.042)
-			var ts2 := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2)
-			draw_string(font, Vector2((size.x - ts2.x) / 2, c.y + r * 1.55 + fs * 1.1), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color("#FF7A3D", a))
+		var kk := 99.0 if full else k
+		if waiting:
+			# Closed bud, gently pulsing, and the prompt.
+			var p := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
+			draw_circle(c, r * 0.17 * p, CORAL)
+			draw_circle(c, r * 0.08 * p, Color("#FFD24A"))
+			_centered("Tap to start", c.y + r * 0.9, int(size.x * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
+			return
+		if not full and not started:
+			return
+		# The centre pops first.
+		var cp := clampf(kk / 0.25, 0.0, 1.0)
+		var ce := 1.0 + 2.7 * pow(cp - 1.0, 3.0) + 1.7 * pow(cp - 1.0, 2.0)
+		draw_circle(c, r * 0.17 * ce, CORAL)
+		draw_circle(c, r * 0.08 * ce, Color("#FFD24A"))
+		# Arrows shoot out; after landing the flower slowly turns and breathes.
+		var tb := clampf((kk - SHOOT) / 1.5, 0.0, 1.0)
+		var clock := maxf(0.0, kk - LANDED) if not full else 0.0
+		UiKit.draw_bloom(self, c, r, tb, INK, clock)
+		# Landing shockwave.
+		if not full and kk >= LANDED and kk < LANDED + 0.8:
+			for n in 2:
+				var u := clampf((kk - LANDED - n * 0.15) / 0.6, 0.0, 1.0)
+				if u > 0.0 and u < 1.0:
+					draw_arc(c, r * (0.3 + u * 1.5), 0, TAU, 64, Color(CORAL, 0.6 * (1.0 - u)), r * 0.06 * (1.0 - u) + 1.0, true)
+		for s in _sparks:
+			draw_circle(s["p"], s["r"] * clampf(s["life"] / 0.5, 0.0, 1.0), s["c"])
+		if not font:
+			return
+		# Name: letters drop in one by one.
+		var fs := int(size.x * 0.095)
+		var base_y := c.y + r * 1.55
+		var total := font.get_string_size(TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var x := (size.x - total) / 2
+		for j in TITLE.length():
+			var ch := TITLE[j]
+			var w := font.get_string_size(TITLE.substr(0, j + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x - font.get_string_size(TITLE.substr(0, j), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var u := clampf((kk - LETTERS - j * 0.06) / 0.3, 0.0, 1.0)
+			if u > 0.0:
+				var e := 1.0 + 2.7 * pow(u - 1.0, 3.0) + 1.7 * pow(u - 1.0, 2.0)
+				draw_string(font, Vector2(x, base_y - (1.0 - e) * 70.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(INK, u))
+			x += w
+		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
+		_centered("Tap. Slide. Bloom.", base_y + fs * 1.1, int(size.x * 0.042), Color(CORAL, ta))
 
-	func _process(_d: float) -> void:
-		queue_redraw()
+	func _centered(t: String, y: float, fs: int, col: Color) -> void:
+		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string(font, Vector2((size.x - ts.x) / 2, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 # ---------------------------------------------------------------- shared widgets
