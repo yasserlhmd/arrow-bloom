@@ -1222,6 +1222,8 @@ func _refresh_home() -> void:
 	_refresh_inbox_button()
 	if _trained() and not overlay.visible and Profile.help_card_due():
 		Profile.open_help_card.call_deferred(self)
+	elif _trained() and not overlay.visible and Offers.due() != "":
+		Offers.maybe_show.call_deferred(self)
 	if home_academy_dot:
 		home_academy_dot.visible = academy.has_news() and _trained()
 	var n := mini(int(Save.data["level"]), LevelSource.count())

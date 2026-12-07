@@ -177,6 +177,18 @@ func run(main) -> int:
 	Save.data["inbox"] = []
 	Inbox.refresh(main)
 	f += check(not Inbox.find("plus:" + Time.get_date_string_from_system()).is_empty(), "Plus daily gift in the Inbox")
+	# Smart offers: adults only, one a day, fixed deals.
+	Save.data.erase("offers")
+	Save.data["fail_streak"] = 3
+	Save.data["privacy"] = {}
+	f += check(Offers.due() == "", "no offers at unknown age")
+	Privacy.set_answer(y - 30, 6 if int(Time.get_date_dict_from_system()["month"]) != 6 else 7, false)
+	f += check(Offers.due() == "stuck", "stuck offer after 3 losses (%s)" % Offers.due())
+	main.overlay.visible = false
+	Offers.maybe_show(main)
+	f += check(main.overlay.visible and Offers.due() == "", "offer shows once, then none today")
+	main.overlay.visible = false
+	Save.data["fail_streak"] = 0
 	Sponsors.demo = false
 	# Delete my data wipes profile, privacy and grants.
 	Profile.set_custom_name("Bob")

@@ -52,6 +52,7 @@ func _ready() -> void:
 	# One free hint per day.
 	var today := Time.get_date_string_from_system()
 	if data["last_day"] != today:
+		data["prev_day"] = data["last_day"]   # for the comeback offer (offers.gd)
 		if data["last_day"] != "":
 			data["hints"] = int(data["hints"]) + 1
 		data["last_day"] = today
