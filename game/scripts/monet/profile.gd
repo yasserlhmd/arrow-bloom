@@ -87,11 +87,14 @@ static func auto_name() -> String:
 
 static func display_name() -> String:
 	var c := str(_p().get("custom", ""))
+	if c == "":
+		c = str(Save.data.get("mp_name", ""))
 	return c if c != "" else auto_name()
 
 
+## A name the player chose: here, or earlier in Play with friends (mp_name).
 static func has_custom() -> bool:
-	return str(_p().get("custom", "")) != ""
+	return str(_p().get("custom", "")) != "" or str(Save.data.get("mp_name", "")) != ""
 
 
 static func set_custom_name(n: String) -> void:
