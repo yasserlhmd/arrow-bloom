@@ -74,7 +74,6 @@ var celebrate_quick := false # replaying a beaten level: same beats, half the ti
 var _fired := {}             # celebration beats already played
 var _wave_from := Vector2.ZERO   # cell the bloom wave starts from (last arrow)
 var _wave_max := 1.0
-var petals: Array = []       # {p, v, rot, spin, life, max, c, r, sway}
 const BRAND := [Color("#FF7A3D"), Color("#F2A900"), Color("#22A06B"), Color("#2B2D42")]
 
 # Zoom and pan (pinch, drag, double-tap, wheel, trackpad). Taps fire on
@@ -193,7 +192,6 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	reveal = -1.0
 	celebrate_t = -1.0
 	_fired.clear()
-	petals.clear()
 	last_wrong = -1
 	locked = false
 	armed.clear()
@@ -1013,20 +1011,23 @@ func _check_cleared() -> void:
 # The win moment, in beats (seconds, full speed; quick replays run at half):
 #   0.00  the last arrow leaves in slight slow motion on the tonic note
 #   0.30  hush: the music ducks, the board takes a breath
-#   0.42  bloom: eight brand-coloured arrows burst from where it left, and a
-#         wave of colour fills the board outward, one pentatonic note per ring
-#   1.15  shine: a soft sheen sweeps the picture, petals drift, the win chord
-#   1.25  `celebration_handover`: the result card comes in on top
+#   0.42  bloom: eight brand-coloured arrows burst from the middle, and the
+#         cleared arrows come back as dots (sized by their arrow) that pop in
+#         and dance in a ripple from the middle, one pentatonic note per ring,
+#         while the view eases in a little
+#   1.15  shine: the bloom chime and win haptic
+#   1.30  the dots fade out from the middle, leaving the board empty
+#   1.85  `celebration_handover`: the result card comes in as the last dots go
 # `cleared` itself fires right away, so the win is saved even if the app
 # closes mid-celebration.
-# Reduce motion swaps the wave for a calm cross-fade with no petals or sheen.
+# Reduce motion: the dots fade in and out together, no ripple, zoom or burst.
 
 const C_HUSH := 0.30
 const C_WAVE := 0.42
 const C_WAVE_LEN := 0.95
 const C_SHINE := 1.15
-const C_EMIT := 1.25
-const C_END := 2.4
+const C_EMIT := 1.85
+const C_END := 2.2
 const WAVE_NOTES := 6
 
 
@@ -1043,9 +1044,7 @@ func celebrate() -> void:
 		for x in state.w:
 			if mask[y * state.w + x]:
 				cells.append(Vector2(x, y))
-	_wave_max = 1.0
-	for c in cells:
-		_wave_max = maxf(_wave_max, c.distance_to(_wave_from))
+	_build_dots()
 	celebration_skippable.emit()
 	cleared.emit()
 
@@ -1073,7 +1072,6 @@ func skip_celebration() -> void:
 	celebrate_t = C_END
 	_run_beats()
 	Sfx.hush = was_hush
-	petals.clear()
 	particles.clear()
 	rings.clear()
 	for i in anims.keys():
@@ -1096,12 +1094,6 @@ func _tick_celebration(delta: float) -> void:
 		celebrate_t = minf(C_END, celebrate_t + delta * _speed())
 		reveal = clampf((celebrate_t - C_WAVE) / C_WAVE_LEN, 0.0, 1.0)
 		_run_beats()
-	for p in petals:
-		p["life"] -= delta
-		p["p"] += p["v"] * delta + Vector2(sin(p["life"] * 3.0 + p["sway"]) * cell * 0.6, 0) * delta
-		p["v"] = p["v"] * 0.96 + Vector2(0, cell * 1.6) * delta
-		p["rot"] += p["spin"] * delta
-	petals = petals.filter(func(p): return p["life"] > 0)
 
 
 func _beat(name: String, at: float) -> bool:
@@ -1127,11 +1119,7 @@ func _run_beats() -> void:
 	if _beat("shine", C_SHINE):
 		Sfx.play("bloom", 1.0, -3.0, 0.0)
 		Sfx.buzz_win()
-		if not calm:
-			_spawn_petals(10 if celebrate_quick else 22)
-			var mid := origin + Vector2(state.w, state.h) * cell / 2
-			rings.append({"p": mid, "life": 0.9, "max": 0.9, "c": Color(Color.WHITE, 0.55),
-				"r0": cell, "r1": maxf(state.w, state.h) * cell * 0.85, "w": cell * 0.1})
+		pass
 	if _beat("handover", C_EMIT):
 		celebration_handover.emit()
 
@@ -1139,80 +1127,101 @@ func _run_beats() -> void:
 ## The logo moment: eight short arrows burst from the last arrow's cell in
 ## the brand colours, then fade.
 func _arrow_bloom() -> void:
-	var c := _center(_wave_from)
+	var c := origin + Vector2(state.w, state.h) * cell / 2.0
 	for k in 8:
 		var d := Vector2.from_angle(-PI / 2 + k * TAU / 8.0)
 		particles.append({"p": c + d * cell * 0.3, "v": d * cell * 5.5, "life": 0.6, "max": 0.6,
 			"c": BRAND[k % 4] if BRAND[k % 4] != BRAND[3] else ink, "r": cell * 0.11, "arrow": d})
 
 
-func _spawn_petals(n: int) -> void:
-	var cols: Array = [BRAND[0], BRAND[1], BRAND[2], accent.lightened(0.25)]
-	for k in n:
-		var x := randf_range(0.05, 0.95) * size.x
-		var y := origin.y + randf_range(-0.1, 0.5) * state.h * cell
-		petals.append({"p": Vector2(x, y), "v": Vector2(randf_range(-1.0, 1.0), randf_range(-2.4, -0.8)) * cell,
-			"rot": randf() * TAU, "spin": randf_range(-3.0, 3.0), "life": randf_range(1.4, 2.2), "max": 2.2,
-			"c": cols[k % cols.size()], "r": cell * randf_range(0.14, 0.22), "sway": randf() * TAU})
+## The cleared arrows come back as dots: one per cell each arrow covered,
+## sized by the arrow (long arrows leave bigger dots) with a little
+## randomness, coloured per arrow. Every dot keeps its place along its
+## arrow, so the ripple runs along the old paths.
+var _dots: Array = []   # {c: cell coords, r: radius in cells, col, d: 0..1 from the middle, ph}
 
 
-## Fill colour of a revealed cell: the picture's colour with a little depth,
-## or the brand's orange -> yellow -> green across plain boards.
-func _fill_color(x: int, y: int, dist: float) -> Color:
+func _build_dots() -> void:
+	_dots.clear()
+	var mid := Vector2(state.w - 1, state.h - 1) / 2.0
+	_wave_max = 1.0
+	for y in state.h:
+		for x in state.w:
+			if mask[y * state.w + x]:
+				_wave_max = maxf(_wave_max, Vector2(x, y).distance_to(mid))
+	var seen := {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(level.get("name", "")) ^ state.arrows.size()
+	for i in state.arrows.size():
+		var a: Dictionary = state.arrows[i]
+		var cells: Array = a["cells"]
+		var n := cells.size()
+		var size_k := 0.75 + 0.5 * minf(n, 8.0) / 8.0
+		var am := Vector2.ZERO
+		for c in cells:
+			am += Vector2(c)
+		am /= maxf(1.0, n)
+		var col := _fill_color(am.distance_to(mid) / _wave_max, rng.randf())
+		for j in n:
+			var c := Vector2(cells[j])
+			if seen.has(c):
+				continue
+			seen[c] = true
+			_dots.append({"c": c, "r": rng.randf_range(0.14, 0.36) * size_k, "col": col,
+				"d": c.distance_to(mid) / _wave_max, "ph": j * 0.55 + rng.randf() * 0.4})
+
+
+func _fill_color(dist: float, jitter: float) -> Color:
 	var shape: String = level.get("shape", "rect")
 	if shape != "rect":
-		return accent.lightened(0.18 * (1.0 - dist)).darkened(0.08 * dist)
-	var u := clampf(dist, 0.0, 1.0)
-	var c := BRAND[0].lerp(BRAND[1], u * 2.0) if u < 0.5 else BRAND[1].lerp(BRAND[2], (u - 0.5) * 2.0)
-	return c.lerp(dot, 0.12)
+		return accent.lightened(0.28 * jitter * (1.0 - dist * 0.5)).darkened(0.1 * dist)
+	var u := clampf(dist + (jitter - 0.5) * 0.15, 0.0, 1.0)
+	return BRAND[0].lerp(BRAND[1], u * 2.0) if u < 0.5 else BRAND[1].lerp(BRAND[2], (u - 0.5) * 2.0)
 
 
-## 0..1: how far the wave has filled this cell.
-func _cell_k(x: int, y: int) -> float:
+const C_FADE := 1.3
+
+
+## The dance: each dot pops in as the ripple from the middle reaches it,
+## bobs and swells in a fading wave, then the whole field fades out from
+## the middle, leaving the board empty.
+func _draw_dots() -> void:
+	var calm := Sfx.reduced_motion
+	var mid := origin + Vector2(state.w, state.h) * cell / 2.0
+	for dt in _dots:
+		var d: float = dt["d"]
+		var lt := celebrate_t - C_WAVE - d * C_WAVE_LEN * 0.7
+		var k := clampf(lt / 0.24, 0.0, 1.0)
+		if calm:
+			k = clampf((celebrate_t - C_WAVE) / 0.4, 0.0, 1.0)
+		var fade := 1.0 - clampf((celebrate_t - C_FADE - d * 0.3) / 0.55, 0.0, 1.0)
+		if k <= 0.0 or fade <= 0.0:
+			continue
+		var p := _center(dt["c"])
+		var r: float = dt["r"] * cell
+		if calm:
+			var cc: Color = dt["col"]
+			cc.a = k * fade
+			draw_circle(p, r, cc)
+			continue
+		var e := 1.0 + 2.6 * pow(k - 1.0, 3.0) + 1.6 * pow(k - 1.0, 2.0)
+		var wob := sin(lt * 10.0 - dt["ph"]) * exp(-maxf(lt, 0.0) * 2.2)
+		var out := (p - mid).normalized() if p != mid else Vector2.ZERO
+		p += out * cell * 0.14 * wob
+		r *= e * (1.0 + 0.35 * wob) * lerpf(0.6, 1.0, fade)
+		var col: Color = dt["col"]
+		col = col.lerp(Color.WHITE, 0.45 * clampf(1.0 - lt / 0.3, 0.0, 1.0))
+		col.a = 0.92 * fade
+		draw_circle(p, maxf(0.0, r), col)
+
+
+## Before the dance: the board's small grid dots fade as the ripple passes.
+func _grid_dot_alpha(x: int, y: int) -> float:
 	if celebrate_t < 0.0:
-		return clampf(reveal * 1.8 - float(x + y) / float(state.w + state.h), 0.0, 1.0)
-	if Sfx.reduced_motion:
-		return clampf((celebrate_t - C_WAVE) / 0.45, 0.0, 1.0)
-	var d := Vector2(x, y).distance_to(_wave_from) / _wave_max
-	return clampf((celebrate_t - C_WAVE - d * C_WAVE_LEN * 0.75) / (C_WAVE_LEN * 0.32), 0.0, 1.0)
-
-
-func _draw_revealed_cell(x: int, y: int, r: Rect2) -> void:
-	var k := _cell_k(x, y)
-	var dist := Vector2(x, y).distance_to(_wave_from) / _wave_max if celebrate_t >= 0.0 else float(x + y) / float(state.w + state.h)
-	var fill := _fill_color(x, y, dist)
-	if celebrate_t < 0.0 or Sfx.reduced_motion:
-		draw_rect(r, dot.lerp(fill, k))
-		return
-	if k < 1.0:
-		draw_circle(r.get_center(), cell * 0.07 * (1.0 - k), dot)
-	if k <= 0.0:
-		return
-	# Each cell grows in with a soft overshoot, lit at the wave front.
-	var e := 1.0 + 2.2 * pow(k - 1.0, 3.0) + 1.2 * pow(k - 1.0, 2.0)
-	var front := 1.0 - absf(k - 0.5) * 2.0
-	var col := fill.lerp(Color.WHITE, 0.5 * maxf(front, 0.0))
-	# The sheen: a soft diagonal band of light that crosses once.
-	var sh := (celebrate_t - C_SHINE) / 0.75
-	if sh > -0.2 and sh < 1.2:
-		var diag := (float(x) / state.w + float(y) / state.h) * 0.5
-		var band := exp(-pow((diag - sh) / 0.09, 2.0))
-		col = col.lerp(Color.WHITE, 0.38 * band)
-	draw_rect(Rect2(r.get_center() - r.size * e / 2.0, r.size * e), col)
-
-
-func _draw_petals() -> void:
-	for p in petals:
-		var c: Color = p["c"]
-		c.a *= clampf(p["life"] / 0.6, 0.0, 1.0) * 0.9
-		var pts := PackedVector2Array()
-		var r: float = p["r"]
-		for k in 12:
-			var a := k * TAU / 12.0
-			# A petal: pointed at both ends, wide in the middle.
-			var v := Vector2(cos(a) * r, sin(a) * r * 0.45 * (0.6 + 0.4 * absf(cos(a))))
-			pts.append(p["p"] + v.rotated(p["rot"]))
-		draw_colored_polygon(pts, c)
+		return 1.0
+	var mid := Vector2(state.w - 1, state.h - 1) / 2.0
+	var d := Vector2(x, y).distance_to(mid) / _wave_max
+	return 1.0 - clampf((celebrate_t - C_WAVE - d * C_WAVE_LEN * 0.7) / 0.3, 0.0, 1.0)
 
 
 # ---------------------------------------------------------------- drawing
@@ -1236,12 +1245,12 @@ func _draw() -> void:
 		off = Vector2(sin(_time * 70.0), cos(_time * 53.0)) * shake * cell * 0.12
 	_off = off
 	draw_set_transform(off)
-	# The board takes one slow breath as the wave lands.
+	# The camera eases in a little while the dots dance, and stays there as
+	# they fade.
 	var breath := 0.0
-	if celebrate_t > C_HUSH and celebrate_t < C_END and not Sfx.reduced_motion:
-		var u := (celebrate_t - C_HUSH) / (C_SHINE + 0.5 - C_HUSH)
-		if u < 1.0:
-			breath = sin(u * PI) * (-0.012 if u < 0.25 else 0.018)
+	if celebrate_t > C_HUSH and not Sfx.reduced_motion:
+		var u := clampf((celebrate_t - C_HUSH) / 1.1, 0.0, 1.0)
+		breath = 0.09 * (1.0 - pow(1.0 - u, 3.0))
 	if breath != 0.0:
 		var mid := origin + Vector2(state.w, state.h) * cell / 2
 		draw_set_transform(off + mid * -breath, 0.0, Vector2.ONE * (1.0 + breath))
@@ -1252,10 +1261,18 @@ func _draw() -> void:
 			if not mask[y * state.w + x]:
 				continue
 			var r := Rect2(origin + Vector2(x, y) * cell, Vector2(cell, cell)).grow(-cell * 0.06)
-			if reveal >= 0:
-				_draw_revealed_cell(x, y, r)
+			if celebrate_t >= 0.0:
+				var ga := _grid_dot_alpha(x, y)
+				if ga > 0.0:
+					draw_circle(r.get_center(), cell * 0.07, Color(dot, dot.a * ga))
+			elif reveal >= 0:
+				# Academy and multiplayer: a quick wash of soft dots.
+				var k := clampf(reveal * 1.8 - float(x + y) / float(state.w + state.h), 0.0, 1.0)
+				draw_circle(r.get_center(), cell * lerpf(0.07, 0.3, k), dot.lerp(accent, k * 0.8))
 			else:
 				draw_circle(r.get_center(), cell * 0.07, dot)
+	if celebrate_t >= 0.0:
+		_draw_dots()
 
 	if xray > 0:
 		_draw_xray()
@@ -1281,7 +1298,6 @@ func _draw() -> void:
 			_draw_head(p["p"] + d * w, d, c, 0.55)
 		else:
 			draw_circle(p["p"], p["r"], c)
-	_draw_petals()
 	draw_set_transform(off)
 	var font := get_theme_default_font()
 	for f in floaters:

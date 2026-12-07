@@ -2084,7 +2084,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
 	# Replaying a level you've beaten: the same celebration, twice as fast.
-	board.celebrate_quick = (mode == "level" and level_no < int(Save.data["level"])) or (mode == "daily" and Save.daily_done_today())
+	# Free run and editor test plays get the short version too.
+	board.celebrate_quick = mode == "free" or (mode == "level" and level_no < int(Save.data["level"])) or (mode == "daily" and Save.daily_done_today())
 	if mode != "training" and mode != "free":
 		academy.on_board(l, board.state)
 	_replay_meta(title)
