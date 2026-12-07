@@ -1,0 +1,56 @@
+name: Game server
+
+on:
+  push:
+    paths: ["server/**", "tools/provision_server.py", "game/scripts/net/**", "game/scripts/save.gd", "game/tests/cloud_test.*", ".github/workflows/server.yml"]
+  pull_request:
+    paths: ["server/**", "tools/provision_server.py", "game/scripts/net/**", "game/scripts/save.gd", "game/tests/cloud_test.*", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.1
+  GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Cloud save tests (local Nakama)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start Nakama + Postgres
+        working-directory: server
+        run: |
+          docker compose --env-file .env.ci -p ci up -d --wait
+      - name: Server tests
+        run: python3 server/test_cloud.py http://127.0.0.1:7350
+      - name: Install Godot
+        run: |
+          curl -sSL -o godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Game cloud save test
+        run: |
+          godot --headless --path game --import || true
+          godot --headless --path game res://tests/cloud_test.tscn -- --server=http://127.0.0.1:7350 | tee cloud.log
+          grep -q "CLOUD failures=0" cloud.log
+      - name: Server logs
+        if: failure()
+        working-directory: server
+        run: docker compose -p ci logs nakama | tail -100
+
+  provision:
+    name: Create or check the DigitalOcean server
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Provision
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          NAKAMA_CONSOLE_PASSWORD: ${{ secrets.NAKAMA_CONSOLE_PASSWORD }}
+          BRANCH: ${{ github.ref_name }}
+        run: python3 tools/provision_server.py

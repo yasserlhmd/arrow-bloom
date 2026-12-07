@@ -78,6 +78,10 @@ func _ready() -> void:
 	add_child(guide)
 	_apply_theme()
 	_show(home)
+	# Cloud save may bring progress or coins from another device.
+	Backend.synced.connect(func(ok: bool):
+		if ok and home.visible and not overlay.visible:
+			_refresh_home())
 	var args := OS.get_cmdline_user_args()
 	var jump := false
 	# Web: open a page link ending in #level-12 to jump straight to a level.
@@ -282,6 +286,7 @@ func _train_cleared() -> void:
 	Save.data["trained"] = true
 	var reward := 50 if first else 0
 	if reward > 0:
+		Save.next_key = "trained"
 		Save.add_coins(reward)
 	Save.save()
 	Analytics.track("training_done", {"first": first})
@@ -772,6 +777,7 @@ func _claim_gift() -> void:
 		_toast("Come back tomorrow for another gift")
 		return
 	Save.data["gift_day"] = Time.get_date_string_from_system()
+	Save.next_key = "gift:" + Time.get_date_string_from_system()
 	Save.add_coins(GIFT_COINS)
 	Sfx.play("coin")
 	Sfx.buzz(14, 0.4)
@@ -1031,16 +1037,19 @@ func _refresh_shop() -> void:
 			"Use" if have else str(t["price"]), func(): _pick_theme(k), not have, not in_use, t)
 	_shop_section("Coin packs (test build: nothing is charged)")
 	_shop_card("coin", "Starter pack", "1,000 coins, 5 hints and no ads.", "$1.99", func():
-		Save.add_coins(1000)
+		Save.next_reason = "purchase"
 		Save.data["hints"] = Save.hints() + 5
+		Save.add_coins(1000)
 		Save.data["no_ads"] = true
 		Save.save()
 		Analytics.track("purchase_stub", {"item": "starter_pack"})
 		_bought("Starter pack added (test only)"))
 	_shop_card("coin", "Bag of coins", "500 coins.", "$0.99", func():
+		Save.next_reason = "purchase"
 		Save.add_coins(500)
 		_bought("+500 test coins"))
 	_shop_card("coin", "Chest of coins", "1,500 coins.", "$2.99", func():
+		Save.next_reason = "purchase"
 		Save.add_coins(1500)
 		_bought("+1,500 test coins"))
 	var no_ads: bool = Save.data.get("no_ads", false)
@@ -1868,17 +1877,98 @@ func _open_settings() -> void:
 		overlay.visible = false
 		_toast("The tour starts in your next level"), 26)
 	box.add_child(replay)
+	if Backend.enabled():
+		box.add_child(_button("Cloud save", _open_cloud, 26))
 	var reset := _button("Reset all progress", func():
 		_panel("Reset progress?", "Levels, stars, coins and pictures go back to the start. This can't be undone.", -1, "", [
 			["Reset", func():
 				Save.reset()
 				Save.data["trained"] = false
 				Save.save()
+				Backend.reset_cloud()
 				_show(home), Color("#E5484D")],
 			["Cancel", func(): overlay.visible = false, null],
 		]), 22)
 	box.add_child(reset)
 	_panel("Settings", "", -1, "", [["Done", func(): overlay.visible = false, Color("#FF7A3D")]], box)
+
+
+# ---------------------------------------------------------------- cloud save
+
+func _cloud_label(text: String, size := 24) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	return l
+
+
+## Cloud save: backup status, link Google, or move to another device by code.
+func _open_cloud() -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.add_child(_cloud_label(Backend.last_sync_text(), 26))
+	var linked := Backend.linked()
+	if linked.is_empty():
+		box.add_child(_cloud_label("Your progress is backed up to a guest account on this device. Link it to keep it safe on any device: +%d coins." % Backend.link_reward, 22))
+	else:
+		box.add_child(_cloud_label("Linked to %s. Your progress follows you to any device." % ", ".join(linked.map(func(x): return str(x).capitalize())), 22))
+	if Backend.google_available() and not "google" in linked:
+		box.add_child(_button("Continue with Google", func():
+			_cloud_result(await Backend.sign_in_google()), 26))
+	box.add_child(_button("Use on another device", func():
+		var code := await Backend.make_code()
+		if code == "":
+			_toast("Can't reach the server. Try again when you're online.")
+			return
+		_panel("Your code", "On the other device open Settings, Cloud save, Enter a code, and type:\n\n%s %s\n\nIt works once, for 15 minutes." % [code.left(4), code.right(4)], -1, "", [
+			["Copy", func():
+				DisplayServer.clipboard_set(code)
+				_toast("Code copied"), Color("#FF7A3D")],
+			["Done", func(): overlay.visible = false, null],
+		]), 24))
+	box.add_child(_button("Enter a code", _enter_cloud_code, 24))
+	box.add_child(_button("Back up now", func():
+		var ok := await Backend.sync()
+		_toast("Backed up" if ok else "Offline. It backs up when you're online.")
+		_open_cloud(), 22))
+	_panel("Cloud save", "", -1, "", [["Done", func(): overlay.visible = false, Color("#FF7A3D")]], box)
+
+
+func _enter_cloud_code() -> void:
+	var box := VBoxContainer.new()
+	var input := LineEdit.new()
+	input.placeholder_text = "8-letter code"
+	input.max_length = 9
+	input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	input.add_theme_font_size_override("font_size", 32)
+	box.add_child(input)
+	box.add_child(_cloud_label("This device joins that account. Progress from both is kept: the furthest level, best stars, and coins from both.", 20))
+	_panel("Enter a code", "", -1, "", [
+		["Join", func():
+			var r := await Backend.redeem_code(input.text.strip_edges())
+			_cloud_result(r), Color("#FF7A3D")],
+		["Cancel", func(): overlay.visible = false, null],
+	], box)
+
+
+func _cloud_result(r: Dictionary) -> void:
+	if r.has("error"):
+		var e := str(r["error"])
+		if e == "cancel":
+			return
+		_toast({"code": "That code didn't work. Codes last 15 minutes and work once.", "offline": "Can't reach the server. Try again when you're online."}.get(e, "Linking didn't work. Try again."))
+		return
+	var reward := int(r.get("reward", 0))
+	_refresh_hud()
+	_show(home)
+	if r.get("switched", false):
+		_toast("Done. Progress from both devices is combined." + (" +%d coins" % reward if reward > 0 else ""))
+	else:
+		_toast("Linked." + (" +%d coins" % reward if reward > 0 else ""))
+	if reward > 0:
+		Sfx.play("coin")
 
 
 ## A labelled volume slider bound to an Sfx property (0..1).

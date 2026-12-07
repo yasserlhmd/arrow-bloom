@@ -19,6 +19,8 @@ boot_splash/show_image=true
 Save="*res://scripts/save.gd"
 Sfx="*res://scripts/sfx.gd"
 Analytics="*res://scripts/analytics.gd"
+Nakama="*res://addons/com.heroiclabs.nakama/Nakama.gd"
+Backend="*res://scripts/net/backend.gd"
 
 [display]
 

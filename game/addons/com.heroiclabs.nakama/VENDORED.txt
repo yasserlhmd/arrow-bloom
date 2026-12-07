@@ -1,0 +1,1 @@
+Vendored from https://github.com/heroiclabs/nakama-godot at 6dc7b39 (Apache-2.0). Satori and .NET parts left out.

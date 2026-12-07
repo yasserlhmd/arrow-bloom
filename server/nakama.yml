@@ -1,0 +1,14 @@
+# Nakama settings for Arrow Bloom. Secrets are passed as flags from .env
+# (see docker-compose.yml), never stored here.
+name: arrow-bloom
+logger:
+  level: INFO
+session:
+  token_expiry_sec: 604800          # 7 days; the game re-logs in silently
+  refresh_token_expiry_sec: 31536000
+socket:
+  server_key: arrowbloom            # public client key, built into the game
+runtime:
+  path: /nakama/data/modules        # server/modules/*.lua
+match:
+  max_empty_sec: 60
