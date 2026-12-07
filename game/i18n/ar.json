@@ -976,5 +976,7 @@
  "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.": "المراحل الصعبة: وقت النظرة محدود، ونفاد القلوب خسارة حقيقية. أكمل بالعملات أو ابدأ من جديد.",
  "Faster win screen and tidier messages.": "شاشة فوز أسرع ورسائل أرتب.",
  "Leave this board?": "مغادرة هذه اللوحة؟",
- "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة."
+ "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة.",
+ "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.": "اضغط سهمًا محجوبًا: ينزلق حتى السهم الذي يسدّ طريقه ثم يرتد مباشرة إلى مكانه.",
+ "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves.": "ويبقى السهم المحجوب بعدها أحمر، بإطار وعلامة ×، لترى خطأك. تزول العلامة عند التراجع أو عند خروج سهم آخر."
 }
