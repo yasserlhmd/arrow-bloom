@@ -217,6 +217,15 @@ func _round8(main) -> int:
 		f += 1
 		print("FAIL music volume mute")
 	Sfx.music_volume = mv
+	# Not muted by default; the speaker button toggles the master bus.
+	if Sfx.muted or AudioServer.is_bus_mute(0):
+		f += 1
+		print("FAIL starts muted")
+	main._toggle_mute()
+	if not AudioServer.is_bus_mute(0):
+		f += 1
+		print("FAIL mute button")
+	main._toggle_mute()
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
