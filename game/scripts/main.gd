@@ -69,6 +69,7 @@ func _ready() -> void:
 		Palette.colorblind = true
 	Palette.colorblind = bool(st.get("colorblind", false))
 	Palette.big_arrows = bool(st.get("big_arrows", false))
+	SettingsScreen.apply_saved()
 	layout_direction = Control.LAYOUT_DIRECTION_RTL if I18n.is_rtl() else Control.LAYOUT_DIRECTION_LTR
 	get_tree().node_added.connect(_touch_scroll_fix)
 	pal = Palette.get_theme(Save.data.get("theme", "dark" if Save.data.get("dark", false) else "light"))
@@ -270,6 +271,7 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 
 ## Online race (game/scripts/mp/): its own full screen on top of the rest.
 var online_screen: Control = null
+var settings_screen: SettingsScreen = null   # full-screen Settings (settings_screen.gd)
 
 func open_online() -> void:
 	if online_screen:
@@ -558,6 +560,7 @@ func _pause() -> void:
 		buttons.append([tr("Change settings"), func():
 			_leave_play(free_run.open), null, "custom"])
 	buttons.append(["Home", func(): _leave_play(func(): _show(home)), null, "home"])
+	buttons.insert(buttons.size() - 1, [tr("Settings"), func(): _open_settings(), null, "gear"])
 	buttons.insert(buttons.size() - 1, [tr("Send feedback"), func(): tester.open_feedback(), null, "feedback"])
 	if not mode in ["training", "free"] and board.replay and not board.replay.is_empty():
 		buttons.insert(1, [tr("Clip this moment"), func(): ReplayStudio.open(self, board.replay, true), null, "restart"])
@@ -645,6 +648,8 @@ func _go_back() -> void:
 		if play.visible and board.locked:
 			return  # result panels need a choice
 		overlay.visible = false
+	elif settings_screen and is_instance_valid(settings_screen):
+		settings_screen.back()
 	elif play.visible:
 		_pause()
 	elif not home.visible:
@@ -1789,6 +1794,12 @@ func _build_play() -> void:
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status.add_child(title_label)
+	timer_label = Label.new()
+	timer_label.add_theme_font_size_override("font_size", 24)
+	timer_label.modulate.a = 0.7
+	timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	timer_label.visible = false
+	status.add_child(timer_label)
 	progress_pill = UiKit.ProgressPill.new()
 	progress_pill.custom_minimum_size = Vector2(230, 34)
 	progress_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1923,6 +1934,30 @@ func _place(c: Control, preset: int, l: float, t: float, r: float, b: float) -> 
 func _layout_play() -> void:
 	if not play_top:
 		return
+	_layout_play_sides()
+	# Settings > Controls > Tool buttons: left-handed players can move the
+	# tool column (and the HUD with it) to the other side.
+	var side := str(SettingsScreen.pref("tools_side", ""))
+	if _play_mode() == "top" or side == "":
+		return
+	var default_left := is_layout_rtl()
+	if (side == "left") == default_left:
+		return
+	for c in [play_top, play_status, board, fit_btn, tool_row, coach]:
+		var w: float = c.offset_right - c.offset_left
+		var al: float = c.anchor_left
+		var ar: float = c.anchor_right
+		var ol: float = c.offset_left
+		var orr: float = c.offset_right
+		c.set_anchor(SIDE_LEFT, 1.0 - ar, true, false)
+		c.set_anchor(SIDE_RIGHT, 1.0 - al, true, false)
+		c.offset_left = -orr
+		c.offset_right = -ol
+		if c.scale != Vector2.ONE:
+			c.pivot_offset.x = w - c.pivot_offset.x
+
+
+func _layout_play_sides() -> void:
 	var mode := _play_mode()
 	var side := mode == "side"
 	var tools_right := mode != "top"
@@ -2243,6 +2278,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	earned = 0
 	idle = 0.0
 	elapsed = 0.0
+	_refresh_timer()
 	wrong_streak = 0
 	can_undo = false
 	undos_used = 0
@@ -2300,6 +2336,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 		_offer_help()
 	if level_peak != "":
 		_peak_banner()
+	if mode == "level" and (n > 1 or _trained()):
+		PassRateChip.maybe_show(self, _level_key(), l)
 	if mode == "training":
 		_train_begin()
 		return
@@ -2426,10 +2464,13 @@ func _process(delta: float) -> void:
 		_process_home(delta)
 	if play.visible and board.peek_budget >= 0.0 and snappedf(board.peek_budget, 0.1) != _peek_shown:
 		_refresh_peek()
-	if not play.visible or overlay.visible or board.locked:
+	if not play.visible or overlay.visible or board.locked or settings_screen:
+		_auto_next(delta)
 		return
 	idle += delta
 	elapsed += delta
+	if timer_label and timer_label.visible and int(elapsed) != _timer_shown:
+		_refresh_timer()
 	# Contextual hint offer: pulse the button when the player stalls.
 	if idle > IDLE_HINT_SECONDS or wrong_streak >= 2:
 		if not guide.busy():
@@ -2439,6 +2480,44 @@ func _process(delta: float) -> void:
 		hint_btn.scale = Vector2(k, k)
 	else:
 		hint_btn.scale = Vector2.ONE
+
+
+## "Show the timer" (Settings, Gameplay): seconds on this board beside the title.
+var timer_label: Label
+var _timer_shown := -1
+
+func _refresh_timer() -> void:
+	if not timer_label:
+		return
+	timer_label.visible = bool(SettingsScreen.pref("show_timer", false)) and mode != "training"
+	_timer_shown = int(elapsed)
+	timer_label.text = "%d:%02d" % [_timer_shown / 60, _timer_shown % 60]
+
+
+## "Go to the next level by itself" (Settings, Gameplay): after a level win,
+## the next level starts a few seconds after the result card appears.
+const AUTO_NEXT_SECONDS := 4.0
+var _auto_t := 0.0
+
+func _auto_next(delta: float) -> void:
+	var waiting := mode == "level" and play.visible and overlay.visible and board.locked and board.state \
+		and board.state.remaining == 0 and not settings_screen and bool(SettingsScreen.pref("auto_next", false))
+	if not waiting:
+		_auto_t = 0.0
+		return
+	var before := _auto_t
+	_auto_t += delta
+	if before < 1.0 and _auto_t >= 1.0:
+		_toast(tr("Next level in %d seconds. Tap anywhere on the card to stay.") % int(AUTO_NEXT_SECONDS - 1.0))
+	if _auto_t >= AUTO_NEXT_SECONDS:
+		_auto_t = -1000.0   # once per board (an ad card may follow)
+		_next_level()
+
+
+func _input(event: InputEvent) -> void:
+	# Any touch on the result card cancels the automatic next level.
+	if _auto_t > 0.0 and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		_auto_t = -1000.0
 
 
 func _use_hint() -> void:
@@ -2625,6 +2704,8 @@ var _peek_shown := -2.0
 ## last 2 levels were both lost.
 func _offer_help() -> void:
 	failed_this_level = false
+	if not bool(SettingsScreen.pref("help_offers", true)):
+		return
 	var fails := academy.fails_for(_level_key())
 	var streak := int(Save.data.get("fail_streak", 0))
 	if fails >= 3 or streak >= 2:
@@ -3044,96 +3125,11 @@ func _open_stats() -> void:
 
 # ---------------------------------------------------------------- themes
 
-func _open_settings() -> void:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	box.add_child(_volume_row(tr("Music"), "music_volume"))
-	box.add_child(_volume_row(tr("Sounds"), "sound_volume"))
-	var rows := [
-		[tr("Sound effects on"), "enabled"], [tr("Music on"), "music_on"],
-		["Vibration", "haptics"], [tr("Reduce motion"), "reduced_motion"],
-	]
-	for r in rows:
-		var cb := CheckButton.new()
-		cb.text = r[0]
-		cb.add_theme_font_size_override("font_size", 30)
-		cb.focus_mode = Control.FOCUS_NONE
-		cb.button_pressed = bool(Sfx.get(r[1]))
-		var prop: String = r[1]
-		cb.toggled.connect(func(on: bool):
-			Sfx.set(prop, on)
-			Sfx.play("click", 1.0, -6.0)
-			if prop == "haptics" and on:
-				Sfx.buzz(20, 0.5))
-		box.add_child(cb)
-	for r2 in [[tr("Colour-blind colours"), "colorblind"], [tr("Larger arrows"), "big_arrows"]]:
-		var cb2 := CheckButton.new()
-		cb2.text = r2[0]
-		cb2.add_theme_font_size_override("font_size", 30)
-		cb2.focus_mode = Control.FOCUS_NONE
-		cb2.button_pressed = Palette.colorblind if r2[1] == "colorblind" else Palette.big_arrows
-		var key: String = r2[1]
-		cb2.toggled.connect(func(on: bool):
-			if key == "colorblind":
-				Palette.colorblind = on
-			else:
-				Palette.big_arrows = on
-			_save_setting(key, on)
-			Sfx.play("click", 1.0, -6.0)
-			board.queue_redraw())
-		box.add_child(cb2)
-	var stats_cb := CheckButton.new()
-	stats_cb.text = tr("Share anonymous play stats")
-	stats_cb.add_theme_font_size_override("font_size", 30)
-	stats_cb.focus_mode = Control.FOCUS_NONE
-	stats_cb.button_pressed = Analytics.allowed
-	stats_cb.toggled.connect(func(on: bool):
-		Analytics.set_allowed(on)
-		Sfx.play("click", 1.0, -6.0))
-	box.add_child(stats_cb)
-	box.add_child(_drops_toggle())
-	box.add_child(_language_row())
-	# Text size: bigger everything, for tablets far away, TVs and projectors.
-	var ts := HBoxContainer.new()
-	ts.add_theme_constant_override("separation", 8)
-	var tl := _label(tr("Text size"), 26)
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ts.add_child(tl)
-	var cur := int(Save.data.get("settings", {}).get("text_size", 0))
-	for k in Layout.TEXT_NAMES.size():
-		var idx := k
-		var tb := _button(tr(Layout.TEXT_NAMES[k]), func():
-			Layout.set_text_size(idx)
-			Sfx.play("click", 1.0, -6.0)
-			_open_settings.call_deferred(), 22)
-		tb.add_theme_font_size_override("font_size", [20, 23, 26][k])
-		if k == cur:
-			_accent_button(tb, UiKit.CORAL)
-		ts.add_child(tb)
-	box.add_child(ts)
-	var replay := _button(tr("Replay tips and tour"), func():
-		guide.reset()
-		tour_pending = true
-		overlay.visible = false
-		_toast(tr("The tour starts in your next level")), 26)
-	box.add_child(replay)
-	box.add_child(_button(tr("Your profile"), func(): Profile.open(self), 26))
-	box.add_child(_button(tr("Privacy"), func(): Privacy.open_settings(self), 26))
-	if Backend.enabled():
-		box.add_child(_button(tr("Cloud save"), _open_cloud, 26))
-	var reset := _button(tr("Reset all progress"), func():
-		_panel(tr("Reset progress?"), tr("Levels, stars, coins and pictures go back to the start. This can't be undone."), -1, "", [
-			["Reset", func():
-				Save.reset()
-				Save.data["trained"] = false
-				Save.save()
-				Backend.reset_cloud()
-				_show(home), Color("#E5484D")],
-			["Cancel", func(): overlay.visible = false, null],
-		]), 22)
-	box.add_child(reset)
-	_panel(tr("Settings"), "", -1, "", [["Done", func(): overlay.visible = false, Color("#FF7A3D")]], box)
+## Settings is its own full screen (settings_screen.gd). `section` opens one
+## section directly ("audio", "display", ...).
+func _open_settings(section := "") -> void:
+	overlay.visible = false
+	SettingsScreen.open(self, section)
 
 
 # ---------------------------------------------------------------- cloud save
@@ -3235,36 +3231,6 @@ func _save_setting(key: String, value) -> void:
 	Save.save()
 
 
-## One button per language. Switching reloads the screens in the new language
-## (and flips the layout for right-to-left languages).
-func _language_row() -> Control:
-	var col := VBoxContainer.new()
-	var l := _label(tr("Language"), 26)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(l)
-	var row := HFlowContainer.new()
-	row.alignment = FlowContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("h_separation", 10)
-	for e in I18n.LANGS:
-		var code: String = e[0]
-		var b := _button(e[1], func():
-			if code == I18n.lang:
-				return
-			_save_setting("lang", code)
-			I18n.set_lang(code)
-			I18n.reloaded = true
-			get_tree().reload_current_scene.call_deferred(), 24)
-		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		if code == I18n.lang:
-			b.modulate = Color(1, 1, 1, 1)
-		else:
-			b.modulate = Color(1, 1, 1, 0.6)
-		row.add_child(b)
-	col.add_child(row)
-	return col
-
-
-## A labelled volume slider bound to an Sfx property (0..1).
 func _volume_row(title: String, prop: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
