@@ -1201,7 +1201,8 @@ func _open_more() -> void:
 
 var map_screen: Control
 var map_view: MapView
-var map_scroll: ScrollContainer
+var map_jump: Button       # scroll back to the current level
+var map_over: Button       # overview of every album, and back
 var map_coin: Array
 var map_play: Button
 
@@ -1210,15 +1211,14 @@ func _build_map() -> void:
 	map_screen = Control.new()
 	map_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(map_screen)
-	map_scroll = ScrollContainer.new()
-	map_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	map_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	map_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	map_screen.add_child(map_scroll)
+	# The map scrolls and zooms itself; it spans the whole screen (also the
+	# side margins of the centred column) so a drag works anywhere.
 	map_view = MapView.new()
-	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_view.font = ui_theme.default_font
-	map_scroll.add_child(map_view)
+	map_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_screen.add_child(map_view)
+	map_screen.resized.connect(_fit_map_view)
+	map_view.overview_changed.connect(_on_map_overview)
 	map_view.level_tapped.connect(_map_tap)
 	map_view.locked_tapped.connect(func(n):
 		Sfx.play("tick")
@@ -1250,7 +1250,43 @@ func _build_map() -> void:
 	map_play.offset_top = -136
 	map_play.offset_bottom = -36
 	map_screen.add_child(map_play)
+	map_jump = _map_icon_button("target", func(): map_view.go_to_current())
+	map_over = _map_icon_button("grid", func(): map_view.toggle_overview())
+	for i in 2:
+		var b: Button = [map_over, map_jump][i]
+		b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		b.offset_left = -96
+		b.offset_right = -20
+		b.offset_top = -136 - 92 * (i + 1)
+		b.offset_bottom = -136 - 92 * (i + 1) + 76
+		map_screen.add_child(b)
 	Layout.column(map_screen, COLUMN)
+
+
+## Round icon button floating on the map.
+func _map_icon_button(icon: String, cb: Callable) -> Button:
+	var b := _button("", cb, 24)
+	b.custom_minimum_size = Vector2(76, 76)
+	var ic := UiKit.Icon.new(icon, pal["button_text"], 36)
+	ic.size = Vector2(36, 36)
+	b.add_child(ic)
+	UiKit.center_in_parent(ic)
+	b.set_meta("icon", ic)
+	return b
+
+
+## The map covers the full screen, past the column's side margins.
+func _fit_map_view() -> void:
+	map_view.offset_left = -map_screen.offset_left
+	map_view.offset_right = -map_screen.offset_right
+	map_view.top_inset = 130.0
+	map_view.bottom_inset = 170.0
+
+
+func _on_map_overview(on: bool) -> void:
+	var ic: UiKit.Icon = map_over.get_meta("icon")
+	ic.kind = "map" if on else "grid"
+	ic.queue_redraw()
 
 
 func _open_map(just_won := -1) -> void:
@@ -1266,8 +1302,11 @@ func _open_map(just_won := -1) -> void:
 	map_play.text = tr("Play level %d") % lv
 	_show(map_screen)
 	await get_tree().process_frame
-	await get_tree().process_frame
-	map_scroll.scroll_vertical = int(map_view.node_pos(lv).y - map_scroll.size.y * 0.55)
+	_fit_map_view()
+	map_view.zoom = 1.0
+	map_view._layout()
+	map_view.center_on(map_view.node_pos(lv).y)
+	_on_map_overview(false)
 
 
 func _map_tap(n: int) -> void:

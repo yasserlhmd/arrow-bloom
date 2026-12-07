@@ -509,37 +509,146 @@ func _buttons_tests() -> void:
 # ------------------------------------------------------------ level map
 
 func _map_tests() -> void:
+	# Like Yaser's test: level 18 of a fresh map (album 1 plus a preview).
+	var saved_level = Save.data["level"]
+	Save.data["level"] = 18
 	main._show(main.home)
-	main._open_map()
+	await main._open_map()
 	await frame()
-	await frame()
-	var sc: ScrollContainer = main.map_scroll
 	var mv: MapView = main.map_view
-	var n: int = mini(mv.unlocked, 3)
-	sc.ensure_control_visible(mv)
-	# Scroll so node n is in the middle.
-	sc.scroll_vertical = int(mv.node_pos(n).y - sc.size.y / 2.0)
-	await frame()
-	var p := at(mv, mv.node_pos(n))
+	var lv: int = mv.unlocked
 	var started := [0]
 	var cb := func(_k): started[0] += 1
 	mv.level_tapped.connect(cb)
-	# A drag that starts on a level scrolls the map and opens nothing.
-	var s0 := sc.scroll_vertical
+	# Opens on the current level.
+	var me := at(mv, mv.to_screen(mv.node_pos(lv)))
+	check(Rect2(at(mv, Vector2.ZERO), mv.size).has_point(me), "the map opens with the current level in view")
+
+	# Drags from a level scroll both ways and never open it.
+	var n := maxi(1, lv - 1)
+	var p := at(mv, mv.to_screen(mv.node_pos(n)))
+	var y0 := mv.cam_y
+	down(0, p)
+	await slide(0, p + Vector2(0, 300), 10)   # finger down: up the path, to new levels
+	up(0)
+	await _settle_map(mv)
+	check(mv.cam_y < y0 - 50.0, "dragging down moves up the path (%.0f -> %.0f)" % [y0, mv.cam_y])
+	y0 = mv.cam_y
+	p = centre_of(mv)
+	down(0, p)
+	await slide(0, p + Vector2(0, -300), 10)  # finger up: back towards level 1
+	up(0)
+	await _settle_map(mv)
+	check(mv.cam_y > y0 + 50.0, "dragging up moves back down the path (%.0f -> %.0f)" % [y0, mv.cam_y])
+	check(started[0] == 0, "dragging the map from a level never opens it")
+
+	# At the very bottom (level 1), dragging back up still works (the bug
+	# Yaser hit: stuck at album 1, drags opened levels instead).
+	var r := mv._cam_range(mv.zoom)
+	mv.cam_y = r.y
+	await frame()
+	p = at(mv, mv.to_screen(mv.node_pos(3)))
+	down(0, p)
+	await slide(0, p + Vector2(0, -250), 10)
+	b_check_stretch(mv, r.y)
+	up(0)
+	await _settle_map(mv)
+	check(absf(mv.cam_y - r.y) < 0.5, "past the bottom end the map springs back")
+	down(0, p)
+	await slide(0, p + Vector2(0, 400), 12)
+	up(0)
+	await _settle_map(mv)
+	check(mv.cam_y < r.y - 100.0, "from the bottom end a drag goes back up (%.0f -> %.0f)" % [r.y, mv.cam_y])
+	check(started[0] == 0, "no level opened while dragging at the end")
+
+	# A flick glides on after the finger lifts.
+	p = centre_of(mv)
 	down(0, p)
 	await frame()
-	await slide(0, p + Vector2(0, -260), 10)
+	for k in 6:
+		move(0, p + Vector2(0, 20.0 * (k + 1)))
+		await wait(0.012)
 	up(0)
+	var lift := mv.cam_y
+	await wait(0.15)
+	check(mv.cam_y < lift - 5.0, "a flick keeps the map gliding (%.0f -> %.0f)" % [lift, mv.cam_y])
+	await _settle_map(mv)
+
+	# Mouse wheel scrolls.
+	y0 = mv.cam_y
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = centre_of(mv)
+	wheel.global_position = wheel.position
+	_push(wheel)
 	await wait(0.3)
-	check(sc.scroll_vertical != s0, "dragging the map scrolls it (%d -> %d)" % [s0, sc.scroll_vertical])
-	check(started[0] == 0, "dragging from a level does not open it")
-	# A tap on a level opens it.
+	check(mv.cam_y < y0 - 20.0 or y0 <= mv._cam_range(1.0).x + 1.0, "mouse wheel scrolls the map")
+
+	# Jump button brings the current level back.
+	mv.cam_y = mv._cam_range(1.0).y
+	await frame()
+	await tap(centre_of(main.map_jump))
 	await wait(0.6)
-	p = at(mv, mv.node_pos(n))
+	me = at(mv, mv.to_screen(mv.node_pos(lv)))
+	check(Rect2(at(mv, Vector2(0, 100)), mv.size - Vector2(0, 250)).has_point(me), "jump button scrolls to the current level")
+
+	# A tap on a level opens it.
+	p = at(mv, mv.to_screen(mv.node_pos(lv)))
 	await tap(p)
 	check(started[0] == 1, "tapping a level on the map opens it")
+	main.overlay.visible = false
+	if not main.map_screen.visible:
+		await main._open_map()
+		await frame()
+
+	# Pinch in for the overview; tap an album to fly back into it.
+	var c := centre_of(mv)
+	down(0, c - Vector2(0, 260))
+	await frame()
+	down(1, c + Vector2(0, 260))
+	await frame()
+	for k in 10:
+		move(0, c - Vector2(0, 260 - 22 * (k + 1)))
+		move(1, c + Vector2(0, 260 - 22 * (k + 1)))
+		await frame()
+	up(1)
+	up(0)
+	await _settle_map(mv)
+	check(mv.is_overview(), "pinching in shows the overview (zoom=%.2f)" % mv.zoom)
+	check(started[0] == 1, "the pinch opened no level")
+	var a0 := 0
+	var ya := at(mv, mv.to_screen(Vector2(0, mv._album_mid(a0))))
+	await tap(Vector2(centre_of(mv).x, ya.y))
+	await wait(0.6)
+	check(not mv.is_overview() and is_equal_approx(mv.zoom, 1.0), "tapping an album card flies back in")
+	# It lands on your level in that album (or the album's start).
+	var mid1 := at(mv, mv.to_screen(mv.node_pos(clampi(lv, 1, LevelSource.ALBUM_SIZE))))
+	check(mid1.y > at(mv, Vector2.ZERO).y and mid1.y < at(mv, mv.size).y, "it lands on that album")
+	check(started[0] == 1, "tapping an album card opens no level")
+	# Overview button: on and off.
+	await tap(centre_of(main.map_over))
+	await wait(0.6)
+	check(mv.is_overview(), "overview button shows every album")
+	await tap(centre_of(main.map_over))
+	await wait(0.6)
+	check(not mv.is_overview(), "overview button again returns to the map")
+	# Album banners show stars, never a level total.
+	check(mv.album_stars(0) >= 0, "album stars counted")
 	mv.level_tapped.disconnect(cb)
+	Save.data["level"] = saved_level
 	print("map gestures done")
+
+
+func b_check_stretch(mv: MapView, end_y: float) -> void:
+	check(mv.cam_y > end_y and mv.cam_y < end_y + 250.0, "dragging past the bottom end stretches with resistance (%.0f, end %.0f)" % [mv.cam_y, end_y])
+
+
+func _settle_map(mv: MapView) -> void:
+	for k in 150:
+		if not mv._settling and mv._anim.is_empty() and mv._fingers.is_empty():
+			return
+		await frame()
 
 
 # ------------------------------------------------------------ scroll lists
