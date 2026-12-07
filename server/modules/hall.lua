@@ -5,7 +5,7 @@ badges) runs in the game (game/scripts/hall_rank.gd) over the summaries this
 module returns, so the formulas live in one tested place.
 
 Storage
-  hall_boards / <board id>   owner = author, public read
+  hall_boards / <board id>   owner = system (author in by_id), public read
       {code, name, by, by_id, t, w, h, arrows, waves}
   hall_stats  / <board id>   owner = player, owner read
       {p = plays, w = wins, f = won first try, l = liked, r = reported, sh = shares, t}
@@ -220,7 +220,7 @@ local function hall_publish(ctx, payload)
   local waves = M.solve(board)
   if not waves then error("board is not solvable") end
   local id = board_id(req.code)
-  local existing = read_one("hall_boards", id, nil)
+  local existing = read_one("hall_boards", id, SYSTEM)
   if existing then
     return nk.json_encode({ id = id, existed = true })
   end
@@ -229,7 +229,7 @@ local function hall_publish(ctx, payload)
   local by = tostring(req.by or (account and account.user and account.user.display_name) or "Player"):sub(1, 24)
   local t = math.floor(nk.time() / 1000)
   nk.storage_write({ {
-    collection = "hall_boards", key = id, user_id = ctx.user_id,
+    collection = "hall_boards", key = id, user_id = SYSTEM,
     value = { code = req.code, name = name, by = by, by_id = ctx.user_id, t = t, w = board.w, h = board.h, arrows = #board.arrows, waves = waves },
     permission_read = 2, permission_write = 0,
   } })
@@ -243,7 +243,7 @@ end
 local function hall_stat(ctx, payload)
   local req = nk.json_decode(payload)
   local id = tostring(req.id or "")
-  if not read_one("hall_boards", id, nil) then error("no such board") end
+  if not read_one("hall_boards", id, SYSTEM) then error("no such board") end
   local old = read_one("hall_stats", id, ctx.user_id)
   local new = {}
   if old then for k, v in pairs(old) do new[k] = v end end
@@ -291,7 +291,7 @@ local function hall_list(ctx, payload)
   local cursor = req.cursor
   local next_cursor = nil
   for _ = 1, 3 do
-    local objects, c = nk.storage_list(nil, "hall_boards", 100, cursor)
+    local objects, c = nk.storage_list(SYSTEM, "hall_boards", 100, cursor)
     local keys = {}
     for _, o in ipairs(objects or {}) do
       keys[#keys + 1] = { collection = "hall_agg", key = o.key, user_id = SYSTEM }
@@ -331,10 +331,7 @@ local function hall_review(ctx, payload)
     agg.reports = 0
     nk.storage_write({ { collection = "hall_agg", key = id, user_id = SYSTEM, value = agg, version = version, permission_read = 2, permission_write = 0 } })
   else
-    local board = read_one("hall_boards", id, nil)
-    if board then
-      nk.storage_delete({ { collection = "hall_boards", key = id, user_id = board.by_id } })
-    end
+    nk.storage_delete({ { collection = "hall_boards", key = id, user_id = SYSTEM } })
   end
   return nk.json_encode({ ok = true })
 end

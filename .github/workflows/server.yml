@@ -2,9 +2,9 @@ name: Game server
 
 on:
   push:
-    paths: ["server/**", "tools/provision_server.py", "game/scripts/net/**", "game/scripts/save.gd", "game/tests/cloud_test.*", ".github/workflows/server.yml"]
+    paths: ["server/**", "tools/provision_server.py", "game/scripts/net/**", "game/scripts/save.gd", "game/tests/cloud_test.*", "game/scripts/hall*.gd", "game/tests/hall_live.gd", ".github/workflows/server.yml"]
   pull_request:
-    paths: ["server/**", "tools/provision_server.py", "game/scripts/net/**", "game/scripts/save.gd", "game/tests/cloud_test.*", ".github/workflows/server.yml"]
+    paths: ["server/**", "tools/provision_server.py", "game/scripts/net/**", "game/scripts/save.gd", "game/tests/cloud_test.*", "game/scripts/hall*.gd", "game/tests/hall_live.gd", ".github/workflows/server.yml"]
   workflow_dispatch:
 
 env:
@@ -26,7 +26,9 @@ jobs:
         run: |
           docker compose --env-file .env.ci -p ci up -d --wait
       - name: Server tests
-        run: python3 server/test_cloud.py http://127.0.0.1:7350
+        run: |
+          python3 server/test_cloud.py http://127.0.0.1:7350
+          python3 server/test_hall_e2e.py server/tests/hall_codes.json http://127.0.0.1:7350
       - name: Install Godot
         run: |
           curl -sSL -o godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
@@ -36,6 +38,10 @@ jobs:
           godot --headless --path game --import || true
           godot --headless --path game res://tests/cloud_test.tscn -- --server=http://127.0.0.1:7350 | tee cloud.log
           grep -q "CLOUD failures=0" cloud.log
+      - name: Game Puzzle Hall test
+        run: |
+          godot --headless --path game -- --hall-live --server=http://127.0.0.1:7350 | tee hall.log
+          grep -q "HALL LIVE .* failures=0" hall.log
       - name: Server logs
         if: failure()
         working-directory: server
