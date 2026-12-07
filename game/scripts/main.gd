@@ -662,19 +662,25 @@ class SplashArt extends Control:
 		if k >= END and _once("end"):
 			finished.emit()
 
+	## Text scale: the width of a phone-shaped screen of this height.
+	func _w() -> float:
+		return minf(size.x, size.y * 0.5625)
+
 	func _centre() -> Vector2:
 		return Vector2(size.x / 2, size.y * 0.42)
 
 	func _draw() -> void:
 		var c := _centre()
-		var r := minf(size.x, size.y) * 0.3
+		# Sized like a phone screen even when the window is wide (open
+		# foldables, tablets, monitors), so the name and tagline always fit.
+		var r := minf(size.x * 0.3, size.y * 0.2)
 		var kk := 99.0 if full else k
 		if waiting:
 			# Closed bud, gently pulsing, and the prompt.
 			var p := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
 			draw_circle(c, r * 0.17 * p, CORAL)
 			draw_circle(c, r * 0.08 * p, Color("#FFD24A"))
-			_centered(tr("Tap to start"), c.y + r * 0.9, int(size.x * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
+			_centered(tr("Tap to start"), c.y + r * 0.9, int(_w() * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
 			return
 		if not full and not started:
 			return
@@ -698,7 +704,7 @@ class SplashArt extends Control:
 		if not font:
 			return
 		# Name: letters drop in one by one.
-		var fs := int(size.x * 0.095)
+		var fs := int(_w() * 0.095)
 		var base_y := c.y + r * 1.55
 		var total := font.get_string_size(TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := (size.x - total) / 2
@@ -711,7 +717,7 @@ class SplashArt extends Control:
 				draw_string(font, Vector2(x, base_y - (1.0 - e) * 70.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(INK, u))
 			x += w
 		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
-		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, int(size.x * 0.042), Color(CORAL, ta))
+		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, int(_w() * 0.042), Color(CORAL, ta))
 
 	func _centered(t: String, y: float, fs: int, col: Color) -> void:
 		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
