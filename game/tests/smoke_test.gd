@@ -49,6 +49,7 @@ func run(main) -> void:
 			failures += 1
 			print("FAIL album name level ", n, ": ", nm)
 	failures += await _round7(main)
+	failures += await _round8(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -107,6 +108,116 @@ func _round7(main) -> int:
 	if Save.current_streak() != 0:
 		f += 1
 		print("FAIL two missed days with one freeze should break ", Save.current_streak())
+	Save.data = saved
+	Save.save()
+	return f
+
+
+## Splash/home/map/shop/training/Zen (round 8).
+func _round8(main) -> int:
+	var f := 0
+	var saved: Dictionary = Save.data.duplicate(true)
+	# Training: every board is solvable, wrong taps are free.
+	for step in Training.count():
+		main._start_training(step)
+		var b: BoardView = main.board
+		var s: PuzzleState = b.state
+		for i in s.arrows.size():
+			if not s.is_free(i):
+				b._tap(i)
+				break
+		if main.hearts != main.MAX_HEARTS:
+			f += 1
+			print("FAIL training cost a heart")
+		var guard := 0
+		while s.remaining > 0 and guard < 50:
+			guard += 1
+			var h := s.best_hint()
+			if h < 0:
+				break
+			b.anims.erase(h)
+			b._tap(h)
+		if s.remaining != 0:
+			f += 1
+			print("FAIL training board ", step + 1, " not solvable")
+	# Zen: a wrong tap arms the arrow; it leaves by itself once clear.
+	main._start_zen()
+	var zb: BoardView = main.board
+	var zs: PuzzleState = zb.state
+	var armed := -1
+	for i in zs.arrows.size():
+		if not zs.removed[i] and not zs.is_free(i) and not zs.is_locked(i):
+			zb._tap(i)
+			armed = i
+			break
+	if armed >= 0:
+		if not zb.armed.has(armed) or main.zen_mistakes != 1 or main.hearts != main.MAX_HEARTS:
+			f += 1
+			print("FAIL zen arm ", zb.armed, " mistakes ", main.zen_mistakes)
+		var guard2 := 0
+		while not zs.removed[armed] and guard2 < 400:
+			guard2 += 1
+			var h := zs.best_hint()
+			if h >= 0 and h != armed:
+				zb.anims.erase(h)
+				zb._tap(h)
+			for k in 3:
+				await get_tree().process_frame
+			zb._process(0.2)
+		if not zs.removed[armed]:
+			f += 1
+			print("FAIL armed arrow never launched")
+	# Map: nodes laid out, locked levels refuse, replay works.
+	Save.data["level"] = 25
+	main._open_map(25)
+	await get_tree().process_frame
+	if main.map_view.count != 60 or main.map_view.node_pos(25) == Vector2.ZERO:
+		f += 1
+		print("FAIL map count ", main.map_view.count)
+	main._map_tap(3)
+	main.overlay.visible = false
+	main._map_tap(25)
+	if main.level_no != 25 or main.mode != "level":
+		f += 1
+		print("FAIL map start level")
+	# Shop: buying moves coins into items.
+	Save.data["coins"] = 1000
+	main._open_shop()
+	main._buy("magnet3")
+	if Save.item("magnets") < 3 or Save.coins() != 700:
+		f += 1
+		print("FAIL shop magnet ", Save.item("magnets"), " ", Save.coins())
+	Save.data["gift_day"] = ""
+	main._claim_gift()
+	if Save.coins() != 700 + main.GIFT_COINS:
+		f += 1
+		print("FAIL gift")
+	main._start_level(30)
+	var before := Save.item("magnets")
+	main._use_magnet()
+	if Save.item("magnets") != before - 1:
+		f += 1
+		print("FAIL magnet from inventory")
+	# Home for a first-time player sends Play to training.
+	Save.data["level"] = 1
+	Save.data["trained"] = false
+	main._show(main.home)
+	main._home_play()
+	if main.mode != "training":
+		f += 1
+		print("FAIL first Play should open training")
+	main._pause()
+	main.overlay.visible = false
+	main._open_settings()
+	main.overlay.visible = false
+	# Music volume: 0 mutes the Music bus, and it is remembered.
+	var mv: float = Sfx.music_volume
+	Sfx.music_volume = 0.0
+	if not AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")) or float(Save.data["settings"].get("music_volume", -1)) != 0.0:
+		f += 1
+		print("FAIL music volume mute")
+	Sfx.music_volume = mv
+	main._show(main.home)
 	Save.data = saved
 	Save.save()
 	return f

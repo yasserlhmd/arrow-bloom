@@ -1,5 +1,5 @@
 extends Control
-## Screens and game flow: home, level select, play, win/lose, shop (stub).
+## Screens and game flow: splash, home, level map, play, win/lose, shop.
 
 const HINT_PRICE := 40
 const CONTINUE_PRICE := 100
@@ -9,7 +9,10 @@ const MAGNET_PRICE := 120
 const XRAY_PRICE := 60
 
 var level_no := 1
-var mode := "level"      # "level", "daily" or "challenge"
+var mode := "level"      # "level", "daily", "challenge", "training" or "zen"
+var train_step := 0
+var train_phase := 0
+var zen_mistakes := 0
 var challenge_code := 0
 var elapsed := 0.0
 var tutorial_steps := -1
@@ -25,7 +28,6 @@ var wrong_streak := 0
 
 var bg: ColorRect
 var home: Control
-var select: Control
 var play: Control
 var overlay: Control
 var board: BoardView
@@ -34,7 +36,6 @@ var hearts_view: Control
 var coins_label: Label
 var hint_btn: Button
 var toast: Label
-var info_label: Label
 var guide: Guide
 var undo_btn: Button
 var help_btn: Button
@@ -59,7 +60,8 @@ func _ready() -> void:
 	theme = ui_theme
 	_apply_theme()
 	_build_home()
-	_build_select()
+	_build_map()
+	_build_shop()
 	_build_play()
 	_build_album()
 	overlay = Control.new()
@@ -76,16 +78,24 @@ func _ready() -> void:
 	add_child(guide)
 	_apply_theme()
 	_show(home)
+	var args := OS.get_cmdline_user_args()
+	var jump := false
 	# Web: open a page link ending in #level-12 to jump straight to a level.
 	if OS.has_feature("web"):
 		var h := str(JavaScriptBridge.eval("location.hash", true))
+		jump = h.begins_with("#")
 		if h.begins_with("#level-") and h.substr(7).is_valid_int():
 			_start_level(clampi(int(h.substr(7)), 1, LevelSource.count()))
 		elif h == "#daily":
 			_start_daily.call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
-	var args := OS.get_cmdline_user_args()
+	if not jump and not ("--smoke" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
+		_splash()
+	if "--render-splash" in args:
+		var r = load("res://tests/render_assets.gd").new()
+		add_child(r)
+		r.run(self, args[args.find("--render-splash") + 1])
 	if "--shots" in args:
 		var t2 = load("res://tests/shots.gd").new()
 		add_child(t2)
@@ -144,6 +154,10 @@ func _apply_theme() -> void:
 		board.set_palette(pal)
 	if logo:
 		logo.ink = pal["ink"]
+	for b in pills:
+		_pill_style(b)
+	if progress_pill:
+		progress_pill.ink = _ink()
 	if hearts_view:
 		hearts_view.queue_redraw()
 
@@ -175,11 +189,13 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 
 
 func _show(screen: Control) -> void:
-	for s in [home, select, play, album]:
+	for s in [home, map_screen, shop, play, album]:
 		s.visible = (s == screen)
 	overlay.visible = false
 	if screen == home:
 		_refresh_home()
+	if screen != play:
+		guide.clear()
 
 
 func _toast(text: String) -> void:
@@ -192,166 +208,849 @@ func _toast(text: String) -> void:
 	sb.set_content_margin_all(18)
 	toast.add_theme_stylebox_override("normal", sb)
 	toast.reset_size()
-	toast.position = Vector2((size.x - toast.size.x) / 2, size.y - 300)
+	var lift := 330.0
+	if play.visible:
+		lift = 440.0 if coach.visible else 340.0
+	toast.position = Vector2((size.x - toast.size.x) / 2, size.y - lift)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.15)
 	tw.tween_interval(1.6)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.4)
 
 
+# ---------------------------------------------------------------- training
+
+func _start_training(step: int) -> void:
+	overlay.visible = false
+	train_step = clampi(step, 0, Training.count() - 1)
+	mode = "training"
+	level_no = 1
+	var l := Training.board(train_step)
+	_start_board(l, l["name"])
+
+
+## Where the hand points and what the coach says, per board and phase.
+func _train_begin() -> void:
+	train_phase = 0
+	var l := Training.board(train_step)
+	coach.text = l["coach"]
+	match train_step:
+		0: board.tutorial_arrow = 1
+		1: board.tutorial_arrow = 0      # the blocked one, on purpose
+		_: board.tutorial_arrow = -1
+
+
+func _train_wrong(arrow: int) -> void:
+	if train_step == 1 and train_phase == 0 and arrow == 0:
+		train_phase = 1
+		coach.text = "It bounced back. In real levels that costs a heart. Clear the arrow in its way first."
+		board.tutorial_arrow = 1
+	else:
+		coach.text = "Blocked! Look where it points: something is in the way. (Free here, a heart in levels.)"
+
+
+func _train_escaped(ids: Array) -> void:
+	var s := board.state
+	if s.remaining == 0:
+		board.tutorial_arrow = -1
+		return
+	match train_step:
+		0:
+			coach.text = "Nice! Clear the other two."
+			board.tutorial_arrow = s.best_hint()
+		1:
+			if 1 in ids:
+				coach.text = "The path is clear now. Tap it again."
+				board.tutorial_arrow = 0
+			else:
+				coach.text = "Last one."
+				board.tutorial_arrow = s.best_hint()
+		_:
+			coach.text = "Good. Keep going: clear the free arrows first."
+
+
+func _train_cleared() -> void:
+	board.tutorial_arrow = -1
+	if train_step + 1 < Training.count():
+		get_tree().create_timer(0.9).timeout.connect(func():
+			Sfx.play("win")
+			_panel("Well done!", ["Arrows leave the way they point.", "Clear what's in the way first.", ""][train_step], 3, "", [
+				["Next", func(): _start_training(train_step + 1), UiKit.CORAL],
+			]))
+		return
+	var first := not bool(Save.data.get("trained", false))
+	Save.data["trained"] = true
+	var reward := 50 if first else 0
+	if reward > 0:
+		Save.add_coins(reward)
+	Save.save()
+	Analytics.track("training_done", {"first": first})
+	get_tree().create_timer(0.9).timeout.connect(func():
+		Sfx.play("win")
+		_panel("Training complete!", "You know the rules. Blocked taps now cost a heart, and you have 3 per level.", 3, "+%d coins" % reward if reward > 0 else "", [
+			["Play level 1", func(): _start_level(1) if int(Save.data["level"]) <= 1 else _open_map(), UiKit.CORAL],
+			["Home", func(): _show(home), null],
+		]))
+
+
+# ---------------------------------------------------------------- zen
+
+func _zen_no() -> int:
+	return int(Save.data.get("zen_n", 0)) + 1
+
+
+func _start_zen() -> void:
+	overlay.visible = false
+	mode = "zen"
+	var n := _zen_no()
+	var l := LevelSource.get_seeded(900000 + n * 104729, "Zen · board %d" % n)
+	_start_board(l, l["name"])
+
+
+func _zen_cleared() -> void:
+	var stars := 3 if zen_mistakes == 0 else (2 if zen_mistakes <= 2 else 1)
+	# Mistakes take from this board's reward only, never from coins you own.
+	var reward := maxi(2, 12 - 3 * zen_mistakes)
+	var lost := 12 - reward
+	earned += reward
+	Save.data["zen_n"] = _zen_no()
+	Save.add_coins(earned)
+	var got := earned
+	earned = 0
+	_refresh_hud()
+	var msg := "No mistakes, full reward." if zen_mistakes == 0 else "%d mistake%s cost %d coins of this board's reward." % [zen_mistakes, "" if zen_mistakes == 1 else "s", lost]
+	get_tree().create_timer(0.9).timeout.connect(func():
+		Sfx.play("win")
+		_panel("Board cleared", msg, stars, "+%d coins" % got, [
+			["Next board", _start_zen, Color("#14B8A6")],
+			["Home", func(): _show(home), null],
+		]))
+
+
+# ---------------------------------------------------------------- pause, back button, splash
+
+func _pause() -> void:
+	if board.locked and board.state.remaining == 0:
+		return
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(_volume_row("Music", "music_volume"))
+	box.add_child(_volume_row("Sounds", "sound_volume"))
+	var buttons := [
+		["Resume", func(): overlay.visible = false, UiKit.CORAL],
+		["Restart", func():
+			overlay.visible = false
+			_restart(), null],
+	]
+	if mode == "level":
+		buttons.append(["Level map", func():
+			_track_quit()
+			_open_map(), null])
+	buttons.append(["Home", func():
+		_track_quit()
+		_show(home), null])
+	_panel("Paused", "", -1, "", buttons, box)
+
+
+## Android back button / browser back gesture: close, pause or go up a level.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and home:
+		# Wide screens (tablets, foldables, desktop): keep menus a phone's width.
+		var side := maxf(30.0, (size.x - 780.0) / 2.0)
+		for v in [home.get_child(0), shop.get_child(0)]:
+			v.offset_left = side
+			v.offset_right = -side
+		return
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if guide and guide.busy():
+		guide.clear()
+	elif overlay.visible:
+		if play.visible and board.locked:
+			return  # result panels need a choice
+		overlay.visible = false
+	elif play.visible:
+		_pause()
+	elif not home.visible:
+		_show(home)
+	else:
+		get_tree().quit()
+
+
+## In-game splash: the boot image (same art) comes alive as the arrows bloom
+## open, then fades into the home screen. Tap to skip.
+func _splash() -> void:
+	var sp := Control.new()
+	sp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sp.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(sp)
+	var bgc := ColorRect.new()
+	bgc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bgc.color = Color("#F5F1EA")
+	bgc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp.add_child(bgc)
+	var art := SplashArt.new()
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.font = ui_theme.default_font
+	art.t = 0.0
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp.add_child(art)
+	var done := func():
+		if not is_instance_valid(sp) or sp.get_meta("closing", false):
+			return
+		sp.set_meta("closing", true)
+		var tw := create_tween()
+		tw.tween_property(sp, "modulate:a", 0.0, 0.35)
+		tw.tween_callback(sp.queue_free)
+	sp.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			done.call())
+	var tw := create_tween()
+	tw.tween_interval(0.15)
+	tw.tween_property(art, "t", 1.0, 1.3)
+	tw.tween_callback(func(): Sfx.play("bloom", 1.0, -8.0))
+	tw.tween_interval(0.5)
+	tw.tween_callback(done)
+
+
+## The splash picture: the bloom mark, the name and a tagline. Also rendered
+## to art/splash.png for the engine's boot screen (tests/render_assets.gd).
+class SplashArt extends Control:
+	var t := 1.0
+	var font: Font
+
+	func _draw() -> void:
+		var c := Vector2(size.x / 2, size.y * 0.42)
+		var r := minf(size.x, size.y) * 0.3
+		UiKit.draw_bloom(self, c, r, t, Color("#2B2D42"))
+		if font:
+			var a := clampf((t - 0.55) / 0.45, 0.0, 1.0)
+			var fs := int(size.x * 0.095)
+			var title := "ARROW BLOOM"
+			var ts := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			draw_string(font, Vector2((size.x - ts.x) / 2, c.y + r * 1.55 + (1.0 - a) * 20.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2B2D42", a))
+			var tag := "Tap. Slide. Bloom."
+			var fs2 := int(size.x * 0.042)
+			var ts2 := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2)
+			draw_string(font, Vector2((size.x - ts2.x) / 2, c.y + r * 1.55 + fs * 1.1), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color("#FF7A3D", a))
+
+	func _process(_d: float) -> void:
+		queue_redraw()
+
+
+# ---------------------------------------------------------------- shared widgets
+
+## A rounded pill button holding an icon and a value (coins, streak, gift).
+func _pill(kind: String, cb: Callable) -> Array:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 64)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12
+	h.offset_right = -18
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	b.add_child(h)
+	var ic: Control = UiKit.CoinIcon.new(40) if kind == "coin" else UiKit.Icon.new(kind, _ink(), 40)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", 28)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(l)
+	b.pressed.connect(func(): Sfx.play("click", 1.0, -6.0, 0.06))
+	b.pressed.connect(cb)
+	_pill_style(b)
+	pills.append(b)
+	return [b, l, ic]
+
+
+var pills: Array = []
+
+
+func _pill_style(b: Button) -> void:
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = pal["panel"] if st != "pressed" else Color(pal["panel"]).darkened(0.08)
+		sb.border_color = Color(_ink(), 0.1)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(32)
+		b.add_theme_stylebox_override(st, sb)
+	for l in b.find_children("*", "Label", true, false):
+		l.add_theme_color_override("font_color", _ink())
+	for ic in b.find_children("*", "Control", true, false):
+		if ic is UiKit.Icon:
+			ic.color = _ink()
+			ic.queue_redraw()
+
+
+## Fits a pill button to its content after the label text changes.
+func _fit_pill(p: Array) -> void:
+	var h: HBoxContainer = p[0].get_child(0)
+	p[0].custom_minimum_size.x = h.get_combined_minimum_size().x + 30
+
+
+## A big button with an icon above its label (home navigation, modes).
+func _icon_button(kind: String, text: String, cb: Callable, color = null, h := 120.0) -> Button:
+	var b := _button("", cb, 24)
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	b.add_child(v)
+	var ic := UiKit.Icon.new(kind, pal["button_text"] if color == null else Color.WHITE, 46)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_color_override("font_color", pal["button_text"] if color == null else Color.WHITE)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.name = "Text"
+	v.add_child(l)
+	if color != null:
+		_accent_button(b, color)
+	return b
+
+
+## Screen header: back button, title, coin pill.
+func _header(title: String, back: Callable) -> Array:
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	var bb := _button("", back, 26)
+	bb.custom_minimum_size = Vector2(76, 64)
+	var ic := UiKit.Icon.new("home", pal["button_text"], 36)
+	ic.position = Vector2(20, 14)
+	ic.size = Vector2(36, 36)
+	bb.add_child(ic)
+	top.add_child(bb)
+	var t := _label(title, 40)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(t)
+	var cp := _pill("coin", func(): pass)
+	top.add_child(cp[0])
+	return [top, cp]
+
+
 # ---------------------------------------------------------------- home
 
 var home_play: Button
-var home_coins: Label
+var home_play_sub: Label
 var home_daily: Button
-var logo: LogoView
+var home_zen: Button
+var home_coin: Array
+var home_streak: Array
+var home_gift: Array
+var greet: Label
+var greet_sub: Label
+var status_title: Label
+var status_sub: Label
+var status_bar: UiKit.ProgressPill
+var logo: UiKit.BloomLogo
+var info_label: Label
+
 
 func _build_home() -> void:
 	home = Control.new()
 	home.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(home)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	v.grow_vertical = Control.GROW_DIRECTION_BOTH
-	v.custom_minimum_size.x = 520
-	v.add_theme_constant_override("separation", 26)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 34
+	v.offset_right = -34
+	v.offset_top = 30
+	v.offset_bottom = -30
+	v.add_theme_constant_override("separation", 20)
 	home.add_child(v)
-	logo = LogoView.new()
-	logo.custom_minimum_size = Vector2(520, 200)
+
+	# Top bar: streak, daily gift, coins, settings.
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	v.add_child(top)
+	home_streak = _pill("flame", func(): _toast("Play the daily puzzle every day to grow your streak"))
+	top.add_child(home_streak[0])
+	home_gift = _pill("gift", _claim_gift)
+	top.add_child(home_gift[0])
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	home_coin = _pill("coin", _open_shop)
+	top.add_child(home_coin[0])
+	var gear := _button("", _open_settings, 24)
+	gear.custom_minimum_size = Vector2(64, 64)
+	var gi := UiKit.Icon.new("gear", pal["button_text"], 34)
+	gi.position = Vector2(15, 15)
+	gear.add_child(gi)
+	top.add_child(gear)
+
+	var s1 := Control.new()
+	s1.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(s1)
+	greet = _label("", 46)
+	v.add_child(greet)
+	greet_sub = _label("", 24)
+	greet_sub.modulate.a = 0.7
+	v.add_child(greet_sub)
+	logo = UiKit.BloomLogo.new()
+	logo.custom_minimum_size = Vector2(0, 230)
+	logo.ink = _ink()
 	v.add_child(logo)
-	v.add_child(_label("ARROW BLOOM", 56))
-	home_coins = _label("", 26)
-	v.add_child(home_coins)
-	home_play = _button("Play", func(): _start_level(int(Save.data["level"])), 40)
-	_accent_button(home_play, Color("#FF7A3D"))
+
+	# Where you are.
+	var card := PanelContainer.new()
+	v.add_child(card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 10)
+	card.add_child(cv)
+	status_title = _label("", 30)
+	cv.add_child(status_title)
+	status_bar = UiKit.ProgressPill.new()
+	status_bar.custom_minimum_size = Vector2(0, 40)
+	status_bar.font = ui_theme.default_font
+	status_bar.fill = UiKit.CORAL
+	status_bar.won_style = true
+	cv.add_child(status_bar)
+	status_sub = _label("", 22)
+	status_sub.modulate.a = 0.7
+	cv.add_child(status_sub)
+
+	var s2 := Control.new()
+	s2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(s2)
+
+	# The big Play.
+	home_play = _button("", _home_play, 52)
+	home_play.custom_minimum_size = Vector2(0, 150)
+	_accent_button(home_play, UiKit.CORAL)
+	var pv := VBoxContainer.new()
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 0)
+	home_play.add_child(pv)
+	var pl := _label("PLAY", 56)
+	pl.add_theme_color_override("font_color", Color.WHITE)
+	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_child(pl)
+	home_play_sub = _label("", 24)
+	home_play_sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+	home_play_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_child(home_play_sub)
 	v.add_child(home_play)
-	home_daily = _button("Daily puzzle", _start_daily, 30)
-	_accent_button(home_daily, Color("#22A06B"))
-	v.add_child(home_daily)
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 18)
-	g.add_theme_constant_override("v_separation", 18)
-	v.add_child(g)
-	var items := [
-		["Challenge", _open_challenge], ["Album", _open_album],
-		["Levels", func(): _refresh_select(); _show(select)], ["Shop", _open_shop],
-		["Themes", _open_themes], ["Stats", _open_stats],
-		["Settings", _open_settings],
-	]
-	for it in items:
-		var b := _button(it[0], it[1], 28)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(b)
-	info_label = _label("", 20)
-	info_label.modulate.a = 0.6
+
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 16)
+	v.add_child(modes)
+	home_daily = _icon_button("daily", "Daily puzzle", _start_daily, UiKit.GREEN, 110)
+	modes.add_child(home_daily)
+	home_zen = _icon_button("zen", "Zen mode", _start_zen, Color("#14B8A6"), 110)
+	modes.add_child(home_zen)
+
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 14)
+	v.add_child(nav)
+	nav.add_child(_icon_button("map", "Map", _open_map))
+	nav.add_child(_icon_button("shop", "Shop", _open_shop))
+	nav.add_child(_icon_button("album", "Album", _open_album))
+	nav.add_child(_icon_button("more", "More", _open_more))
+
+	info_label = _label("", 18)
+	info_label.modulate.a = 0.5
 	v.add_child(info_label)
 
 
-func _refresh_home() -> void:
-	var n := int(Save.data["level"])
-	home_play.text = "Play  ·  Level %d" % n
-	var streak := Save.current_streak()
-	var fz := "  ·  %d freeze%s" % [Save.freezes(), "" if Save.freezes() == 1 else "s"] if Save.freezes() > 0 and streak > 0 else ""
-	if Save.daily_done_today():
-		home_daily.text = "Daily done  ·  streak %d%s" % [streak, fz]
-	elif streak > 0:
-		home_daily.text = "Keep your %d-day streak%s" % [streak, fz]
+func _trained() -> bool:
+	return bool(Save.data.get("trained", false)) or int(Save.data["level"]) > 1
+
+
+func _home_play() -> void:
+	if not _trained():
+		_start_training(0)
 	else:
-		home_daily.text = "Daily puzzle"
-	if n >= 5 and guide:
-		guide.tip("daily", "Daily puzzle", "A new board every day. Play daily to build a streak; a streak freeze covers a missed day.", home_daily)
-	home_coins.text = "Coins %d   ·   Hints %d" % [Save.coins(), Save.hints()]
-	info_label.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "0.5")
+		_start_level(mini(int(Save.data["level"]), LevelSource.count()))
 
 
-# ---------------------------------------------------------------- level select
+func _greeting() -> String:
+	var hr: int = Time.get_time_dict_from_system()["hour"]
+	if hr < 5:
+		return "Good night"
+	if hr < 12:
+		return "Good morning"
+	if hr < 17:
+		return "Good afternoon"
+	return "Good evening"
 
-var grid: VBoxContainer
 
-func _build_select() -> void:
-	select = Control.new()
-	select.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(select)
+func _refresh_home() -> void:
+	var n := mini(int(Save.data["level"]), LevelSource.count())
+	var first := not _trained()
+	greet.text = "Welcome!" if first else _greeting()
+	greet_sub.text = "A calm puzzle about arrows. Let's learn in a minute." if first else "Ready for level %d?" % n
+	if first:
+		status_title.text = "Training  ·  3 short boards"
+		status_bar.set_progress(0, Training.count())
+		status_sub.text = "Then 300 levels across 15 albums"
+		home_play_sub.text = "Start training"
+	else:
+		var a := (n - 1) / LevelSource.ALBUM_SIZE
+		var won := (int(Save.data["level"]) - 1) - a * LevelSource.ALBUM_SIZE
+		status_title.text = "%s  ·  album %d of %d" % [LevelSource.album_of(n), a + 1, LevelSource.ALBUMS.size()]
+		status_bar.set_progress(clampi(won, 0, LevelSource.ALBUM_SIZE), LevelSource.ALBUM_SIZE)
+		var total_stars := 0
+		for k in Save.data["stars"]:
+			total_stars += int(Save.data["stars"][k])
+		status_sub.text = "Level %d of %d   ·   %d stars   ·   %d pictures" % [n, LevelSource.count(), total_stars, Save.data["pictures"].size()]
+		home_play_sub.text = "Level %d" % n
+	var streak := Save.current_streak()
+	home_streak[1].text = str(streak)
+	home_streak[0].visible = streak > 0
+	_fit_pill(home_streak)
+	home_gift[0].visible = _gift_ready() and not first
+	home_gift[1].text = "Gift"
+	_fit_pill(home_gift)
+	home_coin[1].text = str(Save.coins())
+	_fit_pill(home_coin)
+	var dl: Label = home_daily.find_child("Text", true, false)
+	if Save.daily_done_today():
+		dl.text = "Daily done  ·  %d" % streak
+	elif streak > 0:
+		dl.text = "Keep streak %d" % streak
+	else:
+		dl.text = "Daily puzzle"
+	home_daily.disabled = first
+	home_zen.disabled = first
+	info_label.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "0.8")
+
+
+func _process_home(delta: float) -> void:
+	# The Play button breathes so the next step is never in doubt.
+	var k := 1.0 + 0.025 * sin(Time.get_ticks_msec() / 260.0)
+	home_play.pivot_offset = home_play.size / 2
+	home_play.scale = Vector2(k, k)
+
+
+func _gift_ready() -> bool:
+	return str(Save.data.get("gift_day", "")) != Time.get_date_string_from_system()
+
+
+const GIFT_COINS := 25
+
+func _claim_gift() -> void:
+	if not _gift_ready():
+		_toast("Come back tomorrow for another gift")
+		return
+	Save.data["gift_day"] = Time.get_date_string_from_system()
+	Save.add_coins(GIFT_COINS)
+	Sfx.play("coin")
+	Sfx.buzz(14, 0.4)
+	home_coin[2].pop()
+	Analytics.track("gift_claimed", {})
+	_toast("+%d coins. A new gift every day" % GIFT_COINS)
+	_refresh_home()
+	if shop and shop.visible:
+		_refresh_shop()
+
+
+func _open_more() -> void:
+	_panel("More", "", -1, "", [
+		["Friend challenge", _open_challenge, null],
+		["Replay training", func(): _start_training(0), null],
+		["Your stats", _open_stats, null],
+		["Themes", _open_themes, null],
+		["Settings", _open_settings, null],
+		["Close", func(): overlay.visible = false, UiKit.CORAL],
+	])
+
+
+# ---------------------------------------------------------------- level map
+
+var map_screen: Control
+var map_view: MapView
+var map_scroll: ScrollContainer
+var map_coin: Array
+var map_play: Button
+
+
+func _build_map() -> void:
+	map_screen = Control.new()
+	map_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(map_screen)
+	map_scroll = ScrollContainer.new()
+	map_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	map_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	map_screen.add_child(map_scroll)
+	map_view = MapView.new()
+	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_view.font = ui_theme.default_font
+	map_scroll.add_child(map_view)
+	map_view.level_tapped.connect(_map_tap)
+	map_view.locked_tapped.connect(func(n):
+		Sfx.play("tick")
+		Sfx.buzz(10, 0.2)
+		_toast("Win level %d to unlock this one" % int(Save.data["level"])))
+	# Header over the map, on a soft band so it stays readable.
+	var band := ColorRect.new()
+	band.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	band.offset_bottom = 120
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.name = "Band"
+	map_screen.add_child(band)
+	var hd := _header("Level map", func(): _show(home))
+	var top: HBoxContainer = hd[0]
+	map_coin = hd[1]
+	map_coin[0].pressed.connect(_open_shop)
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 28
+	top.offset_right = -28
+	top.offset_top = 28
+	top.offset_bottom = 96
+	map_screen.add_child(top)
+	map_play = _button("", func(): _start_level(mini(int(Save.data["level"]), LevelSource.count())), 36)
+	_accent_button(map_play, UiKit.CORAL)
+	map_play.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	map_play.custom_minimum_size = Vector2(440, 100)
+	map_play.offset_left = -220
+	map_play.offset_right = 220
+	map_play.offset_top = -136
+	map_play.offset_bottom = -36
+	map_screen.add_child(map_play)
+
+
+func _open_map(just_won := -1) -> void:
+	var lv := mini(int(Save.data["level"]), LevelSource.count())
+	map_view.ink = _ink()
+	map_view.dot = pal["dot"]
+	map_view.panel = pal["panel"]
+	map_view.just_unlocked = just_won
+	map_view.setup(LevelSource.count(), lv, Save.data["stars"])
+	(map_screen.get_node("Band") as ColorRect).color = Color(pal["bg"], 0.92)
+	map_coin[1].text = str(Save.coins())
+	_fit_pill(map_coin)
+	map_play.text = "Play level %d" % lv
+	_show(map_screen)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	map_scroll.scroll_vertical = int(map_view.node_pos(lv).y - map_scroll.size.y * 0.55)
+
+
+func _map_tap(n: int) -> void:
+	var lv := int(Save.data["level"])
+	if n >= lv:
+		_start_level(n)
+		return
+	var s := Save.stars_for(n)
+	var sv := StarsView.new()
+	sv.stars = s
+	sv.radius = 30.0
+	sv.custom_minimum_size.y = 80
+	_panel("Level %d" % n, "%s  ·  best: %d star%s" % [LevelSource.album_of(n), s, "" if s == 1 else "s"], -1, "", [
+		["Play again", func(): _start_level(n), UiKit.CORAL],
+		["Close", func(): overlay.visible = false, null],
+	], sv)
+
+
+# ---------------------------------------------------------------- shop
+
+var shop: Control
+var shop_list: VBoxContainer
+var shop_coin: Array
+const SHOP_ITEMS := [
+	# [id, icon, title, description, price]
+	["hint3", "hint", "3 hints", "Each shows one arrow that can leave.", 100],
+	["hint10", "hint", "10 hints", "Best value for tricky albums.", 300],
+	["magnet3", "magnet", "3 magnets", "Pull out every free arrow at once.", 300],
+	["xray3", "xray", "3 X-rays", "See every path for 5 seconds.", 150],
+	["freeze", "freeze", "Streak freeze", "Covers one missed daily. Hold up to 2.", 200],
+]
+
+
+func _build_shop() -> void:
+	shop = Control.new()
+	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shop)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 30
-	v.offset_right = -30
-	v.offset_top = 40
-	v.offset_bottom = -30
-	v.add_theme_constant_override("separation", 20)
-	select.add_child(v)
-	var top := HBoxContainer.new()
-	top.add_child(_button("Back", func(): _show(home)))
-	var t := _label("Levels", 40)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(t)
-	v.add_child(top)
+	v.offset_left = 28
+	v.offset_right = -28
+	v.offset_top = 28
+	v.offset_bottom = -20
+	v.add_theme_constant_override("separation", 18)
+	shop.add_child(v)
+	var hd := _header("Shop", func(): _show(home))
+	v.add_child(hd[0])
+	shop_coin = hd[1]
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
-	grid = VBoxContainer.new()
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("separation", 14)
-	sc.add_child(grid)
+	shop_list = VBoxContainer.new()
+	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_list.add_theme_constant_override("separation", 14)
+	sc.add_child(shop_list)
 
 
-func _refresh_select() -> void:
-	for c in grid.get_children():
+func _open_shop() -> void:
+	overlay.visible = false
+	_refresh_shop()
+	_show(shop)
+
+
+func _shop_section(title: String) -> void:
+	var l := _label(title, 30)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.custom_minimum_size.y = 56
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	shop_list.add_child(l)
+
+
+## One shop row: icon, name and description, and a price button.
+func _shop_card(icon: String, title: String, desc: String, price_text: String, cb: Callable, price_coins := false, enabled := true, swatch = null) -> void:
+	var p := PanelContainer.new()
+	var sb: StyleBoxFlat = ui_theme.get_stylebox("panel", "PanelContainer").duplicate()
+	sb.set_content_margin_all(18)
+	sb.shadow_size = 6
+	sb.shadow_color = Color(0, 0, 0, 0.08)
+	p.add_theme_stylebox_override("panel", sb)
+	shop_list.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	p.add_child(h)
+	var badge := Panel.new()
+	badge.custom_minimum_size = Vector2(84, 84)
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(swatch["bg"]) if swatch is Dictionary else Color(_ink(), 0.07)
+	if swatch is Dictionary:
+		bs.border_color = Color(swatch["button"])
+		bs.set_border_width_all(5)
+	bs.set_corner_radius_all(22)
+	badge.add_theme_stylebox_override("panel", bs)
+	h.add_child(badge)
+	var col: Color = {"hint": UiKit.GREEN, "magnet": UiKit.PURPLE, "xray": UiKit.SKY, "freeze": Color("#38BDF8"),
+		"gift": UiKit.CORAL, "noads": Color("#E5484D"), "coin": UiKit.GOLD, "play": UiKit.GREEN}.get(icon, _ink())
+	if swatch is Dictionary:
+		col = Color(swatch["ink"])
+	var ic := UiKit.Icon.new(icon, col, 56)
+	ic.position = Vector2(14, 14)
+	badge.add_child(ic)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(tv)
+	var tl := _label(title, 28)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tv.add_child(tl)
+	var dl := _label(desc, 20)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	dl.modulate.a = 0.65
+	tv.add_child(dl)
+	var b := _button("", cb, 26)
+	b.custom_minimum_size = Vector2(150, 72)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = not enabled
+	var bh := HBoxContainer.new()
+	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bh.alignment = BoxContainer.ALIGNMENT_CENTER
+	bh.add_theme_constant_override("separation", 6)
+	b.add_child(bh)
+	if price_coins:
+		bh.add_child(UiKit.CoinIcon.new(32))
+	var bl := Label.new()
+	bl.text = price_text
+	bl.add_theme_font_size_override("font_size", 26)
+	bl.add_theme_color_override("font_color", Color.WHITE)
+	bh.add_child(bl)
+	_accent_button(b, UiKit.GREEN if not price_coins else Color("#2B2D42") if not Palette.is_dark(pal) else Color("#3A3E5C"))
+	h.add_child(b)
+
+
+func _refresh_shop() -> void:
+	for c in shop_list.get_children():
 		c.queue_free()
-	var unlocked := int(Save.data["level"])
-	var total := mini(LevelSource.count(), maxi(unlocked + 10, 30))
-	var section: GridContainer = null
-	for n in range(1, total + 1):
-		if (n - 1) % LevelSource.ALBUM_SIZE == 0:
-			var a := (n - 1) / LevelSource.ALBUM_SIZE
-			var first := a * LevelSource.ALBUM_SIZE + 1
-			var last := mini(first + LevelSource.ALBUM_SIZE - 1, LevelSource.count())
-			var won := 0
-			for k in range(first, last + 1):
-				if k < unlocked:
-					won += 1
-			var head := _label("%s  ·  %d/%d" % [LevelSource.album_of(n), won, last - first + 1], 30)
-			head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			if a > 0:
-				head.custom_minimum_size = Vector2(0, 70)
-				head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-			grid.add_child(head)
-			section = GridContainer.new()
-			section.columns = 5
-			section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			section.add_theme_constant_override("h_separation", 14)
-			section.add_theme_constant_override("v_separation", 14)
-			grid.add_child(section)
-		var stars := Save.stars_for(n)
-		var b := _button(str(n), func(): _start_level(n), 30)
-		b.custom_minimum_size = Vector2(118, 110)
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		if n < unlocked:
-			var sv := StarsView.new()
-			sv.stars = stars
-			sv.radius = 11.0
-			sv.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-			sv.offset_top = -30
-			sv.offset_bottom = -8
-			sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.add_child(sv)
-		b.disabled = n > unlocked
-		if n == unlocked:
-			_accent_button(b, Color("#FF7A3D"))
-		section.add_child(b)
-	if unlocked == 1:
+	shop_coin[1].text = str(Save.coins())
+	_fit_pill(shop_coin)
+	_shop_section("Free")
+	var gift := _gift_ready()
+	_shop_card("gift", "Daily gift", "%d coins, once a day." % GIFT_COINS, "Claim" if gift else "Tomorrow", _claim_gift, false, gift)
+	_shop_card("play", "Watch a video", "50 coins for a short ad (placeholder).", "+50", func(): _fake_ad(func():
+		Save.add_coins(50)
+		Sfx.play("coin")
+		_refresh_shop()), false)
+	_shop_section("Boosters")
+	for it in SHOP_ITEMS:
+		var have := ""
+		match it[0]:
+			"hint3", "hint10": have = "  ·  you have %d" % Save.hints()
+			"magnet3": have = "  ·  you have %d" % Save.item("magnets")
+			"xray3": have = "  ·  you have %d" % Save.item("xrays")
+			"freeze": have = "  ·  you have %d" % Save.freezes()
+		var id: String = it[0]
+		var ok := not (id == "freeze" and Save.freezes() >= Save.MAX_FREEZES)
+		_shop_card(it[1], it[2], it[3] + have, str(it[4]), func(): _buy(id), true, ok)
+	_shop_section("Themes")
+	var owned: Array = Save.data.get("owned_themes", [])
+	for key in Palette.THEMES:
+		var t: Dictionary = Palette.THEMES[key]
+		var have: bool = t["price"] == 0 or key in owned
+		var in_use: bool = Save.data.get("theme", "light") == key
+		var k: String = key
+		_shop_card("palette", t["title"], "In use" if in_use else ("Yours" if have else "Colours for the whole game."),
+			"Use" if have else str(t["price"]), func(): _pick_theme(k), not have, not in_use, t)
+	_shop_section("Coin packs (test build: nothing is charged)")
+	_shop_card("coin", "Starter pack", "1,000 coins, 5 hints and no ads.", "$1.99", func():
+		Save.add_coins(1000)
+		Save.data["hints"] = Save.hints() + 5
+		Save.data["no_ads"] = true
+		Save.save()
+		Analytics.track("purchase_stub", {"item": "starter_pack"})
+		_bought("Starter pack added (test only)"))
+	_shop_card("coin", "Bag of coins", "500 coins.", "$0.99", func():
+		Save.add_coins(500)
+		_bought("+500 test coins"))
+	_shop_card("coin", "Chest of coins", "1,500 coins.", "$2.99", func():
+		Save.add_coins(1500)
+		_bought("+1,500 test coins"))
+	var no_ads: bool = Save.data.get("no_ads", false)
+	_shop_card("noads", "Remove ads", "No more ads between levels." if not no_ads else "Ads are off.", "$2.99" if not no_ads else "Done", func():
+		Save.data["no_ads"] = true
+		Save.save()
+		_bought("Ads removed (test only)"), false, not no_ads)
+
+
+func _bought(msg: String) -> void:
+	Sfx.play("coin")
+	Sfx.buzz(14, 0.4)
+	shop_coin[2].pop()
+	_toast(msg)
+	_refresh_shop()
+
+
+func _buy(id: String) -> void:
+	var price := 0
+	for it in SHOP_ITEMS:
+		if it[0] == id:
+			price = it[4]
+	if not Save.spend(price):
+		_offer_ad("Not enough coins", "Watch a short ad for 50 coins?", func():
+			Save.add_coins(50)
+			_refresh_shop())
 		return
-	# Scroll so the current level is in view.
-	await get_tree().process_frame
-	var sc := grid.get_parent() as ScrollContainer
-	for sec in grid.get_children():
-		if sec is GridContainer:
-			for b in sec.get_children():
-				if b is Button and b.text == str(mini(unlocked, total)):
-					sc.scroll_vertical = int(b.global_position.y - sc.global_position.y + sc.scroll_vertical - 200)
+	match id:
+		"hint3": Save.data["hints"] = Save.hints() + 3
+		"hint10": Save.data["hints"] = Save.hints() + 10
+		"magnet3": Save.add_item("magnets", 3)
+		"xray3": Save.add_item("xrays", 3)
+		"freeze": Save.data["freezes"] = mini(Save.MAX_FREEZES, Save.freezes() + 1)
+	Save.save()
+	Analytics.track("shop_buy", {"item": id, "price": price})
+	_bought("Bought!")
 
 
 # ---------------------------------------------------------------- play
@@ -369,10 +1068,12 @@ func _build_play() -> void:
 	top.offset_bottom = 108
 	top.add_theme_constant_override("separation", 16)
 	play.add_child(top)
-	var menu_btn := _button("Menu", func():
-		_track_quit()
-		_show(home), 26)
+	var menu_btn := _button("", _pause, 26)
 	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	menu_btn.custom_minimum_size = Vector2(76, 68)
+	var pi := UiKit.Icon.new("pause", pal["button_text"], 34)
+	pi.position = Vector2(21, 17)
+	menu_btn.add_child(pi)
 	top.add_child(menu_btn)
 	help_btn = _button("?", _open_legend, 30)
 	help_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -381,10 +1082,10 @@ func _build_play() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
-	coins_label = _label("", 30)
-	coins_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	coins_label.add_theme_color_override("font_color", Color("#C99700"))
-	top.add_child(coins_label)
+	play_coin = _pill("coin", func(): _toast("Coins buy hints, boosters and themes in the shop"))
+	play_coin[0].size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coins_label = play_coin[1]
+	top.add_child(play_coin[0])
 
 	title_label = _label("", 30)
 	title_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -394,13 +1095,33 @@ func _build_play() -> void:
 	title_label.clip_text = true
 	play.add_child(title_label)
 
+	# Hearts and the arrows-left pill share one row in the header, well
+	# away from the board, so nothing looks like a wall on the grid.
+	var status := HBoxContainer.new()
+	status.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	status.offset_top = 168
+	status.offset_bottom = 224
+	status.alignment = BoxContainer.ALIGNMENT_CENTER
+	status.add_theme_constant_override("separation", 26)
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	play.add_child(status)
 	hearts_view = HeartsView.new()
 	hearts_view.main = self
-	hearts_view.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	hearts_view.offset_top = 166
-	hearts_view.offset_bottom = 226
+	hearts_view.custom_minimum_size = Vector2(220, 56)
 	hearts_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	play.add_child(hearts_view)
+	status.add_child(hearts_view)
+	mistakes_label = _label("", 26)
+	mistakes_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	mistakes_label.custom_minimum_size = Vector2(220, 56)
+	mistakes_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status.add_child(mistakes_label)
+	progress_pill = UiKit.ProgressPill.new()
+	progress_pill.custom_minimum_size = Vector2(250, 44)
+	progress_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	progress_pill.font = ui_theme.default_font
+	progress_pill.ink = _ink()
+	progress_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.add_child(progress_pill)
 
 	board = BoardView.new()
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -412,6 +1133,7 @@ func _build_play() -> void:
 	board.cleared.connect(_on_cleared)
 	board.touched.connect(func(): idle = 0.0)
 	board.locked_tap.connect(func(_i): _toast("Locked: clear the arrow with the key first"))
+	board.auto_escaped.connect(_on_auto_escaped)
 	board.combo_reached.connect(func(n):
 		earned += 1
 		Sfx.play("coin")
@@ -457,6 +1179,35 @@ func _build_play() -> void:
 	xray_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_accent_button(xray_btn, Color("#0EA5E9"))
 	boosters.add_child(xray_btn)
+	boosters_row = boosters
+
+	# Coach line for training and Zen, in the boosters' place.
+	coach = Label.new()
+	coach.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	coach.offset_left = 40
+	coach.offset_right = -40
+	coach.offset_top = -250
+	coach.offset_bottom = -152
+	coach.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	coach.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	coach.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coach.add_theme_font_size_override("font_size", 24)
+	coach.add_theme_color_override("font_color", Color("#F5F1EA"))
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.11, 0.11, 0.17, 0.92)
+	csb.set_corner_radius_all(24)
+	csb.set_content_margin_all(14)
+	coach.add_theme_stylebox_override("normal", csb)
+	coach.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	coach.visible = false
+	play.add_child(coach)
+
+
+var play_coin: Array
+var mistakes_label: Label
+var progress_pill: UiKit.ProgressPill
+var boosters_row: HBoxContainer
+var coach: Label
 
 
 func _pay(price: int) -> bool:
@@ -474,7 +1225,11 @@ func _pay(price: int) -> bool:
 
 
 func _use_magnet() -> void:
-	if board.locked or not _pay(MAGNET_PRICE):
+	if board.locked:
+		return
+	if Save.item("magnets") > 0:
+		Save.add_item("magnets", -1)
+	elif not _pay(MAGNET_PRICE):
 		return
 	var n := board.magnet()
 	Analytics.track("booster_used", {"level": _level_key(), "booster": "magnet", "cleared": n})
@@ -482,7 +1237,11 @@ func _use_magnet() -> void:
 
 
 func _use_xray() -> void:
-	if board.locked or not _pay(XRAY_PRICE):
+	if board.locked:
+		return
+	if Save.item("xrays") > 0:
+		Save.add_item("xrays", -1)
+	elif not _pay(XRAY_PRICE):
 		return
 	board.start_xray(5.0)
 	Analytics.track("booster_used", {"level": _level_key(), "booster": "xray"})
@@ -493,6 +1252,8 @@ func _level_key() -> String:
 	match mode:
 		"daily": return "daily-%d" % _today_seed()
 		"challenge": return "challenge-%d" % challenge_code
+		"training": return "training-%d" % (train_step + 1)
+		"zen": return "zen-%d" % _zen_no()
 	return str(level_no)
 
 
@@ -507,6 +1268,7 @@ func _start_level(n: int) -> void:
 		_toast("More levels coming soon")
 		_show(home)
 		return
+	overlay.visible = false
 	level_no = n
 	mode = "level"
 	_start_board(l, "%d · %s" % [n, l["name"]])
@@ -544,17 +1306,32 @@ func _start_board(l: Dictionary, title: String) -> void:
 	undos_used = 0
 	undo_btn.disabled = true
 	guide.clear()
+	zen_mistakes = 0
 	match mode:
-		"level": Sfx.set_mood(Sfx.mood_for_album((n - 1) / LevelSource.ALBUM_SIZE))
+		"level", "training": Sfx.set_mood(Sfx.mood_for_album((n - 1) / LevelSource.ALBUM_SIZE) if mode == "level" else 0)
 		"daily": Sfx.set_mood(_today_seed() % Sfx.MOODS.size())
+		"zen": Sfx.set_mood(1)
 		_: Sfx.set_mood(challenge_code % Sfx.MOODS.size())
-	Analytics.track("level_start", {"level": "daily-%d" % _today_seed() if mode == "daily" else ("challenge-%d" % challenge_code if mode == "challenge" else str(level_no))})
+	Analytics.track("level_start", {"level": _level_key()})
 	board.load_level(l, pal)
+	board.arm_on_wrong = mode == "zen"
 	title_label.text = title
+	var calm := mode == "training" or mode == "zen"
+	hearts_view.visible = not calm
+	mistakes_label.visible = mode == "zen"
+	boosters_row.visible = not calm
+	undo_btn.visible = not calm
+	coach.visible = calm
 	_refresh_hud()
 	_show(play)
 	hint_btn.scale = Vector2.ONE
-	if mode == "level" and n == 1:
+	if mode == "training":
+		_train_begin()
+		return
+	if mode == "zen":
+		coach.text = "Zen: no hearts. A wrong tap arms the arrow: it leaves by itself later, for no coins."
+		return
+	if mode == "level" and n == 1 and not _trained():
 		_toast("Tap an arrow whose path is clear")
 		board.tutorial_arrow = board.state.best_hint()
 		tutorial_steps = 0
@@ -645,13 +1422,22 @@ func _open_legend() -> void:
 
 
 func _refresh_hud() -> void:
-	coins_label.text = "%d coins" % (Save.coins() + earned)
-	hint_btn.text = "Hint (%d)" % Save.hints() if Save.hints() > 0 else "Hint · %d coins" % HINT_PRICE
+	coins_label.text = str(Save.coins() + earned)
+	_fit_pill(play_coin)
+	progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
+	mistakes_label.text = "Mistakes: %d" % zen_mistakes
+	hint_btn.text = "Hint (%d)" % Save.hints() if Save.hints() > 0 else "Hint · %d" % HINT_PRICE
+	if mode == "training":
+		hint_btn.text = "Hint (free)"
+	magnet_btn.text = "Magnet (%d)" % Save.item("magnets") if Save.item("magnets") > 0 else "Magnet · %d" % MAGNET_PRICE
+	xray_btn.text = "X-ray (%d)" % Save.item("xrays") if Save.item("xrays") > 0 else "X-ray · %d" % XRAY_PRICE
 	undo_btn.text = "Undo" if undos_used == 0 else "Undo · %d" % UNDO_PRICE
 	hearts_view.queue_redraw()
 
 
 func _process(delta: float) -> void:
+	if home.visible:
+		_process_home(delta)
 	if not play.visible or overlay.visible or board.locked:
 		return
 	idle += delta
@@ -669,6 +1455,9 @@ func _process(delta: float) -> void:
 
 func _use_hint() -> void:
 	if board.locked:
+		return
+	if mode == "training":
+		board.show_hint()
 		return
 	if Save.hints() > 0:
 		Save.data["hints"] = Save.hints() - 1
@@ -694,8 +1483,19 @@ func _spend_earned(n: int) -> void:
 	Save.spend(n - from_earned)
 
 
-func _on_wrong(_arrow: int, repeated: bool) -> void:
+func _on_wrong(arrow: int, repeated: bool) -> void:
 	wrong_streak += 1
+	if mode == "training":
+		_train_wrong(arrow)
+		return
+	if mode == "zen":
+		if not repeated:
+			zen_mistakes += 1
+			Sfx.play("heart", 1.2, -6.0)
+			if zen_mistakes == 1:
+				_toast("Armed: it will leave by itself, for no coins")
+		_refresh_hud()
+		return
 	if repeated:
 		_toast("Still blocked: no heart lost")
 		return
@@ -716,10 +1516,14 @@ func _on_wrong(_arrow: int, repeated: bool) -> void:
 		get_tree().create_timer(0.4).timeout.connect(_show_lose)
 
 
-func _on_escaped(_ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
+func _on_escaped(ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
 	wrong_streak = 0
 	can_undo = false
 	undo_btn.disabled = true
+	if mode == "training":
+		_train_escaped(ids)
+		_refresh_hud()
+		return
 	if tutorial_steps >= 0 and mode == "level" and level_no == 1:
 		tutorial_steps += 1
 		if tutorial_steps < 3 and board.state.remaining > 0:
@@ -738,6 +1542,11 @@ func _on_escaped(_ids: Array, cells: int, coin_arrows: int, chain: bool) -> void
 		_toast("+%d coins" % (coin_arrows * 5))
 	elif chain:
 		_toast("Chain combo!")
+	_refresh_hud()
+
+
+## Zen: an armed arrow left by itself. It counts toward clearing, pays nothing.
+func _on_auto_escaped(_ids: Array, _cells: int) -> void:
 	_refresh_hud()
 
 
@@ -765,11 +1574,19 @@ func _restart() -> void:
 	match mode:
 		"daily": _start_daily()
 		"challenge": _start_challenge(challenge_code)
+		"training": _start_training(train_step)
+		"zen": _start_zen()
 		_: _start_level(level_no)
 
 
 func _on_cleared() -> void:
 	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost})
+	if mode == "training":
+		_train_cleared()
+		return
+	if mode == "zen":
+		_zen_cleared()
+		return
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := 10 + (5 if hearts_lost == 0 else 0)
 	var shape: String = board.level.get("shape", "rect")
@@ -786,8 +1603,10 @@ func _on_cleared() -> void:
 	var buttons := []
 	match mode:
 		"level":
+			var was_new := level_no == int(Save.data["level"])
 			Save.record_win(level_no, stars)
-			buttons = [["Next level", _next_level, Color("#FF7A3D")], ["Menu", func(): _show(home), null]]
+			var lv := level_no
+			buttons = [["Next level", _next_level, Color("#FF7A3D")], ["Level map", func(): _open_map(lv + 1 if was_new else -1), null]]
 			if picture:
 				buttons.insert(1, ["Share picture", func(): _share_picture(shape), null])
 		"daily":
@@ -997,8 +1816,10 @@ func _open_stats() -> void:
 func _open_settings() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
+	box.add_child(_volume_row("Music", "music_volume"))
+	box.add_child(_volume_row("Sounds", "sound_volume"))
 	var rows := [
-		["Sound effects", "enabled"], ["Music", "music_on"],
+		["Sound effects on", "enabled"], ["Music on", "music_on"],
 		["Vibration", "haptics"], ["Reduce motion", "reduced_motion"],
 	]
 	for r in rows:
@@ -1020,7 +1841,60 @@ func _open_settings() -> void:
 		overlay.visible = false
 		_toast("The tour starts in your next level"), 26)
 	box.add_child(replay)
+	var reset := _button("Reset all progress", func():
+		_panel("Reset progress?", "Levels, stars, coins and pictures go back to the start. This can't be undone.", -1, "", [
+			["Reset", func():
+				Save.reset()
+				Save.data["trained"] = false
+				Save.save()
+				_show(home), Color("#E5484D")],
+			["Cancel", func(): overlay.visible = false, null],
+		]), 22)
+	box.add_child(reset)
 	_panel("Settings", "", -1, "", [["Done", func(): overlay.visible = false, Color("#FF7A3D")]], box)
+
+
+## A labelled volume slider bound to an Sfx property (0..1).
+func _volume_row(title: String, prop: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var l := _label(title, 26)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.custom_minimum_size.x = 150
+	row.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = 0
+	sl.max_value = 100
+	sl.step = 5
+	sl.value = float(Sfx.get(prop)) * 100.0
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.custom_minimum_size = Vector2(240, 48)
+	sl.focus_mode = Control.FOCUS_NONE
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = Color(_ink(), 0.15)
+	grab.set_corner_radius_all(8)
+	grab.content_margin_top = 8
+	grab.content_margin_bottom = 8
+	sl.add_theme_stylebox_override("slider", grab)
+	var fill := grab.duplicate()
+	fill.bg_color = UiKit.CORAL
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	var pct := _label("", 22)
+	pct.custom_minimum_size.x = 70
+	row.add_child(sl)
+	row.add_child(pct)
+	var upd := func(v: float):
+		pct.text = "Off" if v <= 0 else "%d%%" % int(v)
+	upd.call(sl.value)
+	sl.value_changed.connect(func(v: float):
+		Sfx.set(prop, v / 100.0)
+		upd.call(v)
+		if prop == "music_volume" and v > 0 and not Sfx.music_on:
+			Sfx.music_on = true)
+	sl.drag_ended.connect(func(_c): if prop == "sound_volume": Sfx.play("pop"))
+	return row
 
 
 func _open_themes() -> void:
@@ -1239,35 +2113,6 @@ func _offer_ad(title: String, body: String, reward: Callable) -> void:
 	])
 
 
-func _open_shop() -> void:
-	_panel("Shop", "Purchases are placeholders in this build. Nothing is charged.", -1, "Coins: %d" % Save.coins(), [
-		["Remove ads (stub)", func():
-			Save.data["no_ads"] = true
-			Save.save()
-			_toast("Ads removed (test only)")
-			overlay.visible = false, null],
-		["Starter pack: 1000 coins, 5 hints, no ads (stub)", func():
-			Save.add_coins(1000)
-			Save.data["hints"] = Save.hints() + 5
-			Save.data["no_ads"] = true
-			Save.save()
-			Analytics.track("purchase_stub", {"item": "starter_pack"})
-			_refresh_home()
-			overlay.visible = false
-			_toast("Starter pack added (test only)"), Color("#FF7A3D")],
-		["+500 coins pack (stub)", func():
-			Save.add_coins(500)
-			_refresh_home()
-			overlay.visible = false
-			_toast("+500 test coins"), Color("#E9B10A")],
-		["Reset progress", func():
-			Save.reset()
-			_refresh_home()
-			overlay.visible = false, null],
-		["Close", func(): overlay.visible = false, null],
-	])
-
-
 # ---------------------------------------------------------------- small views
 
 class HeartsView extends Control:
@@ -1350,26 +2195,6 @@ class StreakFlame extends Control:
 		var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		draw_string_outline(font, c + Vector2(-ts.x / 2, r * 0.42), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color("#7A2E0B"))
 		draw_string(font, c + Vector2(-ts.x / 2, r * 0.42), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-
-
-class LogoView extends Control:
-	var t := 0.0
-	var ink := Color("#2B2D42")
-
-	func _process(delta: float) -> void:
-		t += delta
-		queue_redraw()
-
-	func _draw() -> void:
-		var c := size / 2
-		var cols := [ink, Color("#FF7A3D"), Color("#22A06B"), Color("#E9B10A")]
-		for i in 4:
-			var y := c.y - 90 + i * 60
-			var x := c.x - 150 + fposmod(t * 90.0 + i * 70.0, 300.0)
-			var col: Color = cols[i]
-			draw_line(Vector2(x - 90, y), Vector2(x, y), col, 18.0, true)
-			draw_circle(Vector2(x - 90, y), 9, col)
-			draw_colored_polygon(PackedVector2Array([Vector2(x + 26, y), Vector2(x - 4, y - 22), Vector2(x - 4, y + 22)]), col)
 
 
 class StarsView extends Control:
