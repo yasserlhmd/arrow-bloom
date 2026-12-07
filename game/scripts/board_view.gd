@@ -80,6 +80,17 @@ signal zoomed(z: float)
 
 var pal := Palette.get_theme("light")
 
+## Gameplay recording (see replay.gd): the play board logs every move so a
+## clip can be replayed and shared. Replay boards set recording = false.
+var replay: Replay = null
+var recording := true
+var clock := Callable()   # returns the play time in seconds; defaults to board time
+
+
+func _rec(kind: int, a := -1, b := -1) -> void:
+	if recording and replay:
+		replay.add(float(clock.call()) if clock.is_valid() else _time, kind, a, b)
+
 
 func _ready() -> void:
 	clip_contents = true
@@ -89,6 +100,7 @@ func _ready() -> void:
 func load_level(l: Dictionary, palette: Dictionary) -> void:
 	level = l
 	state.setup(l)
+	replay = Replay.new(l) if recording else null
 	mask.clear()
 	for y in state.h:
 		var row: String = l["mask"][y] if y < l["mask"].size() else ""
@@ -156,6 +168,7 @@ func spawn(a: Dictionary, delay := 0.3) -> int:
 ## X-ray booster: draw every arrow's path for a few seconds.
 func start_xray(seconds := 5.0) -> void:
 	xray = seconds
+	_rec(Replay.XRAY, int(seconds * 10))
 
 
 func _burst(i: int, count: int) -> void:
@@ -199,6 +212,7 @@ func bloom_sparkles() -> void:
 func show_hint() -> int:
 	hint_arrow = state.best_hint()
 	hint_time = 0.0
+	_rec(Replay.HINT, hint_arrow)
 	queue_redraw()
 	return hint_arrow
 
@@ -444,6 +458,7 @@ func _end_for(i: int, p: Vector2) -> int:
 func _tap(i: int, end := -1, auto := false) -> void:
 	if anims.has(i) or state.removed[i]:
 		return
+	_rec(Replay.AUTO if auto else Replay.TAP, i, end)
 	var a: Dictionary = state.arrows[i]
 	if state.is_locked(i):
 		flashes[a["key"]] = 0.8

@@ -39,12 +39,16 @@ jobs:
       - name: Smoke test (plays every level through the Rust core)
         run: |
           godot --headless --path game --import || true
-          godot --headless --path game -- --smoke | tee smoke.log
+          HALL_CODES_OUT=/tmp/hall_codes.json godot --headless --path game -- --smoke | tee smoke.log
           grep -q "failures=0" smoke.log
       - name: Multiplayer test (scoring + every mode against bots)
         run: |
           timeout 600 godot --headless --path game -- --mptest | tee mp.log
           grep -q "MPTEST role= failures=0" mp.log
+      - name: Puzzle Hall server module (Lua, mock Nakama)
+        run: |
+          pip install -q lupa
+          python3 server/tests/test_hall.py /tmp/hall_codes.json
 
   web:
     name: Web build

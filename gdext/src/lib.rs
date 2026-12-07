@@ -81,3 +81,43 @@ impl ArrowCore {
         GString::from(env!("CARGO_PKG_VERSION"))
     }
 }
+
+/// Animated GIF writer for gameplay clips (Android and desktop; the web
+/// build records real video in the browser instead).
+#[derive(GodotClass)]
+#[class(base = RefCounted, init)]
+pub struct GifWriter {
+    enc: Option<arrow_core::gif::GifEncoder>,
+    base: Base<RefCounted>,
+}
+
+#[godot_api]
+impl GifWriter {
+    /// Starts a new clip of `width` x `height` pixels.
+    #[func]
+    fn begin(&mut self, width: i64, height: i64) {
+        self.enc = Some(arrow_core::gif::GifEncoder::new(width.max(1) as usize, height.max(1) as usize));
+    }
+
+    /// Adds an RGBA8 frame shown for `seconds`.
+    #[func]
+    fn add_frame(&mut self, rgba: PackedByteArray, seconds: f64) {
+        if let Some(e) = self.enc.as_mut() {
+            e.add_frame(rgba.as_slice(), (seconds * 100.0) as f32);
+        }
+    }
+
+    #[func]
+    fn frame_count(&self) -> i64 {
+        self.enc.as_ref().map(|e| e.frame_count() as i64).unwrap_or(0)
+    }
+
+    /// Ends the clip and returns the GIF file bytes.
+    #[func]
+    fn finish(&mut self) -> PackedByteArray {
+        match self.enc.take() {
+            Some(e) => PackedByteArray::from(e.finish().as_slice()),
+            None => PackedByteArray::new(),
+        }
+    }
+}
