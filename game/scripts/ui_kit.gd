@@ -52,6 +52,32 @@ static func draw_coin(ci: CanvasItem, c: Vector2, r: float, spin := 0.0) -> void
 
 
 ## Simple line icons for buttons and shop items.
+## A one-line label that shrinks its font so the text always fits its width
+## (button captions on narrow columns, longer translations, Larger text).
+class FitLabel extends Label:
+	var min_size := 12
+	var _max := -1
+
+	func _init() -> void:
+		clip_text = true   # no minimum width: the font shrinks instead
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED or what == NOTIFICATION_DRAW:
+			fit()
+
+	func fit() -> void:
+		if size.x <= 0 or text == "":
+			return
+		if _max < 0:
+			_max = get_theme_font_size("font_size")
+		var f := get_theme_font("font")
+		var fs := _max
+		while fs > min_size and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 6.0:
+			fs -= 1
+		if fs != get_theme_font_size("font_size"):
+			add_theme_font_size_override("font_size", fs)
+
+
 class Icon extends Control:
 	var kind := "map"
 	var color := Color.WHITE
