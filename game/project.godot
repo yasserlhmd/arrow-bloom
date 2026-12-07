@@ -4,11 +4,15 @@ config_version=5
 [application]
 
 config/name="Arrow Bloom"
-config/version="0.7.0"
+config/version="0.8.0"
 config/description="Tap arrows to slide them off the board."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
+boot_splash/bg_color=Color(0.96, 0.945, 0.918, 1)
+boot_splash/image="res://art/splash.png"
+boot_splash/show_image=true
 
 [autoload]
 

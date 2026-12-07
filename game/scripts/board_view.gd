@@ -7,6 +7,8 @@ signal escaped(ids: Array, cells: int, coin_arrows: int, chain: bool)
 signal cleared
 signal touched
 signal locked_tap(arrow: int)
+## An armed arrow launched by itself once its path cleared (Zen penalty).
+signal auto_escaped(ids: Array, cells: int)
 
 const PICTURE_COLORS := {
 	"heart": Color("#E5484D"), "house": Color("#C8553D"), "fish": Color("#0F9D8F"),
@@ -48,6 +50,11 @@ var floaters: Array = []  # {text, p, life}
 signal combo_reached(n: int)
 var last_wrong := -1
 var locked := false
+## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
+## red and launches by itself as soon as its path is clear, earning nothing.
+var arm_on_wrong := false
+var armed := {}          # arrow -> seconds its path has been clear (-1 = still blocked)
+const ARMED_DELAY := 0.35
 var _time := 0.0
 var rings: Array = []   # {p, life, max, c, r0, r1, w}: expanding shockwave rings
 var bumps := {}         # arrow -> {t, dir}: a blocker recoiling when hit
@@ -107,6 +114,7 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	reveal = -1.0
 	last_wrong = -1
 	locked = false
+	armed.clear()
 	queue_redraw()
 
 
@@ -278,6 +286,24 @@ func _process(delta: float) -> void:
 	floaters = floaters.filter(func(f): return f["life"] > 0)
 	if not particles.is_empty() or not floaters.is_empty():
 		dirty = true
+	if not armed.is_empty() and not locked:
+		dirty = true
+		for i in armed.keys():
+			if state.removed[i]:
+				armed.erase(i)
+				continue
+			if anims.has(i) or state.is_locked(i):
+				continue
+			var clear: bool = state.blocker(i).is_empty() or (state.arrows[i]["two_way"] and state.blocker(i, true).is_empty())
+			if not clear:
+				armed[i] = -1.0
+			elif armed[i] < 0.0:
+				armed[i] = 0.0
+			else:
+				armed[i] += delta
+				if armed[i] >= ARMED_DELAY:
+					armed.erase(i)
+					_tap(i, -1, true)
 	if reveal >= 0 and reveal < 1.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
 		dirty = true
@@ -398,7 +424,7 @@ func _end_for(i: int, p: Vector2) -> int:
 	return -1
 
 
-func _tap(i: int, end := -1) -> void:
+func _tap(i: int, end := -1, auto := false) -> void:
 	if anims.has(i) or state.removed[i]:
 		return
 	var a: Dictionary = state.arrows[i]
@@ -425,6 +451,9 @@ func _tap(i: int, end := -1) -> void:
 		combo = 0
 		var repeated := (last_wrong == i)
 		last_wrong = i
+		if arm_on_wrong:
+			repeated = repeated or armed.has(i)
+			armed[i] = -1.0
 		# The knock, recoil and shake land when the arrow actually hits the
 		# blocker, so cause and effect read as one physical event.
 		var blocker: int = b[0]
@@ -458,7 +487,20 @@ func _tap(i: int, end := -1) -> void:
 			var total := float(state.arrows[g]["len"] + exit_d + state.w + state.h)
 			anims[g] = {"type": "escape", "t": 0.0, "dur": 0.28 + total * 0.012, "dist": total, "tail": tail}
 		else:
-			anims[g] = {"type": "pop", "t": 0.0, "dur": 0.4, "dist": 0.0}
+			# Pulled along by a chain: each neighbour flies out its own way, one
+			# after another, with its own note, instead of just vanishing.
+			var k := gone.find(g)
+			var delay := 0.08 + 0.07 * k
+			var td := float(state.arrows[g]["len"] + state.exit_distance(g) + state.w + state.h)
+			anims[g] = {"type": "escape", "t": -delay, "dur": 0.32 + td * 0.012 + delay, "dist": td, "tail": false, "spin": true}
+			var gen := _gen
+			var gg := g
+			get_tree().create_timer(delay).timeout.connect(func():
+				if gen != _gen:
+					return
+				Sfx.play("pop", Sfx.step_pitch(k + 1), -3.0)
+				Sfx.buzz(8, 0.2)
+				_burst(gg, 8))
 	if hint_arrow in gone:
 		hint_arrow = -1
 	if tutorial_arrow in gone:
@@ -468,7 +510,19 @@ func _tap(i: int, end := -1) -> void:
 	var mult := 0.4 if Sfx.reduced_motion else 1.0
 	for g in gone:
 		var len_g: int = state.arrows[g]["len"]
-		_burst(g, int((mini(6 + len_g * 2, 22) if g == i else 6) * mult))
+		if g == i:
+			_burst(g, int(mini(6 + len_g * 2, 22) * mult))
+	for g in gone:
+		armed.erase(g)
+	if auto:
+		# Self-launch: its own sound and a red streak, but no combo and no coins.
+		Sfx.play("whoosh", 0.8, 0.0)
+		Sfx.play("pop", 0.75, -4.0)
+		Sfx.buzz(10, 0.25)
+		floaters.append({"text": "auto", "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.7})
+		auto_escaped.emit(gone, cells)
+		_check_cleared()
+		return
 	combo += 1
 	combo_timer = 1.4
 	if combo >= 3:
@@ -482,6 +536,10 @@ func _tap(i: int, end := -1) -> void:
 		shake = 0.0 if Sfx.reduced_motion else 0.5
 		Sfx.buzz(30, 0.6)
 	escaped.emit(gone, cells, coins, chain)
+	_check_cleared()
+
+
+func _check_cleared() -> void:
 	if state.remaining == 0:
 		locked = true
 		get_tree().create_timer(0.55).timeout.connect(func():
@@ -515,7 +573,6 @@ func _draw() -> void:
 		off = Vector2(sin(_time * 70.0), cos(_time * 53.0)) * shake * cell * 0.12
 	_off = off
 	draw_set_transform(off)
-	_draw_progress()
 
 	# Board cells: dots, or the revealed picture once cleared.
 	for y in state.h:
@@ -614,6 +671,10 @@ func _arrow_color(i: int) -> Color:
 		c = COIN_COLOR
 	if flashes.has(i):
 		c = c.lerp(ERROR_COLOR, clampf(flashes[i] / 0.45, 0.0, 1.0))
+	if anims.has(i) and anims[i].get("spin", false):
+		c = c.lerp(CHAIN_COLOR, 0.7)
+	if armed.has(i):
+		c = c.lerp(UiKit.ARMED, 0.8 + 0.2 * sin(_time * 8.0))
 	if i == hint_arrow:
 		c = c.lerp(HINT_COLOR, 0.55 + 0.45 * sin(hint_time * 6.0))
 	return c
@@ -669,7 +730,7 @@ func _draw_arrow(i: int) -> void:
 			cells = cells.duplicate()
 			cells.reverse()
 			d = Vector2(a["tail_dir"])
-		var t: float = an["t"] / an["dur"]
+		var t: float = maxf(0.0, an["t"]) / an["dur"]
 		match an["type"]:
 			"escape":
 				# Anticipation: a tiny pull back, then accelerate away.
@@ -726,6 +787,15 @@ func _draw_arrow(i: int) -> void:
 	for p in pts:
 		draw_circle(p, width * 0.5, col)
 	_draw_head(head, d, col, scale)
+	if armed.has(i) and pts.size() >= 2:
+		# A dashed white core marks an armed arrow on any colour of board.
+		for q in range(pts.size() - 1):
+			var m := pts[q].lerp(pts[q + 1], 0.5)
+			draw_line(pts[q].lerp(m, 0.3), m, Color(1, 1, 1, 0.85 * alpha), width * 0.3, true)
+	if armed.has(i) and not anims.has(i):
+		# Armed: a pulsing ring at the head says "I will go by myself".
+		var rt := fposmod(_time * 1.6, 1.0)
+		draw_arc(head, cell * (0.3 + rt * 0.35), 0, TAU, 24, Color(UiKit.ARMED, 0.7 * (1.0 - rt)), cell * 0.06, true)
 	if a["two_way"]:
 		# Second head at the tail end, pointing away from the body.
 		var tail_p := pts[0]

@@ -39,6 +39,17 @@ var haptics := true:
 	set(v):
 		haptics = v
 		_store("haptics", v)
+## Volume sliders, 0..1, applied to the Music and Sfx audio buses (0 = silent).
+var music_volume := 0.8:
+	set(v):
+		music_volume = clampf(v, 0.0, 1.0)
+		_store("music_volume", music_volume)
+		_apply_volumes()
+var sound_volume := 1.0:
+	set(v):
+		sound_volume = clampf(v, 0.0, 1.0)
+		_store("sound_volume", sound_volume)
+		_apply_volumes()
 var reduced_motion := false:
 	set(v):
 		reduced_motion = v
@@ -51,6 +62,14 @@ func _ready() -> void:
 	music_on = bool(s.get("music", true))
 	haptics = bool(s.get("haptics", true))
 	reduced_motion = bool(s.get("reduced_motion", false))
+	for b in ["Music", "Sfx"]:
+		if AudioServer.get_bus_index(b) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+	music_volume = float(s.get("music_volume", 0.8))
+	sound_volume = float(s.get("sound_volume", 1.0))
 
 	# Wooden marimba-like pluck: the escape note. Pitched per ladder step.
 	_streams["pop"] = _bell(523.25, 0.32, 0.42, [1.0, 0.0, 0.0, 0.42, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12], 9.0)
@@ -84,12 +103,15 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(0, lim)
 	for i in 10:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Sfx"
 		add_child(p)
 		_players.append(p)
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = MUSIC_DB
+	_music.bus = "Music"
 	add_child(_music)
 	_music_old = AudioStreamPlayer.new()
+	_music_old.bus = "Music"
 	add_child(_music_old)
 	if not OS.get_cmdline_user_args().has("--smoke"):
 		set_mood(0)
@@ -174,6 +196,14 @@ func duck(seconds := 2.2) -> void:
 	tw.tween_property(_music, "volume_db", MUSIC_DB - 12.0, 0.15)
 	tw.tween_interval(seconds)
 	tw.tween_property(_music, "volume_db", MUSIC_DB, 1.2)
+
+
+func _apply_volumes() -> void:
+	for pair in [["Music", music_volume], ["Sfx", sound_volume]]:
+		var i := AudioServer.get_bus_index(pair[0])
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(0.0001, pair[1])))
+			AudioServer.set_bus_mute(i, pair[1] <= 0.01)
 
 
 func _apply_music() -> void:

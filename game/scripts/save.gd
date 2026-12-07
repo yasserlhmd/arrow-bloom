@@ -63,6 +63,16 @@ func spend(n: int) -> bool:
 	return true
 
 
+## Booster inventory bought in the shop ("magnets", "xrays").
+func item(key: String) -> int:
+	return int(data.get(key, 0))
+
+
+func add_item(key: String, n: int) -> void:
+	data[key] = maxi(0, item(key) + n)
+	save()
+
+
 func hints() -> int:
 	return int(data["hints"])
 
@@ -82,7 +92,7 @@ func record_win(n: int, stars: int) -> void:
 func reset() -> void:
 	data = {"coins": 50, "hints": 3, "level": 1, "stars": {}, "dark": data["dark"], "no_ads": false,
 		"last_day": data["last_day"], "pictures": {}, "daily_done": [], "streak": 0,
-		"freezes": 1, "tips": {}, "settings": data.get("settings", {})}
+		"freezes": 1, "tips": {}, "settings": data.get("settings", {}), "trained": data.get("trained", false)}
 	save()
 
 

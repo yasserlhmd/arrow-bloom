@@ -46,9 +46,8 @@ func run(main, out: String) -> void:
 	main._start_level(47)
 	_play_some(main, 0.2)
 	await _snap(main, "3-hard-board", 2.6)
-	main._refresh_select()
-	main._show(main.select)
-	await _snap(main, "4-levels", 1.0)
+	main._open_map()
+	await _snap(main, "4-levels", 1.2)
 	main._open_album()
 	await _snap(main, "5-album")
 	for shp in ["flower", "cat"]:
@@ -57,7 +56,40 @@ func run(main, out: String) -> void:
 		var f := FileAccess.open(dir.path_join("share-%s.png" % shp), FileAccess.WRITE)
 		f.store_buffer(png)
 		f.close()
+	await _review(main)
 	print("SHOTS done ", dir)
+
+
+## Extra shots of the round 8 screens for review.
+func _review(main) -> void:
+	main._open_shop()
+	await _snap(main, "6-shop")
+	main._start_zen()
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	_play_some(main, 0.15)
+	for i in s.arrows.size():
+		if not s.removed[i] and not s.is_free(i) and not s.is_locked(i):
+			b._tap(i)
+			break
+	await _snap(main, "7-zen-armed", 1.2)
+	var saved: Dictionary = Save.data.duplicate(true)
+	Save.data["level"] = 1
+	Save.data["trained"] = false
+	Save.data["stars"] = {}
+	main._show(main.home)
+	await _snap(main, "8-home-first-time")
+	main._start_training(1)
+	await _snap(main, "9-training", 1.2)
+	main._start_level(12)
+	Save.data = saved
+	_play_some(main, 0.4)
+	await _snap(main, "10-play-header", 1.6)
+	main._open_settings()
+	await _snap(main, "12-settings", 0.6)
+	main.overlay.visible = false
+	main._splash()
+	await _snap(main, "11-splash", 0.75)
 	get_tree().quit()
 
 

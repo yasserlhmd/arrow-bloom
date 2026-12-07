@@ -1,0 +1,325 @@
+class_name UiKit
+extends RefCounted
+## Small vector widgets shared by every screen: the coin, menu icons, the
+## Arrow Bloom logo and the arrows-left pill. Everything is drawn in code so
+## it stays sharp at any size and follows the theme.
+
+const CORAL := Color("#FF7A3D")
+const GREEN := Color("#22A06B")
+const GOLD := Color("#E9B10A")
+const PURPLE := Color("#8B5CF6")
+const SKY := Color("#0EA5E9")
+const ARMED := Color("#F0563C")
+
+
+## The game's coin: a gold disc with a rim, an embossed arrow and a shine.
+class CoinIcon extends Control:
+	var spin := 0.0   # > 0 while a pickup animation plays
+
+	func _init(px := 40.0) -> void:
+		custom_minimum_size = Vector2(px, px)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func pop() -> void:
+		spin = 1.0
+
+	func _process(delta: float) -> void:
+		if spin > 0.0:
+			spin = maxf(0.0, spin - delta * 2.5)
+			queue_redraw()
+
+	func _draw() -> void:
+		UiKit.draw_coin(self, size / 2, minf(size.x, size.y) * 0.46, spin)
+
+
+static func draw_coin(ci: CanvasItem, c: Vector2, r: float, spin := 0.0) -> void:
+	# A quick flip: squash horizontally while spinning.
+	var sx := absf(cos(spin * PI * 2.0)) if spin > 0.0 else 1.0
+	sx = maxf(sx, 0.15)
+	ci.draw_set_transform(c, 0.0, Vector2(sx, 1.0))
+	ci.draw_circle(Vector2(0, r * 0.08), r, Color("#B7791F"))          # edge / shadow
+	ci.draw_circle(Vector2.ZERO, r, Color("#F2B705"))                 # rim
+	ci.draw_circle(Vector2.ZERO, r * 0.78, Color("#FFD24A"))          # face
+	ci.draw_arc(Vector2.ZERO, r * 0.78, 0, TAU, 32, Color("#D99A00"), maxf(1.0, r * 0.08), true)
+	# Embossed arrow pointing up-right.
+	var a := Color("#D08A00")
+	var s := r * 0.42
+	ci.draw_line(Vector2(-s * 0.7, s * 0.7), Vector2(s * 0.45, -s * 0.45), a, maxf(1.5, r * 0.16), true)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(s * 0.8, -s * 0.8), Vector2(s * 0.05, -s * 0.7), Vector2(s * 0.7, -s * 0.05)]), a)
+	# Shine.
+	ci.draw_arc(Vector2.ZERO, r * 0.62, PI * 1.05, PI * 1.45, 10, Color(1, 1, 1, 0.75), maxf(1.0, r * 0.1), true)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Simple line icons for buttons and shop items.
+class Icon extends Control:
+	var kind := "map"
+	var color := Color.WHITE
+	var t := 0.0
+
+	func _init(k := "map", col := Color.WHITE, px := 44.0) -> void:
+		kind = k
+		color = col
+		custom_minimum_size = Vector2(px, px)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		if kind in ["flame", "gift"]:
+			t += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		UiKit.draw_icon(self, kind, size / 2, minf(size.x, size.y) * 0.5, color, t)
+
+
+static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t := 0.0) -> void:
+	var w := maxf(2.0, r * 0.16)
+	match kind:
+		"coin":
+			draw_coin(ci, c, r * 0.9)
+		"map":
+			# A winding path with a pin.
+			var pts := PackedVector2Array([c + Vector2(-r * 0.7, r * 0.75), c + Vector2(-r * 0.1, r * 0.35), c + Vector2(-r * 0.55, -r * 0.05), c + Vector2(r * 0.2, -r * 0.35)])
+			ci.draw_polyline(pts, col, w, true)
+			for p in pts:
+				ci.draw_circle(p, w * 0.5, col)
+			var pin := c + Vector2(r * 0.42, -r * 0.5)
+			ci.draw_circle(pin, r * 0.3, col)
+			ci.draw_colored_polygon(PackedVector2Array([pin + Vector2(-r * 0.26, r * 0.12), pin + Vector2(r * 0.26, r * 0.12), pin + Vector2(0, r * 0.6)]), col)
+			ci.draw_circle(pin, r * 0.12, Color(0, 0, 0, 0.35))
+		"shop":
+			# A shopping bag.
+			var body := Rect2(c + Vector2(-r * 0.62, -r * 0.3), Vector2(r * 1.24, r * 1.0))
+			ci.draw_rect(body, col)
+			ci.draw_arc(c + Vector2(0, -r * 0.3), r * 0.36, PI, TAU, 14, col, w, true)
+			ci.draw_circle(c + Vector2(0, r * 0.2), r * 0.16, Color(0, 0, 0, 0.3))
+		"album":
+			# Two stacked picture cards.
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.5, -r * 0.75), Vector2(r * 1.2, r * 1.2)), Color(col, 0.55))
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.45), Vector2(r * 1.2, r * 1.2)), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.6, r * 0.6), c + Vector2(-r * 0.2, r * 0.05), c + Vector2(r * 0.25, r * 0.6)]), Color(0, 0, 0, 0.3))
+			ci.draw_circle(c + Vector2(r * 0.1, -r * 0.15), r * 0.13, Color(0, 0, 0, 0.3))
+		"more":
+			for k in 3:
+				ci.draw_circle(c + Vector2((k - 1) * r * 0.62, 0), r * 0.2, col)
+		"gear":
+			for k in 8:
+				var a := k * TAU / 8.0
+				ci.draw_line(c + Vector2(cos(a), sin(a)) * r * 0.45, c + Vector2(cos(a), sin(a)) * r * 0.85, col, r * 0.28)
+			ci.draw_circle(c, r * 0.58, col)
+			ci.draw_circle(c, r * 0.24, Color(0, 0, 0, 0.35))
+		"pause":
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.55), Vector2(r * 0.3, r * 1.1)), col)
+			ci.draw_rect(Rect2(c + Vector2(r * 0.15, -r * 0.55), Vector2(r * 0.3, r * 1.1)), col)
+		"home":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.75), c + Vector2(r * 0.8, 0), c + Vector2(-r * 0.8, 0)]), col)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.55, -r * 0.05), Vector2(r * 1.1, r * 0.75)), col)
+		"lock":
+			var lr := r * 0.55
+			ci.draw_rect(Rect2(c + Vector2(-lr, -lr * 0.2), Vector2(lr * 2, lr * 1.5)), col)
+			ci.draw_arc(c + Vector2(0, -lr * 0.2), lr * 0.62, PI, TAU, 14, col, lr * 0.3, true)
+		"flame":
+			var k := 1.0 + 0.06 * sin(t * 9.0)
+			var outer := PackedVector2Array()
+			for i in 24:
+				var a := i * TAU / 24.0
+				var rr := r * 0.62
+				var p := Vector2(sin(a) * rr, cos(a) * rr * 0.9)
+				if p.y < 0:
+					p.y *= 1.6 * k
+					p.x *= 1.0 - (-p.y / (r * 1.4)) * 0.6
+				outer.append(c + p + Vector2(0, r * 0.25))
+			ci.draw_colored_polygon(outer, Color("#FF7A3D"))
+			ci.draw_circle(c + Vector2(0, r * 0.42), r * 0.3, Color("#FFD24A"))
+		"star":
+			draw_star(ci, c, r * 0.9, col)
+		"hint":
+			# Light bulb.
+			ci.draw_circle(c + Vector2(0, -r * 0.15), r * 0.55, col)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.26, r * 0.32), Vector2(r * 0.52, r * 0.42)), col)
+			ci.draw_line(c + Vector2(-r * 0.26, r * 0.52), c + Vector2(r * 0.26, r * 0.52), Color(0, 0, 0, 0.3), w * 0.6)
+		"magnet":
+			ci.draw_arc(c + Vector2(0, -r * 0.05), r * 0.5, 0, PI, 16, col, r * 0.34)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.67, -r * 0.65), Vector2(r * 0.34, r * 0.6)), col)
+			ci.draw_rect(Rect2(c + Vector2(r * 0.33, -r * 0.65), Vector2(r * 0.34, r * 0.6)), col)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.67, -r * 0.8), Vector2(r * 0.34, r * 0.22)), Color.WHITE)
+			ci.draw_rect(Rect2(c + Vector2(r * 0.33, -r * 0.8), Vector2(r * 0.34, r * 0.22)), Color.WHITE)
+		"xray":
+			# An eye.
+			var pts := PackedVector2Array()
+			for i in 21:
+				var u := i / 20.0
+				pts.append(c + Vector2(lerpf(-r * 0.85, r * 0.85, u), -sin(u * PI) * r * 0.5))
+			for i in range(19, 0, -1):
+				var u := i / 20.0
+				pts.append(c + Vector2(lerpf(-r * 0.85, r * 0.85, u), sin(u * PI) * r * 0.5))
+			ci.draw_colored_polygon(pts, col)
+			ci.draw_circle(c, r * 0.3, Color.WHITE)
+			ci.draw_circle(c, r * 0.15, col.darkened(0.4))
+		"freeze":
+			for k in 3:
+				var a := k * PI / 3.0
+				var d := Vector2(cos(a), sin(a)) * r * 0.8
+				ci.draw_line(c - d, c + d, col, w)
+			ci.draw_circle(c, r * 0.18, col)
+		"palette":
+			ci.draw_circle(c, r * 0.8, col)
+			var dots := [Color("#FF7A3D"), Color("#22A06B"), Color("#2F80ED"), Color("#E9B10A")]
+			for k in 4:
+				var a := -PI * 0.9 + k * PI * 0.42
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * r * 0.45, r * 0.15, dots[k])
+			ci.draw_circle(c + Vector2(r * 0.3, r * 0.35), r * 0.17, Color(0, 0, 0, 0.25))
+		"noads":
+			ci.draw_arc(c, r * 0.7, 0, TAU, 28, col, w * 1.2, true)
+			ci.draw_line(c + Vector2(-r * 0.5, r * 0.5), c + Vector2(r * 0.5, -r * 0.5), col, w * 1.2)
+		"gift":
+			var bob := sin(t * 4.0) * r * 0.05
+			var g := c + Vector2(0, bob)
+			ci.draw_rect(Rect2(g + Vector2(-r * 0.7, -r * 0.2), Vector2(r * 1.4, r * 0.95)), col)
+			ci.draw_rect(Rect2(g + Vector2(-r * 0.8, -r * 0.45), Vector2(r * 1.6, r * 0.3)), col.darkened(0.15))
+			ci.draw_rect(Rect2(g + Vector2(-r * 0.12, -r * 0.45), Vector2(r * 0.24, r * 1.2)), Color("#FFD24A"))
+			ci.draw_circle(g + Vector2(-r * 0.25, -r * 0.6), r * 0.2, Color("#FFD24A"))
+			ci.draw_circle(g + Vector2(r * 0.25, -r * 0.6), r * 0.2, Color("#FFD24A"))
+		"zen":
+			# A leaf / lotus.
+			for k in 3:
+				var a := -PI / 2 + (k - 1) * 0.7
+				var tip := c + Vector2(cos(a), sin(a)) * r * 0.85 + Vector2(0, r * 0.35)
+				var base := c + Vector2(0, r * 0.45)
+				var perp := (tip - base).orthogonal().normalized() * r * 0.25
+				ci.draw_colored_polygon(PackedVector2Array([base, (base + tip) / 2 + perp, tip, (base + tip) / 2 - perp]), col)
+		"play":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.6), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.4, r * 0.6)]), col)
+		"daily":
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.7, -r * 0.55), Vector2(r * 1.4, r * 1.25)), col)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.7, -r * 0.55), Vector2(r * 1.4, r * 0.35)), col.darkened(0.25))
+			ci.draw_line(c + Vector2(-r * 0.35, -r * 0.75), c + Vector2(-r * 0.35, -r * 0.4), col, w)
+			ci.draw_line(c + Vector2(r * 0.35, -r * 0.75), c + Vector2(r * 0.35, -r * 0.4), col, w)
+			ci.draw_circle(c + Vector2(0, r * 0.25), r * 0.18, Color(0, 0, 0, 0.3))
+		"challenge":
+			# Two crossed arrows.
+			for s in [-1.0, 1.0]:
+				var a := c + Vector2(-r * 0.7 * s, r * 0.7)
+				var b := c + Vector2(r * 0.55 * s, -r * 0.55)
+				ci.draw_line(a, b, col, w)
+				var d := (b - a).normalized()
+				var p := d.orthogonal()
+				ci.draw_colored_polygon(PackedVector2Array([b + d * r * 0.25, b - d * r * 0.1 + p * r * 0.22, b - d * r * 0.1 - p * r * 0.22]), col)
+		"stats":
+			for k in 3:
+				var hgt := r * (0.6 + k * 0.4)
+				ci.draw_rect(Rect2(c + Vector2(-r * 0.75 + k * r * 0.55, r * 0.7 - hgt), Vector2(r * 0.38, hgt)), col)
+		"school":
+			# Graduation cap: training.
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.6), c + Vector2(r * 0.9, -r * 0.2), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.9, -r * 0.2)]), col)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.05), Vector2(r * 0.9, r * 0.5)), col)
+			ci.draw_line(c + Vector2(r * 0.7, -r * 0.2), c + Vector2(r * 0.7, r * 0.5), col, w * 0.7)
+		_:
+			ci.draw_circle(c, r * 0.5, col)
+
+
+static func draw_star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 10:
+		var rr := r if k % 2 == 0 else r * 0.45
+		var a := -PI / 2 + k * PI / 5
+		pts.append(c + Vector2(cos(a), sin(a)) * rr)
+	ci.draw_colored_polygon(pts, col)
+
+
+## The Arrow Bloom mark: eight arrows bursting out of a centre like petals.
+## t runs 0..1 for the opening animation; idle adds a slow breathing.
+class BloomLogo extends Control:
+	var t := 1.0
+	var idle := true
+	var ink := Color("#2B2D42")
+	var _clock := 0.0
+
+	func _process(delta: float) -> void:
+		_clock += delta
+		if idle:
+			queue_redraw()
+
+	func _draw() -> void:
+		var r := minf(size.x, size.y) * 0.5
+		UiKit.draw_bloom(self, size / 2, r, t, ink, _clock if idle else 0.0)
+
+
+const BLOOM_COLS := ["ink", "#FF7A3D", "#22A06B", "#E9B10A"]
+
+
+static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Color, clock := 0.0) -> void:
+	var breathe := 1.0 + 0.03 * sin(clock * 2.2)
+	for i in 8:
+		var delay := i * 0.06
+		var k := clampf((t - delay) / 0.5, 0.0, 1.0)
+		if k <= 0.0:
+			continue
+		var e := 1.0 + 2.7 * pow(k - 1.0, 3.0) + 1.7 * pow(k - 1.0, 2.0)  # ease-out-back
+		var a := -PI / 2 + i * TAU / 8.0 + clock * 0.08
+		var d := Vector2(cos(a), sin(a))
+		var cs: String = BLOOM_COLS[i % 4]
+		var col := ink if cs == "ink" else Color(cs)
+		col.a = k
+		var inner := r * 0.26 * e
+		var outer := r * (0.26 + 0.52 * e) * breathe
+		var wdt := r * 0.13
+		ci.draw_line(c + d * inner, c + d * outer, col, wdt, true)
+		ci.draw_circle(c + d * inner, wdt * 0.5, col)
+		var perp := d.orthogonal()
+		var tip := c + d * (outer + r * 0.2)
+		ci.draw_colored_polygon(PackedVector2Array([tip, c + d * (outer - r * 0.02) + perp * r * 0.15, c + d * (outer - r * 0.02) - perp * r * 0.15]), col)
+	var ck := clampf(t / 0.35, 0.0, 1.0)
+	ci.draw_circle(c, r * 0.17 * ck, Color("#FF7A3D"))
+	ci.draw_circle(c, r * 0.08 * ck, Color("#FFD24A"))
+
+
+## Rounded "arrows left" capsule shown in the header, away from the board, so
+## it reads as information rather than a wall on the grid.
+class ProgressPill extends Control:
+	var done := 0
+	var total := 1
+	var ink := Color("#2B2D42")
+	var fill := Color("#22A06B")
+	var font: Font
+	var fmt := "%d arrow%s left"   # or "won" style, see set_text_fn
+	var won_style := false
+	var _shown := 0.0
+	var _time := 0.0
+
+	func _process(delta: float) -> void:
+		_time += delta
+		var target := float(done) / maxf(1.0, total)
+		if absf(_shown - target) > 0.001 or target >= 0.8:
+			_shown = lerpf(_shown, target, minf(1.0, delta * 10.0))
+			queue_redraw()
+
+	func set_progress(d: int, t: int) -> void:
+		if t != total or d < done:
+			_shown = float(d) / maxf(1.0, t)
+		done = d
+		total = t
+		queue_redraw()
+
+	func _draw() -> void:
+		var h := minf(size.y, 44.0)
+		var r := Rect2(Vector2(0, (size.y - h) / 2), Vector2(size.x, h))
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(ink, 0.08)
+		bg.set_corner_radius_all(int(h / 2))
+		draw_style_box(bg, r)
+		if _shown > 0.005:
+			var f := StyleBoxFlat.new()
+			var col := fill
+			if _shown >= 0.8:
+				col = col.lerp(Color.WHITE, 0.15 + 0.15 * sin(_time * 7.0))
+			f.bg_color = Color(col, 0.55) if not won_style else col
+			f.set_corner_radius_all(int(h / 2))
+			draw_style_box(f, Rect2(r.position, Vector2(maxf(h, r.size.x * _shown), h)))
+		if font:
+			var left := total - done
+			var txt := "%d of %d won" % [done, total] if won_style else "%d arrow%s left" % [left, "" if left == 1 else "s"]
+			var fs := int(h * 0.5)
+			var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var p := Vector2((size.x - ts.x) / 2, r.position.y + h / 2 + fs * 0.36)
+			draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE if won_style and _shown >= 0.5 else ink)
