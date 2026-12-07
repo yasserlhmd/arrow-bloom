@@ -69,6 +69,15 @@ func run(main, out: String, live: bool) -> void:
 	main._show(main.home)
 	main._open_settings()
 	await _snap(main, "05-settings")
+	for sec in ["audio", "gameplay", "display", "controls", "account", "privacy", "help", "about", "danger"]:
+		main.settings_screen._open_section(sec)
+		await _snap(main, "05-settings-" + sec, 0.9)
+	main.settings_screen._set_query("zoom")
+	await _snap(main, "05-settings-search")
+	main.settings_screen.close()
+	if "--settings-only" in args:
+		get_tree().quit()
+		return
 	main.overlay.visible = false
 	main._start_level(47)
 	_play_some(main, 0.25)
