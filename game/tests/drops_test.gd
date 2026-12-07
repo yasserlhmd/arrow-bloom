@@ -66,6 +66,19 @@ func run(main) -> int:
 	d.demo_sponsor = {}
 	Save.data["drops"] = {}
 
+	# Skin shards stay off until the skins module exists (weight 0 by default).
+	if not Drops.skins_ready():
+		d.override["weights"] = {"shard": 1}
+		for i in 50:
+			if d.plan().get("kind", "") == "shard":
+				f += _fail("shard seed without the skins module")
+				break
+		d.override.erase("weights")
+		var c1 := Save.coins()
+		d.spawn({"kind": "shard"}).pressed.emit()
+		if Save.coins() != c1 + int(d.cfg("coins")):
+			f += _fail("shard seed without skins should fall back to coins")
+
 	# Rewards.
 	await get_tree().process_frame
 	var c0 := Save.coins()

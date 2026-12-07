@@ -40,8 +40,10 @@ const DEFAULTS := {
 	"leak": 5,
 	"fog_seconds": 4.0,
 	"mystery_good": 0.65,
-	"weights": {"coins": 30, "hint": 15, "heart": 15, "gamble": 15, "mystery": 25},
+	"weights": {"coins": 30, "hint": 15, "heart": 15, "gamble": 15, "mystery": 25, "shard": 0},
+	"shards": 1,              # skin shards per shard seed (A6l arrow skins)
 }
+const SKINS_PATH := "res://scripts/monet/skins.gd"
 
 const GOOD := Color("#22A06B")
 const GAMBLE := Color("#FF7A3D")
@@ -161,19 +163,30 @@ func plan() -> Dictionary:
 	if int(_today().get("mystery", 0)) >= int(cfg("mystery_per_day")):
 		w = w.duplicate()
 		w.erase("mystery")
-	return {"kind": _weighted(w)}
+	if not skins_ready():
+		w = w.duplicate()
+		w.erase("shard")
+	var kind := _weighted(w)
+	return {} if kind == "" else {"kind": kind}
+
+
+## Skin shards need the arrow skins module (A6l); until it lands, no shard seeds.
+static func skins_ready() -> bool:
+	return ResourceLoader.exists(SKINS_PATH)
 
 
 func _weighted(w: Dictionary) -> String:
 	var total := 0.0
 	for k in w:
 		total += float(w[k])
+	if total <= 0.0:
+		return ""
 	var r := rng.randf() * total
 	for k in w:
 		r -= float(w[k])
 		if r <= 0.0:
 			return str(k)
-	return str(w.keys()[0])
+	return ""
 
 
 # ---------------------------------------------------------------- board lifecycle
@@ -375,6 +388,8 @@ func _apply(info: Dictionary) -> String:
 			return _hint()
 		"heart":
 			return _heart()
+		"shard":
+			return _shard()
 		"gamble":
 			_coins(int(cfg("gamble_coins")))
 			_fog()
@@ -436,6 +451,19 @@ func _heart() -> String:
 	Sfx.play("coin", 0.9)
 	main._toast(tr("+1 heart"))
 	return "heart"
+
+
+func _shard() -> String:
+	var n := int(cfg("shards"))
+	var sk = get_node_or_null("/root/Skins")
+	if sk == null and skins_ready():
+		sk = load(SKINS_PATH)
+	if sk == null or not sk.has_method("add_shards"):
+		return _coins(int(cfg("coins")))
+	sk.add_shards(n)
+	Sfx.play("coin", 1.3)
+	main._toast(tr("+%d skin shard") % n if n == 1 else tr("+%d skin shards") % n)
+	return "shard"
 
 
 func _shield() -> String:
@@ -545,6 +573,10 @@ class Pod extends Control:
 				UiKit.draw_icon(self, "hint", c, br * 0.62, Color(Drops.GOOD, fade))
 			"heart":
 				UiKit.draw_icon(self, "heart", c, br * 0.62, Color("#E5484D", fade))
+			"shard":
+				var h := br * 0.6
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h), c + Vector2(h * 0.7, 0), c + Vector2(0, h), c + Vector2(-h * 0.7, 0)]), Color(UiKit.SKY, fade))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h), c + Vector2(h * 0.7, 0), c]), Color(1, 1, 1, 0.35 * fade))
 			"gamble":
 				UiKit.draw_icon(self, "coin", c + Vector2(-br * 0.18, -br * 0.1), br * 0.5, Color.WHITE)
 				for q in [Vector2(0.28, 0.42), Vector2(0.5, 0.36), Vector2(0.4, 0.22)]:
