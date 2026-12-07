@@ -101,6 +101,9 @@ var _peek_t := 0.0
 var _press_arrow := -1
 signal zoomed(z: float)
 signal peeked(i: int)
+## Seconds of peeking left this attempt (tough boards); -1 = unlimited.
+var peek_budget := -1.0
+signal peek_empty
 
 
 var pal := Palette.get_theme("light")
@@ -292,6 +295,12 @@ func _process(delta: float) -> void:
 	_tick_press()
 	if peek >= 0:
 		_peek_t += delta
+		if peek_budget >= 0.0:
+			peek_budget = maxf(0.0, peek_budget - delta)
+			if peek_budget <= 0.0:
+				_gesture = true
+				_end_peek()
+				peek_empty.emit()
 	var dirty := peek >= 0
 	for i in anims.keys():
 		var a: Dictionary = anims[i]
@@ -442,7 +451,9 @@ func _gui_input(event: InputEvent) -> void:
 			_pressing = false
 			var was_peek := peek >= 0
 			_end_peek()
-			if not _gesture and not was_peek and event.position.distance_to(_press_pos) < TAP_SLOP:
+			# A long hold is a peek (or a refused one), never a tap.
+			var held := _time - _press_t >= PEEK_HOLD and _press_arrow >= 0
+			if not _gesture and not was_peek and not held and event.position.distance_to(_press_pos) < TAP_SLOP:
 				_release_tap(_press_pos)
 		accept_event()
 		return
@@ -487,6 +498,11 @@ func _tick_press() -> void:
 	if not _pressing or _gesture or _press_arrow < 0 or peek >= 0 or locked:
 		return
 	if _time - _press_t < PEEK_HOLD:
+		return
+	if peek_budget >= 0.0 and peek_budget <= 0.05:
+		_gesture = true
+		_press_arrow = -1
+		peek_empty.emit()
 		return
 	if state.removed[_press_arrow] or anims.has(_press_arrow):
 		_press_arrow = -1

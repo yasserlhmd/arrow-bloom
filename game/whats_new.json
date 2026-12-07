@@ -1,5 +1,22 @@
 [
  {
+  "version": "0.10.2",
+  "date": "2026-12-07",
+  "notes": [
+   "A new win moment: the last arrow rings out, colour blooms across the board and the result card arrives step by step.",
+   "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm."
+  ]
+ },
+ {
+  "version": "0.10.1",
+  "date": "2026-12-07",
+  "notes": [
+   "Stuck on a level? After 2 tries you get a free hint, after 3 an easier start.",
+   "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.",
+   "Faster win screen and tidier messages."
+  ]
+ },
+ {
   "version": "0.10.0",
   "date": "2026-12-07",
   "notes": [

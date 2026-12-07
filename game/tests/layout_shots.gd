@@ -51,7 +51,10 @@ func run(main, out: String, live: bool) -> void:
 		await _live(main)
 		return
 	main._splash()
-	await _snap(main, "00-splash", 1.0)
+	await _snap(main, "00-splash", 3.0)
+	if "--splash-only" in args:
+		get_tree().quit()
+		return
 	main._show(main.home)
 	await _snap(main, "01-home", 3.0)
 	main._open_map()
