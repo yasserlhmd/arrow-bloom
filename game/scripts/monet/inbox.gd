@@ -76,6 +76,7 @@ static func refresh(main) -> void:
 		if v != "" and find("news:" + v).is_empty():
 			var m := add("news", "news:" + v, "What's new in %s", "\n".join(e.get("notes", [])))
 			m["arg"] = v
+	Plus.daily_gift()
 	_refresh_sponsor()
 	# A sponsor message disappears when sponsors are switched off or not allowed.
 	if not Sponsors.allowed():

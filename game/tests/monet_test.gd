@@ -160,6 +160,23 @@ func run(main) -> int:
 		f += check(not Skins.owned(sp_sk[0]), "sponsor skin is opt-in")
 		Skins.take_sponsor(sp_sk[0])
 		f += check(Skins.owned(sp_sk[0]), "sponsor skin taken")
+	# Season pass and Bloom Plus.
+	Save.data.erase("pass")
+	Save.data.erase("ent")
+	Save.data.erase("plus_trial")
+	for k in 25:
+		SeasonPass.earn("level_win")
+	f += check(SeasonPass.tier() == 2 and SeasonPass.can_claim(1, false) and not SeasonPass.can_claim(1, true), "pass: tiers from XP, premium locked")
+	var cp := Save.coins()
+	SeasonPass.claim(1, false)
+	f += check(Save.coins() == cp + 15 and not SeasonPass.can_claim(1, false), "pass: claim a free reward once")
+	f += check(not SeasonPass.can_claim(3, false), "pass: future tiers locked")
+	f += check(Plus.start_trial() and Plus.active() and Entitlements.has("pass_premium") and Entitlements.has("no_ads"), "Plus trial gives Plus")
+	f += check(not Plus.start_trial(), "trial only once")
+	f += check(SeasonPass.can_claim(1, true), "pass premium track opens with Plus")
+	Save.data["inbox"] = []
+	Inbox.refresh(main)
+	f += check(not Inbox.find("plus:" + Time.get_date_string_from_system()).is_empty(), "Plus daily gift in the Inbox")
 	Sponsors.demo = false
 	# Delete my data wipes profile, privacy and grants.
 	Profile.set_custom_name("Bob")

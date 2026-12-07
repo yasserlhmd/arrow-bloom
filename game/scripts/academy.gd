@@ -1059,6 +1059,7 @@ func _finish_session() -> void:
 			_p()["daily"] = Save._date()
 			Save.next_key = "academy_daily_" + Save._date()
 			Save.add_coins(daily_coins())
+			SeasonPass.earn("academy")
 			extra = tr("+%d coins") % daily_coins()
 			body = tr("See you tomorrow for the next drill.")
 	Save.save()

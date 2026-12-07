@@ -51,6 +51,14 @@ func run(main, dir: String) -> void:
 	await get_tree().create_timer(0.6).timeout
 	await _snap(dir + "/p12-skin-play.png")
 	main._show(main.home)
+	for k in 30:
+		SeasonPass.earn("level_win")
+	SeasonPass.open(main)
+	await get_tree().create_timer(0.5).timeout
+	await _snap(dir + "/p13-pass.png")
+	Plus.open(main)
+	await get_tree().create_timer(0.5).timeout
+	await _snap(dir + "/p14-plus.png")
 	I18n.set_lang("ar")
 	main.overlay.visible = false
 	Profile.open(main)

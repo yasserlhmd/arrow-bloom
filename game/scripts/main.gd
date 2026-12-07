@@ -1569,6 +1569,9 @@ func _refresh_shop() -> void:
 			Save.add_coins(AD_COINS)
 			Sfx.play("coin")
 			_refresh_shop()), false, vid_left)
+	_shop_section(tr("Bloom Plus and the season pass"))
+	_shop_card("star", tr("Bloom Plus"), tr("No ads, the premium pass track and a daily gift.") if not Plus.active() else tr("Plus is on"), tr("Open"), func(): Plus.open(self), false)
+	_shop_card("trophy", tr("Season pass"), tr("Tier %d of %d · %d days left") % [SeasonPass.tier(), SeasonPass.tiers(), SeasonPass.days_left()], tr("Open"), func(): SeasonPass.open(self), false)
 	_shop_section(tr("Looks"))
 	_shop_card("custom", tr("Arrow skins"), tr("New looks for your arrows. Earn them, buy them or get them from sponsors."), tr("Open"), func(): Skins.open(self), false)
 	_shop_section(tr("Boosters"))
@@ -2707,6 +2710,7 @@ func _on_cleared() -> void:
 	var bonus := Balance.i("rewards.win_base", 10) + (Balance.i("rewards.win_flawless", 5) if hearts_lost == 0 else 0)
 	var peak_bonus := _peak_bonus()
 	bonus += peak_bonus
+	SeasonPass.earn("level_win" if mode == "level" else ("daily" if mode == "daily" and not Save.daily_done_today() else ""))
 	var perf := {}
 	if mode == "level" or mode == "daily":
 		perf = Perf.score({"arrows": board.state.arrows.size(), "seconds": elapsed, "mistakes": hearts_lost,
