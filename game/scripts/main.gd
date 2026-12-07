@@ -1,12 +1,15 @@
 extends Control
 ## Screens and game flow: splash, home, level map, play, win/lose, shop.
 
-const HINT_PRICE := 40
-const CONTINUE_PRICE := 100
+# Prices and rewards come from res://balance.json (Balance autoload).
+var HINT_PRICE: int = Balance.i("prices.hint", 40)
+var CONTINUE_PRICE: int = Balance.i("prices.continue", 100)
 const MAX_HEARTS := 3
 const IDLE_HINT_SECONDS := 9.0
-const MAGNET_PRICE := 120
-const XRAY_PRICE := 60
+var MAGNET_PRICE: int = Balance.i("prices.magnet", 120)
+var XRAY_PRICE: int = Balance.i("prices.xray", 60)
+var AD_COINS: int = Balance.i("rewards.rewarded_ad", 50)
+var _last_interstitial := -1000000
 
 var level_no := 1
 var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
@@ -48,7 +51,7 @@ var can_undo := false
 var restart_btn: Button
 var undos_used := 0
 var tour_pending := false
-const UNDO_PRICE := 30
+var UNDO_PRICE: int = Balance.i("prices.undo", 30)
 
 var pal := Palette.get_theme("light")
 var ui_theme := Theme.new()
@@ -445,7 +448,7 @@ func _train_cleared() -> void:
 		return
 	var first := not bool(Save.data.get("trained", false))
 	Save.data["trained"] = true
-	var reward := 50 if first else 0
+	var reward := Balance.i("rewards.training_first", 50) if first else 0
 	if reward > 0:
 		Save.next_key = "trained"
 		Save.add_coins(reward)
@@ -476,8 +479,9 @@ func _start_zen() -> void:
 func _zen_cleared() -> void:
 	var stars := 3 if zen_mistakes == 0 else (2 if zen_mistakes <= 2 else 1)
 	# Mistakes take from this board's reward only, never from coins you own.
-	var reward := maxi(2, 12 - 3 * zen_mistakes)
-	var lost := 12 - reward
+	var full := Balance.i("rewards.zen_full", 12)
+	var reward := maxi(Balance.i("rewards.zen_min", 2), full - Balance.i("rewards.zen_per_mistake", 3) * zen_mistakes)
+	var lost := full - reward
 	earned += reward
 	Save.data["zen_n"] = _zen_no()
 	Save.add_coins(earned)
@@ -1135,7 +1139,7 @@ func _gift_ready() -> bool:
 	return str(Save.data.get("gift_day", "")) != Time.get_date_string_from_system()
 
 
-const GIFT_COINS := 25
+var GIFT_COINS: int = Balance.i("rewards.gift", 25)
 
 func _claim_gift() -> void:
 	if not _gift_ready():
@@ -1265,14 +1269,11 @@ func _map_tap(n: int) -> void:
 var shop: Control
 var shop_list: VBoxContainer
 var shop_coin: Array
-const SHOP_ITEMS := [
-	# [id, icon, title, description, price]
-	["hint3", "hint", "3 hints", "Each shows one arrow that can leave.", 100],
-	["hint10", "hint", "10 hints", "Best value for tricky albums.", 300],
-	["magnet3", "magnet", "3 magnets", "Pull out every free arrow at once.", 300],
-	["xray3", "xray", "3 X-rays", "See every path for 5 seconds.", 150],
-	["freeze", "freeze", "Streak freeze", "Covers one missed daily. Hold up to 2.", 200],
-]
+## Coin-bought items: id, icon, title, desc, price, grants (balance.json "shop_items").
+func _i18n_shop_keys() -> Array:
+	return [tr("3 hints"), tr("Each shows one arrow that can leave."), tr("10 hints"), tr("Best value for tricky albums."),
+		tr("3 magnets"), tr("Pull out every free arrow at once."), tr("3 X-rays"), tr("See every path for 5 seconds."),
+		tr("Streak freeze"), tr("Covers one missed daily. Hold up to 2.")]
 
 
 func _build_shop() -> void:
@@ -1385,52 +1386,92 @@ func _refresh_shop() -> void:
 	_shop_section(tr("Free"))
 	var gift := _gift_ready()
 	_shop_card("gift", tr("Daily gift"), tr("%d coins, once a day.") % GIFT_COINS, tr("Claim") if gift else tr("Tomorrow"), _claim_gift, false, gift)
-	_shop_card("play", tr("Watch a video"), tr("50 coins for a short ad (placeholder)."), "+50", func(): _fake_ad(func():
-		Save.add_coins(50)
+	_shop_card("play", tr("Watch a video"), tr("%d coins for a short ad (placeholder).") % AD_COINS, "+%d" % AD_COINS, func(): _fake_ad(func():
+		Save.add_coins(AD_COINS)
 		Sfx.play("coin")
 		_refresh_shop()), false)
 	_shop_section(tr("Boosters"))
-	for it in SHOP_ITEMS:
+	for it in Balance.list("shop_items"):
 		var have := ""
-		match it[0]:
+		match str(it["id"]):
 			"hint3", "hint10": have = tr("  ·  you have %d") % Save.hints()
 			"magnet3": have = tr("  ·  you have %d") % Save.item("magnets")
 			"xray3": have = tr("  ·  you have %d") % Save.item("xrays")
 			"freeze": have = tr("  ·  you have %d") % Save.freezes()
-		var id: String = it[0]
+		var id: String = it["id"]
 		var ok := not (id == "freeze" and Save.freezes() >= Save.MAX_FREEZES)
-		_shop_card(it[1], tr(it[2]), tr(it[3]) + have, str(it[4]), func(): _buy(id), true, ok)
+		_shop_card(str(it["icon"]), tr(str(it["title"])), tr(str(it["desc"])) + have, str(int(it["price"])), func(): _buy(id), true, ok)
 	_shop_section(tr("Themes"))
 	var owned: Array = Save.data.get("owned_themes", [])
 	for key in Palette.THEMES:
 		var t: Dictionary = Palette.THEMES[key]
-		var have: bool = t["price"] == 0 or key in owned
+		var have: bool = _theme_price(key) == 0 or key in owned
 		var in_use: bool = Save.data.get("theme", "light") == key
 		var k: String = key
 		_shop_card("palette", tr(t["title"]), tr("In use") if in_use else (tr("Yours") if have else tr("Colours for the whole game.")),
-			tr("Use") if have else str(t["price"]), func(): _pick_theme(k), not have, not in_use, t)
+			tr("Use") if have else str(_theme_price(key)), func(): _pick_theme(k), not have, not in_use, t)
 	_shop_section(tr("Coin packs (test build: nothing is charged)"))
-	_shop_card("coin", tr("Starter pack"), tr("1,000 coins, 5 hints and no ads."), "$1.99", func():
-		Save.next_reason = "purchase"
-		Save.data["hints"] = Save.hints() + 5
-		Save.add_coins(1000)
-		Save.data["no_ads"] = true
-		Save.save()
-		Analytics.track("purchase_stub", {"item": "starter_pack"})
-		_bought(tr("Starter pack added (test only)")))
-	_shop_card("coin", tr("Bag of coins"), tr("500 coins."), "$0.99", func():
-		Save.next_reason = "purchase"
-		Save.add_coins(500)
-		_bought(tr("+500 test coins")))
-	_shop_card("coin", tr("Chest of coins"), tr("1,500 coins."), "$2.99", func():
-		Save.next_reason = "purchase"
-		Save.add_coins(1500)
-		_bought(tr("+1,500 test coins")))
+	var bought: Array = Save.data.get("bought", [])
+	var first_buy := bought.is_empty()
+	for pr in Balance.list("products"):
+		var pid: String = pr["id"]
+		var kind: String = pr.get("kind", "")
+		var g: Dictionary = pr.get("grants", {})
+		if kind == "consumable":
+			var n := int(g.get("coins", 0))
+			var desc := tr("%s coins.") % _thousands(n)
+			if first_buy:
+				desc += " " + tr("First purchase: double coins.")
+			_shop_card("coin", tr(str(pr["title"])), desc, Balance.price_text(pid), func(): _buy_product(pid))
+		elif pid == "starter" and not pid in bought and level_no >= int(pr.get("show_after_level", 0)):
+			_shop_card("coin", tr("Starter pack"), tr("%s coins, %d hints, a theme and no ads.") % [_thousands(int(g.get("coins", 0))), int(g.get("hints", 0))],
+				Balance.price_text(pid), func(): _buy_product(pid))
 	var no_ads: bool = Save.data.get("no_ads", false)
-	_shop_card("noads", tr("Remove ads"), tr("No more ads between levels.") if not no_ads else tr("Ads are off."), "$2.99" if not no_ads else tr("Done"), func():
+	_shop_card("noads", tr("Remove ads"), tr("No more ads between levels.") if not no_ads else tr("Ads are off."),
+		Balance.price_text("remove_ads") if not no_ads else tr("Done"), func(): _buy_product("remove_ads"), false, not no_ads)
+
+
+func _i18n_product_keys() -> Array:
+	return [tr("Bag of coins"), tr("Box of coins"), tr("Chest of coins"), tr("Vault of coins"), tr("Treasury of coins")]
+
+
+static func _thousands(n: int) -> String:
+	var t := str(n)
+	var out := ""
+	while t.length() > 3:
+		out = "," + t.substr(t.length() - 3) + out
+		t = t.substr(0, t.length() - 3)
+	return t + out
+
+
+## Test-build purchase: applies a product's grants from balance.json. The real
+## store adapter (step A6) calls this same function after a verified receipt.
+func _buy_product(pid: String) -> void:
+	var pr := Balance.product(pid)
+	if pr.is_empty():
+		return
+	var g: Dictionary = pr.get("grants", {})
+	var bought: Array = Save.data.get("bought", [])
+	var coins := int(g.get("coins", 0))
+	if bought.is_empty() and pr.get("kind", "") == "consumable":
+		coins = int(round(coins * Balance.f("first_purchase_bonus", 1.0)))
+	Save.next_reason = "purchase"
+	if g.has("hints"):
+		Save.data["hints"] = Save.hints() + int(g["hints"])
+	if g.get("no_ads", false):
 		Save.data["no_ads"] = true
-		Save.save()
-		_bought(tr("Ads removed (test only)")), false, not no_ads)
+	if g.has("theme"):
+		var owned: Array = Save.data.get("owned_themes", [])
+		if not str(g["theme"]) in owned:
+			owned.append(str(g["theme"]))
+		Save.data["owned_themes"] = owned
+	bought.append(pid)
+	Save.data["bought"] = bought
+	if coins > 0:
+		Save.add_coins(coins)
+	Save.save()
+	Analytics.track("purchase_stub", {"item": pid, "usd": Balance.price_usd(pid)})
+	_bought(tr("+%s coins (test only)") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added (test only)") % tr(str(pr["title"])))
 
 
 func _bought(msg: String) -> void:
@@ -1442,13 +1483,10 @@ func _bought(msg: String) -> void:
 
 
 func _buy(id: String) -> void:
-	var price := 0
-	for it in SHOP_ITEMS:
-		if it[0] == id:
-			price = it[4]
-	if not Save.spend(price):
-		_offer_ad(tr("Not enough coins"), tr("Watch a short ad for 50 coins?"), func():
-			Save.add_coins(50)
+	var price := int(Balance.shop_item(id).get("price", 0))
+	if price <= 0 or not Save.spend(price):
+		_offer_ad(tr("Not enough coins"), tr("Watch a short ad for %d coins?") % AD_COINS, func():
+			Save.add_coins(AD_COINS)
 			_refresh_shop())
 		return
 	match id:
@@ -1556,7 +1594,7 @@ func _build_play() -> void:
 	board.locked_tap.connect(func(_i): _toast(tr("Locked: clear the arrow with the key first")))
 	board.auto_escaped.connect(_on_auto_escaped)
 	board.combo_reached.connect(func(n):
-		earned += 1
+		earned += Balance.i("rewards.combo", 1)
 		Sfx.play("coin")
 		_refresh_hud())
 	board.zoomed.connect(_on_zoomed)
@@ -1774,8 +1812,8 @@ func _cap(b: Button, text: String) -> void:
 
 func _pay(price: int) -> bool:
 	if Save.coins() + earned < price:
-		_offer_ad(tr("Not enough coins"), tr("Watch an ad for 50 coins?"), func():
-			Save.add_coins(50)
+		_offer_ad(tr("Not enough coins"), tr("Watch a short ad for %d coins?") % AD_COINS, func():
+			Save.add_coins(AD_COINS)
 			_refresh_hud())
 		return false
 	if Save.coins() >= price:
@@ -2138,10 +2176,11 @@ func _on_escaped(ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
 			if board.state.remaining > 0:
 				_toast(tr("Now find the free arrows yourself"))
 	# Coins from arrow length: 1 coin per 5 cells, plus coin arrows.
-	earned += cells / 5 + coin_arrows * 5
+	var per_coin_arrow := Balance.i("rewards.coin_arrow", 5)
+	earned += cells / maxi(1, Balance.i("rewards.cells_per_coin", 5)) + coin_arrows * per_coin_arrow
 	if coin_arrows > 0:
 		Sfx.play("coin")
-		_toast(tr("+%d coins") % (coin_arrows * 5))
+		_toast(tr("+%d coins") % (coin_arrows * per_coin_arrow))
 	elif chain:
 		_toast(tr("Chain combo!"))
 	_refresh_hud()
@@ -2162,13 +2201,27 @@ func _next_level() -> void:
 			["Menu", func(): _show(home), null],
 		])
 		return
-	if level_no >= 15 and level_no % 3 == 0 and not Save.data.get("no_ads", false):
+	if _interstitial_due(n):
+		_last_interstitial = Time.get_ticks_msec()
 		Analytics.track("ad_interstitial", {"level": str(level_no)})
 		_panel(tr("Ad placeholder"), tr("An interstitial ad shows here in the real build. Remove Ads in the shop turns these off."), -1, "", [
 			["Continue", func(): _start_level(n), Color("#FF7A3D")],
 		])
 		return
 	_start_level(n)
+
+
+## Short ads between levels follow the rules in balance.json ("ads"): from
+## level N, every K levels, at least S seconds apart, never with Remove Ads.
+func _interstitial_due(next_level: int) -> bool:
+	if Save.data.get("no_ads", false) or mode != "level":
+		return false
+	var first := Balance.i("ads.interstitial_first_level", 15)
+	var every := maxi(1, Balance.i("ads.interstitial_every_levels", 3))
+	if level_no < first or level_no % every != 0:
+		return false
+	var gap_ms := Balance.i("ads.interstitial_min_seconds", 180) * 1000
+	return Time.get_ticks_msec() - _last_interstitial >= gap_ms or _last_interstitial < 0
 
 
 func _restart() -> void:
@@ -2194,7 +2247,7 @@ func _on_cleared() -> void:
 		get_tree().create_timer(0.9).timeout.connect(free_run.finish)
 		return
 	var stars := 3 - mini(hearts_lost, 2)
-	var bonus := 10 + (5 if hearts_lost == 0 else 0)
+	var bonus := Balance.i("rewards.win_base", 10) + (Balance.i("rewards.win_flawless", 5) if hearts_lost == 0 else 0)
 	var shape: String = board.level.get("shape", "rect")
 	var picture := shape != "rect"
 	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
@@ -2221,7 +2274,7 @@ func _on_cleared() -> void:
 			if not Save.daily_done_today():
 				var r := Save.record_daily_full()
 				var streak: int = r["streak"]
-				bonus += 30 + 5 * mini(streak, 10) + int(r["coins"])
+				bonus += Balance.i("rewards.daily_base", 30) + Balance.i("rewards.daily_per_streak_day", 5) * mini(streak, Balance.i("rewards.daily_streak_cap", 10)) + int(r["coins"])
 				msg = tr("Streak: %d. Come back tomorrow for a new board.") % streak
 				if int(r["used_freezes"]) > 0:
 					msg = tr("A streak freeze kept your streak alive. ") + msg
@@ -2709,23 +2762,28 @@ func _open_themes() -> void:
 	var buttons := []
 	for key in Palette.THEMES:
 		var t: Dictionary = Palette.THEMES[key]
-		var have: bool = t["price"] == 0 or key in owned
+		var have: bool = _theme_price(key) == 0 or key in owned
 		var label: String = tr(t["title"])
 		if Save.data.get("theme", "light") == key:
 			label += tr("  (in use)")
 		elif not have:
-			label += tr("  ·  %d coins") % t["price"]
+			label += tr("  ·  %d coins") % _theme_price(key)
 		var k: String = key
 		buttons.append([label, func(): _pick_theme(k), t])
 	buttons.append(["Close", func(): overlay.visible = false, null])
 	_panel(tr("Themes"), tr("Light, dark and high contrast are free. Earn coins to unlock the others."), -1, tr("Coins: %d") % Save.coins(), buttons)
 
 
+## Theme price in coins: balance.json "theme_prices" wins over palette.gd.
+func _theme_price(key: String) -> int:
+	return Balance.i("theme_prices." + key, int(Palette.THEMES.get(key, {}).get("price", 0)))
+
+
 func _pick_theme(key: String) -> void:
 	var t: Dictionary = Palette.THEMES[key]
 	var owned: Array = Save.data.get("owned_themes", [])
-	if t["price"] > 0 and not key in owned:
-		if not Save.spend(t["price"]):
+	if _theme_price(key) > 0 and not key in owned:
+		if not Save.spend(_theme_price(key)):
 			_toast(tr("Not enough coins yet"))
 			return
 		owned.append(key)

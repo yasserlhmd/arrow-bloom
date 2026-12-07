@@ -52,6 +52,7 @@ func run(main) -> void:
 	failures += await _round8(main)
 	failures += await _replays(main)
 	failures += await _academy(main)
+	failures += await _economy(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
 	failures += await _hall(main)
@@ -245,6 +246,14 @@ func _round8(main) -> int:
 	Save.data = saved
 	Save.save()
 	return f
+
+
+func _economy(main) -> int:
+	var t = load("res://tests/economy_test.gd").new()
+	add_child(t)
+	var n: int = t.run(main)
+	t.queue_free()
+	return n
 
 
 func _academy(main) -> int:

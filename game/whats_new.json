@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.9.1",
+  "date": "2026-12-07",
+  "notes": [
+   "Rebalanced coins and prices: rewards fit what you spend, so every hint matters.",
+   "Shop prices now follow your country."
+  ]
+ },
+ {
   "version": "0.9.0",
   "date": "2026-12-07",
   "notes": [

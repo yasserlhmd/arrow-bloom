@@ -37,7 +37,8 @@ var data := {
 
 const MAX_FREEZES := 2
 ## Streak milestones: days -> [bonus coins, freezes granted].
-const MILESTONES := {3: [50, 0], 7: [100, 1], 14: [150, 0], 30: [300, 1], 50: [400, 1], 100: [1000, 2], 365: [3000, 2]}
+## Read from balance.json ("streak_milestones").
+var MILESTONES: Dictionary = Balance.milestones()
 
 
 func _ready() -> void:
