@@ -127,7 +127,8 @@ func _build() -> Control:
 	root.name = "FreeRunSetup"
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var side := maxf(30.0, (main.size.x - 780.0) / 2.0)
+	var side := 28.0
+	Layout.column(root, main.COLUMN)
 	v.offset_left = side
 	v.offset_right = -side
 	v.offset_top = 30

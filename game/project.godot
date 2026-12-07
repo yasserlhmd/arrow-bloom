@@ -17,6 +17,7 @@ boot_splash/show_image=true
 [autoload]
 
 Save="*res://scripts/save.gd"
+Layout="*res://scripts/layout.gd"
 Sfx="*res://scripts/sfx.gd"
 Analytics="*res://scripts/analytics.gd"
 Nakama="*res://addons/com.heroiclabs.nakama/Nakama.gd"
@@ -31,7 +32,7 @@ window/size/window_width_override=405
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=1
+window/handheld/orientation=6
 
 [input_devices]
 

@@ -234,7 +234,10 @@ func _layout() -> void:
 		return
 	var pad := Vector2(8.0, 12.0)
 	var avail := size - pad * 2
-	base_cell = minf(minf(avail.x / state.w, avail.y / state.h), 96.0)
+	# Cells grow up to 96 units on phones; big screens let small boards
+	# (training, tiny custom boards) grow so they don't float in space.
+	var cap := maxf(96.0, minf(avail.x, avail.y) / 7.5)
+	base_cell = minf(minf(avail.x / state.w, avail.y / state.h), cap)
 	cell = base_cell * zoom
 	var grid := Vector2(state.w, state.h) * cell
 	var slack := ((grid - avail) / 2.0).max(Vector2.ZERO)
