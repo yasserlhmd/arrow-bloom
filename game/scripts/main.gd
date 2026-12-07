@@ -38,6 +38,7 @@ var coins_label: Label
 var hint_btn: Button
 var toast: Label
 var guide: Guide
+var tester: Tester   # feedback, what's new, web app updates (tester.gd)
 var undo_btn: Button
 var help_btn: Button
 var magnet_btn: Button
@@ -79,6 +80,9 @@ func _ready() -> void:
 	guide = Guide.new()
 	guide.main = self
 	add_child(guide)
+	tester = Tester.new()
+	tester.main = self
+	add_child(tester)
 	_apply_theme()
 	_show(home)
 	# Cloud save may bring progress or coins from another device.
@@ -105,8 +109,12 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not ("--smoke" in args or "--mptest" in args or "--shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args):
+	if not jump and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
+	if "--tester-test" in args:
+		var tt = load("res://tests/tester_test.gd").new()
+		add_child(tt)
+		tt.run(self)
 	if "--mptest" in args:
 		var mt = load("res://tests/mp_test.gd").new()
 		add_child(mt)
@@ -486,6 +494,7 @@ func _pause() -> void:
 	buttons.append(["Home", func():
 		_track_quit()
 		_show(home), null])
+	buttons.insert(buttons.size() - 1, ["Send feedback", func(): tester.open_feedback(), null, "feedback"])
 	if not mode in ["training", "free"] and board.replay and not board.replay.is_empty():
 		buttons.insert(1, ["Clip this moment", func(): ReplayStudio.open(self, board.replay, true), null, "restart"])
 	_panel("Paused", "", -1, "", buttons, box)
@@ -528,6 +537,7 @@ func _notification(what: int) -> void:
 ## the splash waits on a "Tap to start" there. Tap later to skip.
 func _splash() -> void:
 	var sp := Control.new()
+	sp.name = "Splash"
 	sp.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sp.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(sp)
@@ -1048,7 +1058,7 @@ func _refresh_home() -> void:
 	home_daily.disabled = first
 	home_zen.disabled = first
 	home_free.disabled = first
-	info_label.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "0.8")
+	info_label.text = Tester.version_text()
 
 
 func _process_home(delta: float) -> void:
@@ -1089,6 +1099,11 @@ func _open_more() -> void:
 		["Your stats", _open_stats, null],
 		["Themes", _open_themes, null],
 		["Settings", _open_settings, null],
+		["Send feedback", func(): tester.open_feedback(), null, "feedback"],
+		["What's new", func(): tester.show_whats_new(), null, "sparkle"],
+	] + ([["Add to Home screen", func():
+		overlay.visible = false
+		tester.install(), null, "install"]] if tester.can_install() else []) + [
 		["Close", func(): overlay.visible = false, UiKit.CORAL],
 	])
 

@@ -2,7 +2,8 @@
 
 Tap arrows to slide them off the board; clear the board and it blooms into a picture.
 
-- **Play in your browser:** https://yasserlhmd.github.io/arrow-bloom/
+- **Play in your browser:** https://yasserlhmd.github.io/arrow-bloom/ (stable)
+- **Beta, new features first:** https://yasserlhmd.github.io/arrow-bloom/beta/
 - **Android APK (latest build):** https://github.com/yasserlhmd/arrow-bloom/releases/tag/dev-build
 
 Tap an arrow and it slides off the board in the direction it points. If another
@@ -87,10 +88,40 @@ godot --headless --path game --export-release Web ../build/web/index.html
 cargo build -p arrow_web --release --target wasm32-unknown-unknown
 cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
 python3 tools/split_wasm.py build/web             # adds the wasm loader; packs files for Claude artifact hosting
+python3 tools/pwa/prepare.py build/web local      # offline web app: service worker, install, updates
+godot --headless --path game -- --tester-test     # feedback, what's new
+python3 server/tests/test_feedback.py             # feedback server module (needs: pip install lupa)
 ```
 
 Godot 4.7.1 was used. Web export uses the no-threads template, so no special
 server headers are needed. Web links: `#level-12`, `#daily`, `#c-482193` (challenge).
+
+## Web app, beta and friend testing
+
+The web build is an installable app (PWA): players can add it to their home
+screen, and it plays offline after the first visit. `tools/pwa/` holds the
+service worker and `pwa.js` (updates, install button, feedback text box).
+
+- **Two links, one site.** Every push to main updates the **beta** at
+  `/arrow-bloom/beta/`. The main link (**stable**) only changes when someone
+  promotes: Actions > Build > Run workflow, tick "Promote". The two builds are
+  kept as `web.zip` on the `web-beta` and `web-stable` pre-releases, and
+  `tools/pwa/site.py` puts them together for GitHub Pages. The beta installs as
+  its own app ("Arrow Bloom Beta", gold BETA band on the icon).
+- **Updates.** The game checks for a new build on start, every 15 minutes and
+  when it comes back to the screen. A new build downloads in the background;
+  a green "New version ready" bar on the home screen applies it, and a build
+  that finished downloading while the game was closed is applied on the next start.
+- **What's new.** After an update to a new version, returning players see the
+  notes for it from `game/whats_new.json` (newest first). Add an entry when you
+  bump `config/version` in `game/project.godot`.
+- **Feedback.** Pause menu or More > Send feedback: a note plus an optional
+  1-5 star rating for the level, with level, version, channel and device.
+  Notes are kept on the device. With no game server yet, Send opens the phone's
+  share sheet (or copies the text) so testers can send it in any chat. Once
+  `SERVER_URL` is set in `game/scripts/net/backend.gd`, notes go to the
+  `feedback` RPC (`server/modules/feedback.lua`, Nakama console > Storage >
+  `feedback`), and notes kept from before are uploaded on the next sync.
 
 ## Android build (on your computer)
 

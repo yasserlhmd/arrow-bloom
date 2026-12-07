@@ -356,6 +356,28 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_arc(c, r * 0.75, 0, TAU, 28, col, w, true)
 			ci.draw_arc(c, r * 0.42, 0, TAU, 20, col, w, true)
 			ci.draw_circle(c, r * 0.14, col)
+		"feedback":
+			# Speech bubble with three dots.
+			var body := Rect2(c + Vector2(-r * 0.78, -r * 0.62), Vector2(r * 1.56, r * 1.05))
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = col
+			sb.set_corner_radius_all(int(r * 0.32))
+			ci.draw_style_box(sb, body)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.45, r * 0.38), c + Vector2(-r * 0.05, r * 0.38), c + Vector2(-r * 0.55, r * 0.8)]), col)
+			for i in 3:
+				ci.draw_circle(c + Vector2((i - 1) * r * 0.42, -r * 0.1), r * 0.12, Color(0, 0, 0, 0.35))
+		"install":
+			# Arrow down into a tray: "add to home screen".
+			ci.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(0, r * 0.1), col, w * 1.2)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.38), c + Vector2(-r * 0.38, -r * 0.02), c + Vector2(r * 0.38, -r * 0.02)]), col)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.75, r * 0.2), c + Vector2(-r * 0.75, r * 0.72), c + Vector2(r * 0.75, r * 0.72), c + Vector2(r * 0.75, r * 0.2)]), col, w * 1.1, true)
+		"sparkle":
+			# A four-point star with a small one beside it: "what's new".
+			for s in [[c + Vector2(-r * 0.12, r * 0.08), r * 0.72], [c + Vector2(r * 0.55, -r * 0.5), r * 0.32]]:
+				var p: Vector2 = s[0]
+				var k: float = s[1]
+				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -k), p + Vector2(k * 0.22, -k * 0.22), p + Vector2(k, 0), p + Vector2(k * 0.22, k * 0.22),
+					p + Vector2(0, k), p + Vector2(-k * 0.22, k * 0.22), p + Vector2(-k, 0), p + Vector2(-k * 0.22, -k * 0.22)]), col)
 		_:
 			ci.draw_circle(c, r * 0.5, col)
 
