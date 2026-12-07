@@ -182,6 +182,14 @@ func _empty_pt(b: BoardView) -> Vector2:
 	return _board_pt(b, Vector2(0.5, 0.5))
 
 
+## True when the board sits inside its limits (no edge resistance in play),
+## so it must follow the fingers exactly.
+func _inside(b: BoardView) -> bool:
+	b._layout()
+	var sl := b._slack(b.zoom)
+	return b.zoom >= 1.0 and b.zoom <= BoardView.MAX_ZOOM and absf(b.pan.x) <= sl.x + 0.01 and absf(b.pan.y) <= sl.y + 0.01
+
+
 func _settle(b: BoardView) -> void:
 	for k in 120:
 		if not b._settling and b._anim.is_empty():
@@ -255,6 +263,19 @@ func _board_tests() -> void:
 	check(worst < 0.02, "the board point between the fingers stays under them (off by %.3f cells)" % worst)
 	check(main.fit_btn.visible, "fit button shows while zoomed")
 
+	# Finger changes, from a calm start: end this pinch, centre the zoomed
+	# board, and pinch again in the middle so moves stay inside the limits.
+	up(1)
+	up(0)
+	await _settle(b)
+	b.pan = Vector2.ZERO
+	b._layout()
+	var cm := centre_of(b)
+	down(0, cm - Vector2(50, 0))
+	await frame()
+	down(1, cm + Vector2(50, 0))
+	await frame()
+	await slide(1, cm + Vector2(60, 10), 4)
 	# Lift one finger: nothing jumps; the other finger keeps moving the board.
 	b._layout()
 	var o1 := b.origin
@@ -265,7 +286,7 @@ func _board_tests() -> void:
 	var f0: Vector2 = _pos[0]
 	var under := _cells_at(b, f0)
 	await slide(0, f0 + Vector2(-30, -20), 5)
-	check(_cells_at(b, _pos[0]).distance_to(under) < 0.02, "the finger left on the board keeps dragging it")
+	check(_inside(b) and _cells_at(b, _pos[0]).distance_to(under) < 0.02, "the finger left on the board keeps dragging it (off %.3f)" % _cells_at(b, _pos[0]).distance_to(under))
 	# A second finger joins again: still no jump.
 	b._layout()
 	o1 = b.origin
@@ -282,7 +303,7 @@ func _board_tests() -> void:
 	var f1: Vector2 = _pos[1]
 	under = _cells_at(b, f1)
 	await slide(1, f1 + Vector2(25, 25), 5)
-	check(_cells_at(b, _pos[1]).distance_to(under) < 0.02, "the second finger alone keeps dragging")
+	check(_inside(b) and _cells_at(b, _pos[1]).distance_to(under) < 0.02, "the second finger alone keeps dragging (off %.3f)" % _cells_at(b, _pos[1]).distance_to(under))
 	var removed_before := s.remaining
 	up(1)
 	await _settle(b)
