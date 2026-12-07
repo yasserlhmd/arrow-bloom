@@ -104,7 +104,7 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not ("--smoke" in args or "--mptest" in args or "--shots" in args or "--shots-free" in args or "--demo" in args or "--render-splash" in args):
+	if not jump and not ("--smoke" in args or "--mptest" in args or "--shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
 	if "--mptest" in args:
 		var mt = load("res://tests/mp_test.gd").new()
@@ -118,6 +118,10 @@ func _ready() -> void:
 		var t2 = load("res://tests/shots.gd").new()
 		add_child(t2)
 		t2.run(self, args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots")
+	if "--hall-live" in args:
+		var t5 = load("res://tests/hall_live.gd").new()
+		add_child(t5)
+		t5.run(self)
 	if "--shots-free" in args:
 		var t4 = load("res://tests/shots.gd").new()
 		add_child(t4)
