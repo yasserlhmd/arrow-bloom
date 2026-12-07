@@ -214,6 +214,38 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.6), c + Vector2(r * 0.9, -r * 0.2), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.9, -r * 0.2)]), col)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.05), Vector2(r * 0.9, r * 0.5)), col)
 			ci.draw_line(c + Vector2(r * 0.7, -r * 0.2), c + Vector2(r * 0.7, r * 0.5), col, w * 0.7)
+		"friends":
+			# Two people side by side: online play.
+			for s in [[-0.38, 0.55], [0.38, 1.0]]:
+				var hc := c + Vector2(r * s[0], -r * 0.38)
+				var cc := Color(col, s[1])
+				ci.draw_circle(hc, r * 0.26, cc)
+				ci.draw_colored_polygon(PackedVector2Array([
+					hc + Vector2(-r * 0.45, r * 1.05), hc + Vector2(-r * 0.36, r * 0.48), hc + Vector2(0, r * 0.34),
+					hc + Vector2(r * 0.36, r * 0.48), hc + Vector2(r * 0.45, r * 1.05)]), cc)
+		"bot":
+			# A friendly robot head.
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.62, -r * 0.4), Vector2(r * 1.24, r * 1.0)), col)
+			ci.draw_line(c + Vector2(0, -r * 0.4), c + Vector2(0, -r * 0.72), col, w)
+			ci.draw_circle(c + Vector2(0, -r * 0.78), r * 0.13, col)
+			ci.draw_circle(c + Vector2(-r * 0.27, r * 0.02), r * 0.14, Color(0, 0, 0, 0.45))
+			ci.draw_circle(c + Vector2(r * 0.27, r * 0.02), r * 0.14, Color(0, 0, 0, 0.45))
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.28, r * 0.32), Vector2(r * 0.56, r * 0.1)), Color(0, 0, 0, 0.45))
+		"trophy":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.7), c + Vector2(r * 0.55, -r * 0.7),
+				c + Vector2(r * 0.4, -r * 0.05), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.4, -r * 0.05)]), col)
+			ci.draw_arc(c + Vector2(-r * 0.55, -r * 0.4), r * 0.25, PI * 0.5, PI * 1.5, 10, col, w, true)
+			ci.draw_arc(c + Vector2(r * 0.55, -r * 0.4), r * 0.25, -PI * 0.5, PI * 0.5, 10, col, w, true)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.1, r * 0.15), Vector2(r * 0.2, r * 0.35)), col)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, r * 0.5), Vector2(r * 0.9, r * 0.22)), col)
+		"again":
+			# Circular arrow: rematch.
+			ci.draw_arc(c, r * 0.6, -PI * 0.35, PI * 1.45, 24, col, w * 1.2, true)
+			var e := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * r * 0.6
+			ci.draw_colored_polygon(PackedVector2Array([e + Vector2(-r * 0.32, -r * 0.12), e + Vector2(r * 0.22, -r * 0.3), e + Vector2(r * 0.12, r * 0.28)]), col)
+		"close":
+			ci.draw_line(c + Vector2(-r * 0.5, -r * 0.5), c + Vector2(r * 0.5, r * 0.5), col, w * 1.3)
+			ci.draw_line(c + Vector2(r * 0.5, -r * 0.5), c + Vector2(-r * 0.5, r * 0.5), col, w * 1.3)
 		_:
 			ci.draw_circle(c, r * 0.5, col)
 

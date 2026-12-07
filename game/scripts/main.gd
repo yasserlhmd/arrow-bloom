@@ -90,8 +90,14 @@ func _ready() -> void:
 			_start_daily.call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
-	if not jump and not ("--smoke" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
+		elif h == "#online":
+			open_online.call_deferred()
+	if not jump and not ("--smoke" in args or "--mptest" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
+	if "--mptest" in args:
+		var mt = load("res://tests/mp_test.gd").new()
+		add_child(mt)
+		mt.run(self, args)
 	if "--render-splash" in args:
 		var r = load("res://tests/render_assets.gd").new()
 		add_child(r)
@@ -186,6 +192,27 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 	b.pressed.connect(cb)
 	b.focus_mode = Control.FOCUS_NONE
 	return b
+
+
+## Online race (game/scripts/mp/): its own full screen on top of the rest.
+var online_screen: Control = null
+
+func open_online() -> void:
+	if online_screen:
+		return
+	_show(null)
+	online_screen = load("res://scripts/mp/race_screen.gd").new()
+	online_screen.main = self
+	add_child(online_screen)
+	move_child(toast, -1)
+
+
+func close_online() -> void:
+	if online_screen:
+		online_screen.queue_free()
+		online_screen = null
+	Sfx.set_mood(0)
+	_show(home)
 
 
 func _show(screen: Control) -> void:
@@ -362,6 +389,9 @@ func _notification(what: int) -> void:
 			v.offset_right = -side
 		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if online_screen:
+		online_screen.back()
 		return
 	if guide and guide.busy():
 		guide.clear()
@@ -651,6 +681,7 @@ func _build_home() -> void:
 	modes.add_child(home_daily)
 	home_zen = _icon_button("zen", "Zen mode", _start_zen, Color("#14B8A6"), 110)
 	modes.add_child(home_zen)
+	modes.add_child(_icon_button("friends", "Online", open_online, UiKit.PURPLE, 110))
 
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 14)
