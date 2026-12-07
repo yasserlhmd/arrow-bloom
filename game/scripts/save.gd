@@ -12,7 +12,7 @@ signal changed
 const WALLET := ["coins", "hints", "magnets", "xrays", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
-	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark"]
+	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.
@@ -290,6 +290,8 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 		if fa.get("best") is float or fa.get("best") is int or fb.get("best") is float or fb.get("best") is int:
 			fr["best"] = _maxv(fa.get("best"), fb.get("best"))
 		out["free_run"] = fr
+	if a.get("academy") is Dictionary or b.get("academy") is Dictionary:
+		out["academy"] = Academy.merge(a.get("academy"), b.get("academy"), newer == b)
 	return out
 
 
