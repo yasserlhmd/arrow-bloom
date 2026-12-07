@@ -380,6 +380,8 @@ func _search_field() -> Control:
 		_search_edit.add_theme_color_override("font_placeholder_color", Color(main._ink(), 0.45))
 		_search_edit.add_theme_color_override("caret_color", UiKit.CORAL)
 		_search_edit.clear_button_enabled = true
+		for st in ["normal", "focus", "read_only"]:
+			_search_edit.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		_search_edit.text_changed.connect(func(t: String): _set_query(t, false))
 		h.add_child(_search_edit)
 	return p
