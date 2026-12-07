@@ -1682,6 +1682,8 @@ func _layout_play() -> void:
 	var col_w := (SIDE_LEFT - 36.0) / k
 	for c in [play_top, play_status]:
 		c.scale = Vector2(k, k)
+		# Grow away from the screen edge (right-to-left puts it on the right).
+		c.pivot_offset = Vector2(col_w if is_layout_rtl() else 0.0, 0.0)
 	var top_h := play_top.get_combined_minimum_size().y
 	_place(play_top, Control.PRESET_TOP_LEFT, m + 24, 28, m + 24 + col_w, 28 + top_h)
 	var st_y := 28 + top_h * k + 24
