@@ -19,6 +19,7 @@ boot_splash/show_image=true
 Save="*res://scripts/save.gd"
 Sfx="*res://scripts/sfx.gd"
 Analytics="*res://scripts/analytics.gd"
+Online="*res://scripts/mp/online.gd"
 
 [display]
 
