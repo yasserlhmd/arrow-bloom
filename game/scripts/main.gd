@@ -155,6 +155,7 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size)
+	b.pressed.connect(func(): Sfx.play("click", 1.0, -6.0, 0.06))
 	b.pressed.connect(cb)
 	b.focus_mode = Control.FOCUS_NONE
 	return b
@@ -224,6 +225,7 @@ func _build_home() -> void:
 		["Challenge", _open_challenge], ["Album", _open_album],
 		["Levels", func(): _refresh_select(); _show(select)], ["Shop", _open_shop],
 		["Themes", _open_themes], ["Stats", _open_stats],
+		["Settings", _open_settings],
 	]
 	for it in items:
 		var b := _button(it[0], it[1], 28)
@@ -605,6 +607,8 @@ func _on_wrong(_arrow: int, repeated: bool) -> void:
 		_toast("Still blocked: no heart lost")
 		return
 	hearts -= 1
+	hearts_view.lose(hearts)
+	get_tree().create_timer(0.18).timeout.connect(func(): Sfx.play("heart", 1.0, -3.0))
 	Analytics.track("wrong_tap", {"level": _level_key()})
 	hearts_lost += 1
 	_refresh_hud()
@@ -710,11 +714,11 @@ func _on_cleared() -> void:
 	earned += bonus
 	Save.add_coins(earned)
 	Save.save()
-	Sfx.play("win")
 	var earned_now := earned
 	earned = 0
 	_refresh_hud()
 	get_tree().create_timer(0.9).timeout.connect(func():
+		Sfx.play("win")
 		_panel(title, msg, stars, "+%d coins" % earned_now, buttons))
 
 
@@ -859,6 +863,29 @@ func _open_stats() -> void:
 
 
 # ---------------------------------------------------------------- themes
+
+func _open_settings() -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var rows := [
+		["Sound effects", "enabled"], ["Music", "music_on"],
+		["Vibration", "haptics"], ["Reduce motion", "reduced_motion"],
+	]
+	for r in rows:
+		var cb := CheckButton.new()
+		cb.text = r[0]
+		cb.add_theme_font_size_override("font_size", 30)
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.button_pressed = bool(Sfx.get(r[1]))
+		var prop: String = r[1]
+		cb.toggled.connect(func(on: bool):
+			Sfx.set(prop, on)
+			Sfx.play("click", 1.0, -6.0)
+			if prop == "haptics" and on:
+				Sfx.buzz(20, 0.5))
+		box.add_child(cb)
+	_panel("Settings", "", -1, "", [["Done", func(): overlay.visible = false, Color("#FF7A3D")]], box)
+
 
 func _open_themes() -> void:
 	var owned: Array = Save.data.get("owned_themes", [])
@@ -1082,6 +1109,18 @@ func _open_shop() -> void:
 
 class HeartsView extends Control:
 	var main: Node
+	var lost := -1
+	var lost_t := 1.0
+
+	## Animate the heart at index i breaking away.
+	func lose(i: int) -> void:
+		lost = i
+		lost_t = 0.0
+
+	func _process(delta: float) -> void:
+		if lost_t < 1.0:
+			lost_t += delta * 2.2
+			queue_redraw()
 
 	func _draw() -> void:
 		var n: int = main.MAX_HEARTS
@@ -1097,6 +1136,17 @@ class HeartsView extends Control:
 			draw_colored_polygon(PackedVector2Array([
 				c + Vector2(-r * 1.06, -r * 0.05), c + Vector2(r * 1.06, -r * 0.05), c + Vector2(0, r * 1.0)
 			]), col)
+			if i == lost and lost_t < 1.0:
+				# The lost heart swells, drops and fades over its empty slot.
+				var u := lost_t
+				var rr := r * (1.0 + u * 0.5)
+				var cc := c + Vector2(sin(u * 30.0) * 4.0 * (1.0 - u), u * u * 40.0)
+				var hc := Color("#E5484D", 1.0 - u)
+				draw_circle(cc + Vector2(-rr * 0.5, -rr * 0.2), rr * 0.58, hc)
+				draw_circle(cc + Vector2(rr * 0.5, -rr * 0.2), rr * 0.58, hc)
+				draw_colored_polygon(PackedVector2Array([
+					cc + Vector2(-rr * 1.06, -rr * 0.05), cc + Vector2(rr * 1.06, -rr * 0.05), cc + Vector2(0, rr * 1.0)
+				]), hc)
 
 
 class LogoView extends Control:
@@ -1122,18 +1172,40 @@ class LogoView extends Control:
 class StarsView extends Control:
 	var stars := 0
 	var radius := 20.0
+	var t := 0.0
+	var played := 0
+	const FIRST := 0.3
+	const GAP := 0.24
+
+	func _process(delta: float) -> void:
+		if t > FIRST + GAP * 3 + 0.4:
+			return
+		t += delta
+		# Each earned star lands with its own note, one step higher.
+		while played < stars and t >= FIRST + played * GAP:
+			Sfx.play("star", Sfx.step_pitch(played * 2), -2.0, 0.0)
+			Sfx.buzz(12 + played * 6, 0.3 + played * 0.15)
+			played += 1
+		queue_redraw()
 
 	func _draw() -> void:
 		var gap := radius * 2.6
 		var start := size.x / 2 - gap
 		for i in 3:
 			var c := Vector2(start + i * gap, size.y / 2)
+			var earned := i < stars
+			var k := clampf((t - FIRST - i * GAP) / 0.22, 0.0, 1.0) if earned else 1.0
+			var sc := 1.0 + 2.7 * pow(k - 1.0, 3.0) + 1.7 * pow(k - 1.0, 2.0) if earned else 1.0
+			if earned and k < 1.0 and k > 0.0:
+				draw_arc(c, radius * (1.0 + k * 1.2), 0, TAU, 32, Color("#F2A900", 1.0 - k), 4.0, true)
 			var pts := PackedVector2Array()
-			for k in 10:
-				var r := radius if k % 2 == 0 else radius * 0.45
-				var a := -PI / 2 + k * PI / 5
+			for kk in 10:
+				var r := (radius if kk % 2 == 0 else radius * 0.45) * sc
+				var a := -PI / 2 + kk * PI / 5
 				pts.append(c + Vector2(cos(a), sin(a)) * r)
-			draw_colored_polygon(pts, Color("#F2A900") if i < stars else Color(0.6, 0.6, 0.65, 0.35))
+			draw_colored_polygon(pts, Color(0.6, 0.6, 0.65, 0.35))
+			if earned and k > 0.0:
+				draw_colored_polygon(pts, Color("#F2A900"))
 
 
 class PictureCard extends Control:

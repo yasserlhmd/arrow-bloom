@@ -49,6 +49,11 @@ signal combo_reached(n: int)
 var last_wrong := -1
 var locked := false
 var _time := 0.0
+var rings: Array = []   # {p, life, max, c, r0, r1, w}: expanding shockwave rings
+var bumps := {}         # arrow -> {t, dir}: a blocker recoiling when hit
+var intro := 9.0        # seconds since the level appeared (drives the pop-in)
+var _off := Vector2.ZERO
+var _gen := 0           # bumps after each load, so late timers skip old boards
 
 
 var pal := Palette.get_theme("light")
@@ -68,6 +73,10 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	particles.clear()
 	floaters.clear()
 	combo = 0
+	rings.clear()
+	bumps.clear()
+	_gen += 1
+	intro = 9.0 if Sfx.reduced_motion else 0.0
 	tutorial_arrow = -1
 	lock_shake.clear()
 	hint_arrow = -1
@@ -109,6 +118,19 @@ func _burst(i: int, count: int) -> void:
 		var ang := randf_range(-1.2, 1.2)
 		var v := d.rotated(ang) * randf_range(2.0, 6.0) * cell
 		particles.append({"p": head, "v": v, "life": 0.5, "max": 0.5, "c": col, "r": cell * randf_range(0.05, 0.1)})
+	rings.append({"p": head, "life": 0.35, "max": 0.35, "c": col, "r0": cell * 0.2, "r1": cell * (0.9 + count * 0.04), "w": cell * 0.12})
+
+
+## Confetti that falls, for the board-cleared moment.
+func confetti(count := 60) -> void:
+	if Sfx.reduced_motion:
+		count = count / 4
+	var cols := [Color("#FF7A3D"), Color("#22C08A"), Color("#E9B10A"), Color("#5B6CFF"), Color("#E8589C"), accent]
+	var top := Vector2(size.x / 2, origin.y)
+	for k in count:
+		var v := Vector2(randf_range(-1.0, 1.0), randf_range(-1.6, -0.6)) * cell * randf_range(4.0, 9.0)
+		particles.append({"p": top + Vector2(randf_range(-0.3, 0.3) * size.x, 0), "v": v, "life": 1.6, "max": 1.6,
+			"c": cols[randi() % cols.size()], "r": cell * randf_range(0.07, 0.13), "g": cell * 14.0})
 
 
 ## Sparkles from random picture cells while the picture blooms.
@@ -179,10 +201,27 @@ func _process(delta: float) -> void:
 		combo_timer -= delta
 		if combo_timer <= 0:
 			combo = 0
+	if intro < 1.5:
+		intro += delta
+		dirty = true
+	for i in bumps.keys():
+		bumps[i]["t"] += delta
+		dirty = true
+		if bumps[i]["t"] >= 0.22:
+			bumps.erase(i)
+	for r in rings:
+		r["life"] -= delta
+	rings = rings.filter(func(r): return r["life"] > 0)
+	if not rings.is_empty():
+		dirty = true
 	for p in particles:
 		p["life"] -= delta
 		p["p"] += p["v"] * delta
-		p["v"] *= 0.92
+		if p.has("g"):
+			p["v"].y += p["g"] * delta
+			p["v"] *= 0.985
+		else:
+			p["v"] *= 0.92
 	particles = particles.filter(func(p): return p["life"] > 0)
 	for f in floaters:
 		f["life"] -= delta
@@ -251,7 +290,8 @@ func _tap(i: int, end := -1) -> void:
 	if state.is_locked(i):
 		flashes[a["key"]] = 0.8
 		lock_shake[i] = 0.4
-		Sfx.play("thud")
+		Sfx.play("tick")
+		Sfx.buzz(10, 0.2)
 		locked_tap.emit(i)
 		return
 	var tail := false
@@ -263,18 +303,29 @@ func _tap(i: int, end := -1) -> void:
 	var b := state.blocker(i, tail)
 	if not b.is_empty():
 		var dist: int = b[1]
-		anims[i] = {"type": "bounce", "t": 0.0, "dur": 0.22 + dist * 0.04, "dist": dist, "tail": tail}
+		var dur := 0.22 + dist * 0.04
+		anims[i] = {"type": "bounce", "t": 0.0, "dur": dur, "dist": dist, "tail": tail}
 		flashes[b[0]] = 0.45
 		flashes[i] = 0.45
-		shake = 0.35
 		combo = 0
 		var repeated := (last_wrong == i)
 		last_wrong = i
-		Sfx.play("thud")
-		Input.vibrate_handheld(60)
+		# The knock, recoil and shake land when the arrow actually hits the
+		# blocker, so cause and effect read as one physical event.
+		var blocker: int = b[0]
+		var hit_dir := Vector2(a["tail_dir"]) if tail else Vector2(a["dir"])
+		var gen := _gen
+		get_tree().create_timer(dur * 0.5).timeout.connect(func():
+			if gen != _gen:
+				return
+			bumps[blocker] = {"t": 0.0, "dir": hit_dir}
+			shake = 0.0 if Sfx.reduced_motion else 0.3
+			Sfx.play("thud", 1.0, -2.0, 0.05)
+			Sfx.buzz(16, 0.3))
 		wrong_tap.emit(i, repeated)
 		return
 	last_wrong = -1
+	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
 	if chain:
@@ -297,23 +348,38 @@ func _tap(i: int, end := -1) -> void:
 		hint_arrow = -1
 	if tutorial_arrow in gone:
 		tutorial_arrow = -1
+	# Graded juice: longer arrows throw more sparks, ring wider and sound
+	# fuller, so effort and reward line up.
+	var mult := 0.4 if Sfx.reduced_motion else 1.0
 	for g in gone:
-		_burst(g, 10 if g == i else 6)
+		var len_g: int = state.arrows[g]["len"]
+		_burst(g, int((mini(6 + len_g * 2, 22) if g == i else 6) * mult))
 	combo += 1
 	combo_timer = 1.4
 	if combo >= 3:
 		floaters.append({"text": "Combo x%d" % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
 		combo_reached.emit(combo)
-	Sfx.play("chain" if chain else "pop")
+	Sfx.escape(combo - 1, cells, chain)
+	Sfx.buzz(8 + mini(cells, 8) * 2, 0.2 + minf(cells, 8.0) * 0.04)
+	if _locked_count() < unlocks_before:
+		get_tree().create_timer(0.12).timeout.connect(func(): Sfx.play("unlock"))
 	if chain:
-		shake = 0.5
-		Input.vibrate_handheld(30)
+		shake = 0.0 if Sfx.reduced_motion else 0.5
+		Sfx.buzz(30, 0.6)
 	escaped.emit(gone, cells, coins, chain)
 	if state.remaining == 0:
 		locked = true
 		get_tree().create_timer(0.55).timeout.connect(func():
 			reveal = 0.0
 			bloom_sparkles()
+			confetti()
+			var mid := origin + Vector2(state.w, state.h) * cell / 2
+			for k in 3:
+				rings.append({"p": mid, "life": 0.6 + k * 0.2, "max": 0.6 + k * 0.2, "c": Color(accent, 0.7),
+					"r0": cell * 0.5, "r1": maxf(state.w, state.h) * cell * (0.6 + k * 0.25), "w": cell * 0.18})
+			Sfx.play("bloom")
+			Sfx.duck(2.5)
+			Sfx.buzz_win()
 			cleared.emit())
 
 
@@ -332,7 +398,9 @@ func _draw() -> void:
 	var off := Vector2.ZERO
 	if shake > 0:
 		off = Vector2(sin(_time * 70.0), cos(_time * 53.0)) * shake * cell * 0.12
+	_off = off
 	draw_set_transform(off)
+	_draw_progress()
 
 	# Board cells: dots, or the revealed picture once cleared.
 	for y in state.h:
@@ -352,15 +420,23 @@ func _draw() -> void:
 		if state.removed[i] and not anims.has(i):
 			continue
 		_draw_arrow(i)
+	for r in rings:
+		var u: float = 1.0 - r["life"] / r["max"]
+		var e := 1.0 - pow(1.0 - u, 3.0)  # ease out
+		var rc: Color = r["c"]
+		rc.a *= (1.0 - u)
+		draw_arc(r["p"], lerpf(r["r0"], r["r1"], e), 0, TAU, 40, rc, maxf(1.0, r["w"] * (1.0 - u)), true)
 	for p in particles:
 		var c: Color = p["c"]
-		c.a *= p["life"] / p["max"]
+		c.a *= minf(1.0, p["life"] / p["max"] * 1.5)
 		draw_circle(p["p"], p["r"], c)
 	var font := get_theme_default_font()
 	for f in floaters:
 		var c := Color("#FF7A3D")
 		c.a = clampf(f["life"] / 0.5, 0.0, 1.0)
-		var fs := int(cell * 0.45) + 14
+		# Pop in big, settle, then drift up and fade.
+		var pop := 1.0 + 0.5 * clampf((f["life"] - 0.75) / 0.15, 0.0, 1.0)
+		var fs := int((cell * 0.45 + 14) * pop)
 		var tsz := font.get_string_size(f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		var fp: Vector2 = f["p"]
 		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
@@ -481,7 +557,13 @@ func _draw_arrow(i: int) -> void:
 		var t: float = an["t"] / an["dur"]
 		match an["type"]:
 			"escape":
-				s = an["dist"] * t * t
+				# Anticipation: a tiny pull back, then accelerate away.
+				const K := 0.1
+				if t < K:
+					s = -0.14 * sin(PI * t / K)
+				else:
+					var tt := (t - K) / (1.0 - K)
+					s = an["dist"] * tt * tt
 				alpha = 1.0 - clampf((t - 0.55) / 0.45, 0.0, 1.0)
 			"bounce":
 				var peak: float = an["dist"] + 0.28
@@ -489,12 +571,29 @@ func _draw_arrow(i: int) -> void:
 			"pop":
 				alpha = 1.0 - t
 				scale = 1.0 + t * 0.6
+	# Level intro: arrows pop in one after another with a little overshoot.
+	if intro < 1.5:
+		var delay := 0.35 * float(i) / maxf(1.0, state.arrows.size() - 1)
+		var k := clampf((intro - delay) / 0.28, 0.0, 1.0)
+		var back := 1.0 + 2.7 * pow(k - 1.0, 3.0) + 1.7 * pow(k - 1.0, 2.0)  # ease-out-back
+		scale *= back
+		alpha *= k
+	var restore := false
+	if bumps.has(i):
+		var bt: float = bumps[i]["t"] / 0.22
+		var push: Vector2 = bumps[i]["dir"] * cell * 0.13 * sin(PI * bt) * (1.0 - bt * 0.5)
+		draw_set_transform(_off + push)
+		restore = true
 	var col := _arrow_color(i)
 	var locked_now := state.is_locked(i)
 	if locked_now:
 		col = col.lerp(dot, 0.45)
 	col.a *= alpha
 	var width := cell * (0.32 if pal.get("thick", false) else 0.26) * scale
+	if alpha <= 0.01 or width <= 0.5:
+		if restore:
+			draw_set_transform(_off)
+		return
 
 	var u0 := s - (0.42 if n == 1 else 0.0)
 	var u1 := (n - 1) + s
@@ -543,6 +642,34 @@ func _draw_arrow(i: int) -> void:
 		kc.a = alpha
 		draw_circle(mid, cell * 0.3, Color(1, 1, 1, alpha * 0.95))
 		_draw_key(mid, kc)
+	if restore:
+		draw_set_transform(_off)
+
+
+## Thin bar above the board that fills as arrows leave. Progress you can see
+## pulls players toward the finish (goal-gradient effect), and it glows near
+## the end.
+func _draw_progress() -> void:
+	var total := state.arrows.size()
+	if total == 0:
+		return
+	var done := float(total - state.remaining) / total
+	var w := state.w * cell
+	var r := Rect2(origin.x, maxf(2.0, origin.y - 12.0), w, 6.0)
+	draw_rect(r, Color(dot, 0.9))
+	if done > 0.0:
+		var c := accent
+		if done >= 0.8:
+			c = c.lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 8.0))
+		draw_rect(Rect2(r.position, Vector2(w * done, r.size.y)), c)
+
+
+func _locked_count() -> int:
+	var n := 0
+	for j in state.arrows.size():
+		if not state.removed[j] and state.is_locked(j):
+			n += 1
+	return n
 
 
 func _is_key(i: int) -> bool:
