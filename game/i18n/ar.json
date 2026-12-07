@@ -974,5 +974,7 @@
  "Share anonymous play stats": "مشاركة إحصاءات لعب مجهولة الهوية",
  "Stuck on a level? After 2 tries you get a free hint, after 3 an easier start.": "عالق في مرحلة؟ بعد محاولتين تحصل على تلميح مجاني، وبعد ثلاث على بداية أسهل.",
  "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.": "المراحل الصعبة: وقت النظرة محدود، ونفاد القلوب خسارة حقيقية. أكمل بالعملات أو ابدأ من جديد.",
- "Faster win screen and tidier messages.": "شاشة فوز أسرع ورسائل أرتب."
+ "Faster win screen and tidier messages.": "شاشة فوز أسرع ورسائل أرتب.",
+ "Leave this board?": "مغادرة هذه اللوحة؟",
+ "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة."
 }
