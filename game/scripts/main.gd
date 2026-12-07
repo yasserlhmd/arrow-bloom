@@ -9,7 +9,8 @@ const MAGNET_PRICE := 120
 const XRAY_PRICE := 60
 
 var level_no := 1
-var mode := "level"      # "level", "daily", "challenge", "training" or "zen"
+var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
+var free_run: FreeRun    # custom free run: setup screen + run rules (free_run.gd)
 var train_step := 0
 var train_phase := 0
 var zen_mistakes := 0
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_build_shop()
 	_build_play()
 	_build_album()
+	free_run = FreeRun.new(self)
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
@@ -92,9 +94,13 @@ func _ready() -> void:
 			_start_level(clampi(int(h.substr(7)), 1, LevelSource.count()))
 		elif h == "#daily":
 			_start_daily.call_deferred()
+		elif h.begins_with(BoardCode.LINK_PREFIX):
+			(func(): BoardEditor.open_code(self, free_run, h)).call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
-	if not jump and not ("--smoke" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
+		elif h.begins_with(Replay.LINK_PREFIX):
+			_open_replay_link.call_deferred(h)
+	if not jump and not ("--smoke" in args or "--shots" in args or "--shots-free" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
 	if "--render-splash" in args:
 		var r = load("res://tests/render_assets.gd").new()
@@ -104,6 +110,10 @@ func _ready() -> void:
 		var t2 = load("res://tests/shots.gd").new()
 		add_child(t2)
 		t2.run(self, args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots")
+	if "--shots-free" in args:
+		var t4 = load("res://tests/shots.gd").new()
+		add_child(t4)
+		t4.free_run(self, args[args.find("--shots-free") + 1])
 	if "--demo" in args:
 		var t3 = load("res://tests/shots.gd").new()
 		add_child(t3)
@@ -193,7 +203,12 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 
 
 func _show(screen: Control) -> void:
-	for s in [home, map_screen, shop, play, album]:
+	var screens := [home, map_screen, shop, play, album]
+	if free_run:
+		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null]:
+			if extra and is_instance_valid(extra):
+				screens.append(extra)
+	for s in screens:
 		s.visible = (s == screen)
 	overlay.visible = false
 	if screen == home:
@@ -326,10 +341,12 @@ func _zen_cleared() -> void:
 	var msg := "No mistakes, full reward." if zen_mistakes == 0 else "%d mistake%s cost %d coins of this board's reward." % [zen_mistakes, "" if zen_mistakes == 1 else "s", lost]
 	get_tree().create_timer(0.9).timeout.connect(func():
 		Sfx.play("win")
-		_panel("Board cleared", msg, stars, "+%d coins" % got, [
+		var zb := [
 			["Next board", _start_zen, Color("#14B8A6")],
 			["Home", func(): _show(home), null],
-		]))
+		]
+		_add_replay_button(zb, 1)
+		_panel("Board cleared", msg, stars, "+%d coins" % got, zb))
 
 
 # ---------------------------------------------------------------- pause, back button, splash
@@ -351,9 +368,15 @@ func _pause() -> void:
 		buttons.append(["Level map", func():
 			_track_quit()
 			_open_map(), null])
+	if mode == "free":
+		buttons.append(["Change settings", func():
+			_track_quit()
+			free_run.open(), null, "custom"])
 	buttons.append(["Home", func():
 		_track_quit()
 		_show(home), null])
+	if not mode in ["training", "free"] and board.replay and not board.replay.is_empty():
+		buttons.insert(1, ["Clip this moment", func(): ReplayStudio.open(self, board.replay, true), null, "restart"])
 	_panel("Paused", "", -1, "", buttons, box)
 
 
@@ -368,6 +391,8 @@ func _notification(what: int) -> void:
 		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
+	if get_node_or_null("ReplayStudio"):
+		return  # the clip screen closes itself
 	if guide and guide.busy():
 		guide.clear()
 	elif overlay.visible:
@@ -382,8 +407,11 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 
-## In-game splash: the boot image (same art) comes alive as the arrows bloom
-## open, then fades into the home screen. Tap to skip.
+## In-game splash: the boot image (same art) comes alive. The centre pops,
+## eight arrows shoot out one by one, each with a whoosh and a rising note,
+## the bloom lands with a chord, the name drops in letter by letter and the
+## tagline chimes. On the web, browsers keep sound off until the first tap, so
+## the splash waits on a "Tap to start" there. Tap later to skip.
 func _splash() -> void:
 	var sp := Control.new()
 	sp.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -397,7 +425,7 @@ func _splash() -> void:
 	var art := SplashArt.new()
 	art.set_anchors_preset(Control.PRESET_FULL_RECT)
 	art.font = ui_theme.default_font
-	art.t = 0.0
+	art.full = false
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(art)
 	var done := func():
@@ -405,42 +433,145 @@ func _splash() -> void:
 			return
 		sp.set_meta("closing", true)
 		var tw := create_tween()
-		tw.tween_property(sp, "modulate:a", 0.0, 0.35)
+		tw.tween_property(sp, "modulate:a", 0.0, 0.4)
 		tw.tween_callback(sp.queue_free)
+	art.finished.connect(done)
 	sp.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed:
-			done.call())
-	var tw := create_tween()
-	tw.tween_interval(0.15)
-	tw.tween_property(art, "t", 1.0, 1.3)
-	tw.tween_callback(func(): Sfx.play("bloom", 1.0, -8.0))
-	tw.tween_interval(0.5)
-	tw.tween_callback(done)
+			if not art.started:
+				art.start()
+			elif art.k > 0.6:
+				done.call())
+	if OS.has_feature("web"):
+		art.waiting = true   # first tap unlocks audio, then the show starts
+	else:
+		art.start()
 
 
-## The splash picture: the bloom mark, the name and a tagline. Also rendered
-## to art/splash.png for the engine's boot screen (tests/render_assets.gd).
+## The splash picture and its timeline. full = true draws the finished frame
+## (used to render art/splash.png for the engine's boot screen).
 class SplashArt extends Control:
-	var t := 1.0
+	signal finished
+	var full := true
 	var font: Font
+	var waiting := false
+	var started := false
+	var k := 0.0            # seconds since the show started
+	var _fired := {}
+	var _sparks: Array = []
+	const INK := Color("#2B2D42")
+	const CORAL := Color("#FF7A3D")
+	const TITLE := "ARROW BLOOM"
+	const SHOOT := 0.3      # first arrow leaves
+	const GAP := 0.09       # between arrows
+	const LANDED := 1.35    # bloom complete
+	const LETTERS := 1.55
+	const TAG := 2.35
+	const END := 3.3
+
+	func start() -> void:
+		started = true
+		waiting = false
+		k = 0.0
+		Sfx.duck(END + 0.5)
+
+	func _once(key: String) -> bool:
+		if _fired.has(key):
+			return false
+		_fired[key] = true
+		return true
+
+	func _process(delta: float) -> void:
+		queue_redraw()
+		if full or not started:
+			return
+		k += delta
+		if _once("pop"):
+			Sfx.play("pop", 0.5, -2.0, 0.0)
+			Sfx.buzz(12, 0.3)
+		for i in 8:
+			if k >= SHOOT + i * GAP and _once("a%d" % i):
+				Sfx.play("whoosh", 0.9 + i * 0.06, -5.0)
+				Sfx.play("pop", Sfx.step_pitch(i), -4.0, 0.0)
+				Sfx.buzz(6, 0.15)
+		if k >= LANDED and _once("land"):
+			Sfx.play("sting", 1.0, 0.0, 0.0)
+			Sfx.play("bloom", 1.0, -6.0, 0.0)
+			Sfx.buzz_win()
+			var c := _centre()
+			var cols := [INK, CORAL, Color("#22A06B"), Color("#E9B10A")]
+			for n in 46:
+				var a := randf() * TAU
+				var v := Vector2(cos(a), sin(a)) * randf_range(180.0, 520.0)
+				_sparks.append({"p": c, "v": v, "life": randf_range(0.6, 1.1), "c": cols[n % 4], "r": randf_range(4.0, 9.0)})
+		for j in TITLE.length():
+			if TITLE[j] != " " and k >= LETTERS + j * 0.06 and _once("l%d" % j):
+				Sfx.play("click", 1.4 + j * 0.05, -4.0, 0.0)
+		if k >= TAG and _once("tag"):
+			Sfx.play("star", 1.5, -4.0, 0.0)
+		for s in _sparks:
+			s["life"] -= delta
+			s["p"] += s["v"] * delta
+			s["v"] *= 0.93
+			s["v"].y += 220.0 * delta
+		_sparks = _sparks.filter(func(s): return s["life"] > 0)
+		if k >= END and _once("end"):
+			finished.emit()
+
+	func _centre() -> Vector2:
+		return Vector2(size.x / 2, size.y * 0.42)
 
 	func _draw() -> void:
-		var c := Vector2(size.x / 2, size.y * 0.42)
+		var c := _centre()
 		var r := minf(size.x, size.y) * 0.3
-		UiKit.draw_bloom(self, c, r, t, Color("#2B2D42"))
-		if font:
-			var a := clampf((t - 0.55) / 0.45, 0.0, 1.0)
-			var fs := int(size.x * 0.095)
-			var title := "ARROW BLOOM"
-			var ts := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-			draw_string(font, Vector2((size.x - ts.x) / 2, c.y + r * 1.55 + (1.0 - a) * 20.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2B2D42", a))
-			var tag := "Tap. Slide. Bloom."
-			var fs2 := int(size.x * 0.042)
-			var ts2 := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2)
-			draw_string(font, Vector2((size.x - ts2.x) / 2, c.y + r * 1.55 + fs * 1.1), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color("#FF7A3D", a))
+		var kk := 99.0 if full else k
+		if waiting:
+			# Closed bud, gently pulsing, and the prompt.
+			var p := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
+			draw_circle(c, r * 0.17 * p, CORAL)
+			draw_circle(c, r * 0.08 * p, Color("#FFD24A"))
+			_centered("Tap to start", c.y + r * 0.9, int(size.x * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
+			return
+		if not full and not started:
+			return
+		# The centre pops first.
+		var cp := clampf(kk / 0.25, 0.0, 1.0)
+		var ce := 1.0 + 2.7 * pow(cp - 1.0, 3.0) + 1.7 * pow(cp - 1.0, 2.0)
+		draw_circle(c, r * 0.17 * ce, CORAL)
+		draw_circle(c, r * 0.08 * ce, Color("#FFD24A"))
+		# Arrows shoot out; after landing the flower slowly turns and breathes.
+		var tb := clampf((kk - SHOOT) / 1.5, 0.0, 1.0)
+		var clock := maxf(0.0, kk - LANDED) if not full else 0.0
+		UiKit.draw_bloom(self, c, r, tb, INK, clock)
+		# Landing shockwave.
+		if not full and kk >= LANDED and kk < LANDED + 0.8:
+			for n in 2:
+				var u := clampf((kk - LANDED - n * 0.15) / 0.6, 0.0, 1.0)
+				if u > 0.0 and u < 1.0:
+					draw_arc(c, r * (0.3 + u * 1.5), 0, TAU, 64, Color(CORAL, 0.6 * (1.0 - u)), r * 0.06 * (1.0 - u) + 1.0, true)
+		for s in _sparks:
+			draw_circle(s["p"], s["r"] * clampf(s["life"] / 0.5, 0.0, 1.0), s["c"])
+		if not font:
+			return
+		# Name: letters drop in one by one.
+		var fs := int(size.x * 0.095)
+		var base_y := c.y + r * 1.55
+		var total := font.get_string_size(TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var x := (size.x - total) / 2
+		for j in TITLE.length():
+			var ch := TITLE[j]
+			var w := font.get_string_size(TITLE.substr(0, j + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x - font.get_string_size(TITLE.substr(0, j), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var u := clampf((kk - LETTERS - j * 0.06) / 0.3, 0.0, 1.0)
+			if u > 0.0:
+				var e := 1.0 + 2.7 * pow(u - 1.0, 3.0) + 1.7 * pow(u - 1.0, 2.0)
+				draw_string(font, Vector2(x, base_y - (1.0 - e) * 70.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(INK, u))
+			x += w
+		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
+		_centered("Tap. Slide. Bloom.", base_y + fs * 1.1, int(size.x * 0.042), Color(CORAL, ta))
 
-	func _process(_d: float) -> void:
-		queue_redraw()
+	func _centered(t: String, y: float, fs: int, col: Color) -> void:
+		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string(font, Vector2((size.x - ts.x) / 2, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 # ---------------------------------------------------------------- shared widgets
@@ -524,6 +655,29 @@ func _icon_button(kind: String, text: String, cb: Callable, color = null, h := 1
 	return b
 
 
+## Puts an icon beside a button's label (the label moves into the button).
+func _icon_label(b: Button, kind: String, on_accent: bool) -> void:
+	var text := b.text
+	b.text = ""
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 76)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	b.add_child(h)
+	var ink: Color = Color.WHITE if on_accent else pal["button_text"]
+	var ic := UiKit.Icon.new(kind, ink, 36)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", b.get_theme_font_size("font_size"))
+	l.add_theme_color_override("font_color", ink)
+	h.add_child(l)
+
+
 ## Screen header: back button, title, coin pill.
 func _header(title: String, back: Callable) -> Array:
 	var top := HBoxContainer.new()
@@ -574,6 +728,7 @@ var home_play: Button
 var home_play_sub: Label
 var home_daily: Button
 var home_zen: Button
+var home_free: Button
 var home_coin: Array
 var home_streak: Array
 var home_gift: Array
@@ -682,6 +837,8 @@ func _build_home() -> void:
 	modes.add_child(home_daily)
 	home_zen = _icon_button("zen", "Zen mode", _start_zen, Color("#14B8A6"), 110)
 	modes.add_child(home_zen)
+	home_free = _icon_button("custom", "Free run", func(): free_run.open(), FreeRun.ACCENT, 110)
+	modes.add_child(home_free)
 
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 14)
@@ -756,6 +913,7 @@ func _refresh_home() -> void:
 		dl.text = "Daily puzzle"
 	home_daily.disabled = first
 	home_zen.disabled = first
+	home_free.disabled = first
 	info_label.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "0.8")
 
 
@@ -791,6 +949,7 @@ func _claim_gift() -> void:
 
 func _open_more() -> void:
 	_panel("More", "", -1, "", [
+		["Puzzle Hall", func(): free_run.hall.open(), null, "star"],
 		["Friend challenge", _open_challenge, null],
 		["Replay training", func(): _start_training(0), null],
 		["Your stats", _open_stats, null],
@@ -1164,6 +1323,7 @@ func _build_play() -> void:
 	board.offset_top = 236
 	board.offset_bottom = -250
 	play.add_child(board)
+	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
@@ -1290,6 +1450,7 @@ func _level_key() -> String:
 		"challenge": return "challenge-%d" % challenge_code
 		"training": return "training-%d" % (train_step + 1)
 		"zen": return "zen-%d" % _zen_no()
+		"free": return "free"
 	return str(level_no)
 
 
@@ -1347,17 +1508,24 @@ func _start_board(l: Dictionary, title: String) -> void:
 		"level", "training": Sfx.set_mood(Sfx.mood_for_album((n - 1) / LevelSource.ALBUM_SIZE) if mode == "level" else 0)
 		"daily": Sfx.set_mood(_today_seed() % Sfx.MOODS.size())
 		"zen": Sfx.set_mood(1)
+		"free": Sfx.set_mood(2 % Sfx.MOODS.size())
 		_: Sfx.set_mood(challenge_code % Sfx.MOODS.size())
 	Analytics.track("level_start", {"level": _level_key()})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
+	_replay_meta(title)
 	title_label.text = title
-	var calm := mode == "training" or mode == "zen"
-	hearts_view.visible = not calm
-	mistakes_label.visible = mode == "zen"
+	var calm := mode == "training" or mode == "zen" or mode == "free"
+	var free_hearts := mode == "free" and free_run.has_hearts()
+	hearts_view.visible = not calm or free_hearts
+	mistakes_label.visible = mode == "zen" or (mode == "free" and not free_hearts)
 	boosters_row.visible = not calm
 	undo_btn.visible = not calm
 	coach.visible = calm
+	if mode == "free":
+		free_run.setup_play()
+	else:
+		free_run.hide_play()
 	_refresh_hud()
 	_show(play)
 	hint_btn.scale = Vector2.ONE
@@ -1366,6 +1534,9 @@ func _start_board(l: Dictionary, title: String) -> void:
 		return
 	if mode == "zen":
 		coach.text = "Zen: no hearts. A wrong tap arms the arrow: it leaves by itself later, for no coins."
+		return
+	if mode == "free":
+		_teach(l, 0)
 		return
 	if mode == "level" and n == 1 and not _trained():
 		_toast("Tap an arrow whose path is clear")
@@ -1460,10 +1631,15 @@ func _open_legend() -> void:
 func _refresh_hud() -> void:
 	coins_label.text = str(Save.coins() + earned)
 	_fit_pill(play_coin)
-	progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
-	mistakes_label.text = "Mistakes: %d" % zen_mistakes
+	progress_pill.label_override = ""
+	if mode == "free" and free_run.infinite():
+		progress_pill.label_override = free_run.progress_text()
+		progress_pill.set_progress(free_run.cleared % 10, 10)
+	else:
+		progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
+	mistakes_label.text = "Mistakes: %d" % (free_run.mistakes if mode == "free" else zen_mistakes)
 	hint_btn.text = "Hint (%d)" % Save.hints() if Save.hints() > 0 else "Hint · %d" % HINT_PRICE
-	if mode == "training":
+	if mode == "training" or mode == "free":
 		hint_btn.text = "Hint (free)"
 	magnet_btn.text = "Magnet (%d)" % Save.item("magnets") if Save.item("magnets") > 0 else "Magnet · %d" % MAGNET_PRICE
 	xray_btn.text = "X-ray (%d)" % Save.item("xrays") if Save.item("xrays") > 0 else "X-ray · %d" % XRAY_PRICE
@@ -1492,8 +1668,10 @@ func _process(delta: float) -> void:
 func _use_hint() -> void:
 	if board.locked:
 		return
-	if mode == "training":
+	if mode == "training" or mode == "free":
 		board.show_hint()
+		if mode == "free":
+			free_run.on_hint()
 		return
 	if Save.hints() > 0:
 		Save.data["hints"] = Save.hints() - 1
@@ -1524,6 +1702,11 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 	if mode == "training":
 		_train_wrong(arrow)
 		return
+	if mode == "free" and free_run.on_wrong(repeated):
+		if not repeated:
+			Sfx.play("heart", 1.2, -6.0)
+		_refresh_hud()
+		return
 	if mode == "zen":
 		if not repeated:
 			zen_mistakes += 1
@@ -1539,7 +1722,7 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 	hearts_view.lose(hearts)
 	can_undo = true
 	undo_btn.disabled = false
-	if hearts > 0:
+	if hearts > 0 and undo_btn.visible:
 		guide.tip("undo", "Mis-tap?", "Undo gives the heart back. Your first undo in each level is free.", undo_btn)
 	get_tree().create_timer(0.18).timeout.connect(func(): Sfx.play("heart", 1.0, -3.0))
 	Analytics.track("wrong_tap", {"level": _level_key()})
@@ -1549,6 +1732,9 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 		board.locked = true
 		Sfx.play("lose")
 		Analytics.track("level_lose", {"level": _level_key(), "left": board.state.remaining, "time": elapsed})
+		if mode == "free":
+			get_tree().create_timer(0.4).timeout.connect(free_run.finish.bind(true))
+			return
 		get_tree().create_timer(0.4).timeout.connect(_show_lose)
 
 
@@ -1558,6 +1744,11 @@ func _on_escaped(ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
 	undo_btn.disabled = true
 	if mode == "training":
 		_train_escaped(ids)
+		_refresh_hud()
+		return
+	if mode == "free":
+		# Free run pays no coins (Infinite would be a coin farm); it scores.
+		free_run.on_escaped(ids)
 		_refresh_hud()
 		return
 	if tutorial_steps >= 0 and mode == "level" and level_no == 1:
@@ -1612,6 +1803,7 @@ func _restart() -> void:
 		"challenge": _start_challenge(challenge_code)
 		"training": _start_training(train_step)
 		"zen": _start_zen()
+		"free": free_run.start(false)
 		_: _start_level(level_no)
 
 
@@ -1622,6 +1814,9 @@ func _on_cleared() -> void:
 		return
 	if mode == "zen":
 		_zen_cleared()
+		return
+	if mode == "free":
+		get_tree().create_timer(0.9).timeout.connect(free_run.finish)
 		return
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := 10 + (5 if hearts_lost == 0 else 0)
@@ -1671,6 +1866,7 @@ func _on_cleared() -> void:
 				["New challenge", func(): _start_challenge(randi_range(100000, 999999)), null],
 				["Menu", func(): _show(home), null],
 			]
+	_add_replay_button(buttons, mini(1, buttons.size()))
 	earned += bonus
 	Save.add_coins(earned)
 	Save.save()
@@ -1705,6 +1901,39 @@ func _streak_milestone(r: Dictionary, bonus: int) -> void:
 		Sfx.buzz_win()
 		_panel("%d-day streak!" % days, "You have played the daily puzzle %d days in a row. Streak freezes cover a missed day: you hold %d." % [days, Save.freezes()], -1, extra,
 			[["Menu", func(): _show(home), Color("#FF7A3D")]], flame))
+
+
+# ---------------------------------------------------------------- replays (replay*.gd)
+
+## What a replay link needs to rebuild this board.
+func _replay_meta(title: String) -> void:
+	if not board.replay:
+		return
+	var r := board.replay
+	r.title = title
+	r.mode = mode
+	r.max_hearts = MAX_HEARTS
+	match mode:
+		"level": r.source = {"kind": "level", "n": level_no}
+		"daily": r.source = {"kind": "daily", "seed": _today_seed()}
+		"challenge": r.source = {"kind": "challenge", "code": challenge_code}
+		"zen": r.source = {"kind": "zen", "n": _zen_no()}
+		_: r.source = {}
+
+
+func _add_replay_button(buttons: Array, at: int, text := "Replay & share") -> void:
+	if board.replay == null or board.replay.is_empty() or mode in ["training", "free"]:
+		return
+	var r := board.replay
+	buttons.insert(clampi(at, 0, buttons.size()), [text, func(): ReplayStudio.open(self, r), null, "restart"])
+
+
+func _open_replay_link(h: String) -> void:
+	var r := Replay.decode(h)
+	if r == null:
+		_toast("That replay link doesn't work")
+		return
+	ReplayStudio.open(self, r, false, true)
 
 
 # ---------------------------------------------------------------- share
@@ -2122,6 +2351,7 @@ func _show_lose() -> void:
 				_spend_earned(CONTINUE_PRICE)
 			_revive(), null])
 	buttons.append(["Restart (free)", _restart, null])
+	_add_replay_button(buttons, buttons.size(), "See what happened")
 	_panel("Out of hearts", "That arrow was blocked. Keep going?", -1, "", buttons)
 
 
@@ -2140,6 +2370,8 @@ func _undo() -> void:
 	undo_btn.disabled = true
 	hearts = mini(MAX_HEARTS, hearts + 1)
 	hearts_lost = maxi(0, hearts_lost - 1)
+	if board.replay:
+		board.replay.add(elapsed, Replay.UNDO)
 	board.last_wrong = -1
 	board.locked = false
 	overlay.visible = false
@@ -2154,6 +2386,8 @@ func _revive() -> void:
 	overlay.visible = false
 	hearts = 1
 	board.locked = false
+	if board.replay:
+		board.replay.add(elapsed, Replay.REVIVE)
 	_refresh_hud()
 
 
@@ -2192,6 +2426,8 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 		v.add_child(custom)
 	for b in buttons:
 		var btn := _button(b[0], b[1], 30)
+		if b.size() > 3:
+			_icon_label(btn, b[3], b[2] != null)
 		if b[2] is Dictionary:
 			# Theme swatch: the button shows the theme's own colours.
 			for st in ["normal", "hover", "pressed"]:

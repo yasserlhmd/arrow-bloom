@@ -224,6 +224,97 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.6), c + Vector2(r * 0.9, -r * 0.2), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.9, -r * 0.2)]), col)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.05), Vector2(r * 0.9, r * 0.5)), col)
 			ci.draw_line(c + Vector2(r * 0.7, -r * 0.2), c + Vector2(r * 0.7, r * 0.5), col, w * 0.7)
+		"custom":
+			# Three sliders: free run settings.
+			for k in 3:
+				var y := c.y + (k - 1) * r * 0.62
+				ci.draw_line(Vector2(c.x - r * 0.8, y), Vector2(c.x + r * 0.8, y), col, w)
+				var kx: float = c.x + [-0.35, 0.4, -0.05][k] * r
+				ci.draw_circle(Vector2(kx, y), r * 0.2, col)
+		"infinite":
+			var pts := PackedVector2Array()
+			for i in 41:
+				var a := i * TAU / 40.0
+				var den := 1.0 + sin(a) * sin(a)
+				pts.append(c + Vector2(cos(a) / den, sin(a) * cos(a) / den) * r * 0.95)
+			ci.draw_polyline(pts, col, w * 1.2, true)
+		"flag":
+			# Finite: a finish flag.
+			ci.draw_line(c + Vector2(-r * 0.55, -r * 0.8), c + Vector2(-r * 0.55, r * 0.85), col, w)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, -r * 0.78), c + Vector2(r * 0.75, -r * 0.45), c + Vector2(-r * 0.5, -r * 0.1)]), col)
+		"plus":
+			ci.draw_line(c + Vector2(-r * 0.6, 0), c + Vector2(r * 0.6, 0), col, w * 1.3)
+			ci.draw_line(c + Vector2(0, -r * 0.6), c + Vector2(0, r * 0.6), col, w * 1.3)
+		"minus":
+			ci.draw_line(c + Vector2(-r * 0.6, 0), c + Vector2(r * 0.6, 0), col, w * 1.3)
+		"grid":
+			var g := r * 0.75
+			ci.draw_rect(Rect2(c - Vector2(g, g), Vector2(g, g) * 2), col, false, w)
+			for k in [-1.0, 1.0]:
+				ci.draw_line(c + Vector2(k * g / 3.0, -g), c + Vector2(k * g / 3.0, g), col, w * 0.7)
+				ci.draw_line(c + Vector2(-g, k * g / 3.0), c + Vector2(g, k * g / 3.0), col, w * 0.7)
+		"width", "height":
+			var dv := Vector2(1, 0) if kind == "width" else Vector2(0, 1)
+			var a := c - dv * r * 0.8
+			var b := c + dv * r * 0.8
+			ci.draw_line(a, b, col, w)
+			var pv := dv.orthogonal()
+			for e in [[a, -dv], [b, dv]]:
+				var tip: Vector2 = e[0]
+				var fd: Vector2 = e[1]
+				ci.draw_colored_polygon(PackedVector2Array([tip + fd * r * 0.15, tip - fd * r * 0.3 + pv * r * 0.3, tip - fd * r * 0.3 - pv * r * 0.3]), col)
+		"arrow", "length":
+			# A bent arrow, like the pieces on the board.
+			var pts := PackedVector2Array([c + Vector2(-r * 0.7, r * 0.6), c + Vector2(-r * 0.7, -r * 0.1), c + Vector2(r * 0.35, -r * 0.1)])
+			ci.draw_polyline(pts, col, w * 1.2, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.8, -r * 0.1), c + Vector2(r * 0.3, -r * 0.45), c + Vector2(r * 0.3, r * 0.25)]), col)
+			if kind == "length":
+				ci.draw_line(c + Vector2(-r * 0.7, r * 0.85), c + Vector2(r * 0.8, r * 0.85), Color(col, 0.6), w * 0.6)
+		"twoway":
+			ci.draw_line(c + Vector2(-r * 0.4, 0), c + Vector2(r * 0.4, 0), col, w * 1.2)
+			for s in [-1.0, 1.0]:
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(s * r * 0.85, 0), c + Vector2(s * r * 0.35, -r * 0.4), c + Vector2(s * r * 0.35, r * 0.4)]), col)
+		"chain":
+			for s in [-1.0, 1.0]:
+				ci.draw_arc(c + Vector2(s * r * 0.3, 0), r * 0.38, 0, TAU, 20, col, w, true)
+		"heart":
+			ci.draw_circle(c + Vector2(-r * 0.32, -r * 0.18), r * 0.38, col)
+			ci.draw_circle(c + Vector2(r * 0.32, -r * 0.18), r * 0.38, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.68, -r * 0.05), c + Vector2(r * 0.68, -r * 0.05), c + Vector2(0, r * 0.75)]), col)
+		"dice":
+			ci.draw_rect(Rect2(c - Vector2(r * 0.7, r * 0.7), Vector2(r * 1.4, r * 1.4)), col)
+			for p in [Vector2(-0.35, -0.35), Vector2(0, 0), Vector2(0.35, 0.35)]:
+				ci.draw_circle(c + p * r, r * 0.13, Color(0, 0, 0, 0.4))
+		"restart":
+			ci.draw_arc(c, r * 0.6, -PI * 0.35, PI * 1.45, 24, col, w * 1.1, true)
+			var tip := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * r * 0.6
+			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(r * 0.3, -r * 0.05), tip + Vector2(-r * 0.15, -r * 0.35), tip + Vector2(-r * 0.05, r * 0.25)]), col)
+		"erase":
+			ci.draw_line(c + Vector2(-r * 0.55, -r * 0.55), c + Vector2(r * 0.55, r * 0.55), col, w * 1.3)
+			ci.draw_line(c + Vector2(r * 0.55, -r * 0.55), c + Vector2(-r * 0.55, r * 0.55), col, w * 1.3)
+		"undo":
+			ci.draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.5, -PI * 0.5, PI * 0.6, 18, col, w * 1.1, true)
+			ci.draw_line(c + Vector2(r * 0.1, -r * 0.4), c + Vector2(-r * 0.45, -r * 0.4), col, w * 1.1)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.4), c + Vector2(-r * 0.35, -r * 0.72), c + Vector2(-r * 0.35, -r * 0.08)]), col)
+		"share":
+			var nodes := [c + Vector2(r * 0.5, -r * 0.55), c + Vector2(-r * 0.5, 0), c + Vector2(r * 0.5, r * 0.55)]
+			ci.draw_line(nodes[0], nodes[1], col, w)
+			ci.draw_line(nodes[1], nodes[2], col, w)
+			for n in nodes:
+				ci.draw_circle(n, r * 0.24, col)
+		"pencil":
+			var a := c + Vector2(r * 0.6, -r * 0.6)
+			var b := c + Vector2(-r * 0.45, r * 0.45)
+			ci.draw_line(a, b, col, r * 0.36)
+			ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-r * 0.18, -r * 0.18), b + Vector2(r * 0.18, r * 0.18), c + Vector2(-r * 0.75, r * 0.75)]), col)
+		"inbox":
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.1), Vector2(r * 1.5, r * 0.8)), col)
+			ci.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(0, r * 0.15), col, w * 1.1)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.35), c + Vector2(-r * 0.32, 0), c + Vector2(r * 0.32, 0)]), col)
+		"target":
+			ci.draw_arc(c, r * 0.75, 0, TAU, 28, col, w, true)
+			ci.draw_arc(c, r * 0.42, 0, TAU, 20, col, w, true)
+			ci.draw_circle(c, r * 0.14, col)
 		_:
 			ci.draw_circle(c, r * 0.5, col)
 
@@ -294,6 +385,7 @@ class ProgressPill extends Control:
 	var font: Font
 	var fmt := "%d arrow%s left"   # or "won" style, see set_text_fn
 	var won_style := false
+	var label_override := ""  # shown instead of the count when set (Infinite free run)
 	var _shown := 0.0
 	var _time := 0.0
 
@@ -329,6 +421,8 @@ class ProgressPill extends Control:
 		if font:
 			var left := total - done
 			var txt := "%d of %d won" % [done, total] if won_style else "%d arrow%s left" % [left, "" if left == 1 else "s"]
+			if label_override != "":
+				txt = label_override
 			var fs := int(h * 0.5)
 			var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			var p := Vector2((size.x - ts.x) / 2, r.position.y + h / 2 + fs * 0.36)

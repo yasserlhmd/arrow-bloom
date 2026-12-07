@@ -50,6 +50,10 @@ func run(main) -> void:
 			print("FAIL album name level ", n, ": ", nm)
 	failures += await _round7(main)
 	failures += await _round8(main)
+	failures += await _replays(main)
+	failures += await _free_run(main)
+	failures += await _editor(main)
+	failures += await _hall(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -226,7 +230,420 @@ func _round8(main) -> int:
 		f += 1
 		print("FAIL mute button")
 	main._toggle_mute()
+	# The splash runs its whole timeline (sounds included) without errors.
+	main._splash()
+	var art = main.get_child(main.get_child_count() - 1).get_child(1)
+	art._process(0.0)
+	for step in 40:
+		art._process(0.1)
+	if not art._fired.has("end"):
+		f += 1
+		print("FAIL splash timeline")
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
+	return f
+
+
+func _replays(main) -> int:
+	var t = load("res://tests/replay_test.gd").new()
+	add_child(t)
+	var f: int = await t.run(main)
+	t.queue_free()
+	return f
+
+
+## Custom free run: settings screen, Finite board, Infinite refills, hearts.
+func _free_run(main) -> int:
+	var f := 0
+	var saved: Dictionary = Save.data.duplicate(true)
+	var fr: FreeRun = main.free_run
+	if not FreeRun.available():
+		print("free run skipped: no live Rust core")
+		return 0
+	fr.open()
+	if not fr.screen.visible or main.home.visible:
+		f += 1
+		print("FAIL free run screen not shown")
+	fr._surprise()
+	# Finite, every special type, Expert: the board follows the settings.
+	fr.settings.merge({"width": 8, "height": 10, "arrows": 24, "length": 1, "two_way": true, "chain": true,
+		"coin": true, "lock": true, "difficulty": 3, "infinite": false, "hearts": false}, true)
+	fr.start(true)
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	if main.mode != "free" or s.w != 8 or s.h != 10 or s.arrows.size() != 24:
+		f += 1
+		print("FAIL free run finite board ", main.mode, " ", s.w, "x", s.h, " arrows ", s.arrows.size())
+	var guard := 0
+	while s.remaining > 0 and guard < 500:
+		guard += 1
+		var h := s.best_hint()
+		if h < 0:
+			break
+		b.anims.erase(h)
+		b._tap(h)
+	if s.remaining != 0:
+		f += 1
+		print("FAIL free run finite board not cleared, left ", s.remaining)
+	# Infinite: the count stays up, new arrows start blocked, never stuck.
+	fr.settings.merge({"width": 7, "height": 9, "arrows": 16, "difficulty": 2, "infinite": true, "lock": true, "chain": false}, true)
+	fr.start(true)
+	b = main.board
+	s = b.state
+	var start_n := s.remaining
+	var blocked_spawns := 0
+	var spawns := 0
+	for step in 80:
+		var before := s.arrows.size()
+		var h := s.best_hint()
+		if h < 0:
+			f += 1
+			print("FAIL infinite board stuck at step ", step)
+			break
+		b.anims.erase(h)
+		b._tap(h)
+		for j in range(before, s.arrows.size()):
+			spawns += 1
+			if not s.is_free(j):
+				blocked_spawns += 1
+	if spawns < 70 or blocked_spawns != spawns:
+		f += 1
+		print("FAIL infinite spawns ", spawns, " blocked ", blocked_spawns)
+	if s.remaining < start_n - 2 or fr.cleared < 80:
+		f += 1
+		print("FAIL infinite count ", s.remaining, " of ", start_n, " cleared ", fr.cleared)
+	main._refresh_hud()
+	if not main.progress_pill.label_override.begins_with("Cleared"):
+		f += 1
+		print("FAIL infinite progress label")
+	fr.finish()
+	if fr.best() < 80:
+		f += 1
+		print("FAIL infinite best not saved ", fr.best())
+	main.overlay.visible = false
+	# Hearts on: three different blocked taps end the run.
+	fr.settings["hearts"] = true
+	fr.settings["infinite"] = false
+	fr.start(true)
+	b = main.board
+	s = b.state
+	var wrongs := 0
+	for i in s.arrows.size():
+		if wrongs < 3 and not s.removed[i] and not s.is_free(i) and not s.is_locked(i):
+			b.anims.clear()
+			b._tap(i)
+			wrongs += 1
+	if wrongs == 3 and (main.hearts != 0 or not b.locked):
+		f += 1
+		print("FAIL free run hearts ", main.hearts)
+	# Restart replays the same board.
+	fr.settings["hearts"] = false
+	fr.start(true)
+	var first: Array = main.board.level["arrows"].duplicate(true)
+	main._restart()
+	if JSON.stringify(first) != JSON.stringify(main.board.level["arrows"]):
+		f += 1
+		print("FAIL free run restart changed the board")
+	main.overlay.visible = false
+	main._show(main.home)
+	Save.data = saved
+	Save.save()
+	print("free run ok: infinite spawns ", spawns, " all blocked")
+	return f
+
+
+## Level editor: draw, loop detection, codes, beat-before-share, friend boards.
+func _editor(main) -> int:
+	var f := 0
+	var saved: Dictionary = Save.data.duplicate(true)
+	var fr: FreeRun = main.free_run
+	fr.open_editor()
+	var ed: BoardEditor = fr.editor
+	ed.clear()
+	ed.w = 6
+	ed.h = 6
+	# Two arrows facing each other can never leave.
+	ed.add_path([Vector2i(0, 0), Vector2i(1, 0)])
+	ed.add_path([Vector2i(3, 0), Vector2i(2, 0)])
+	if ed.result["ok"] or ed.result["stuck"].size() != 2 or not ed.share_btn.disabled:
+		f += 1
+		print("FAIL editor loop not caught ", ed.result)
+	# Flip one: now both can leave.
+	ed.tool = "flip"
+	ed.tap_cell(Vector2i(3, 0))
+	if not ed.result["ok"]:
+		f += 1
+		print("FAIL editor flip ", ed.arrows)
+	# An arrow pointing into its own body is refused.
+	var n := ed.arrows.size()
+	ed.add_path([Vector2i(0, 3), Vector2i(0, 2), Vector2i(1, 2), Vector2i(1, 3), Vector2i(1, 4), Vector2i(0, 4)])
+	if ed.arrows.size() != n + 1:
+		f += 1
+		print("FAIL editor path ")
+	ed.add_path([Vector2i(3, 3), Vector2i(4, 3), Vector2i(4, 4), Vector2i(3, 4)])
+	if ed.arrows.size() != n + 2:
+		f += 1
+		print("FAIL editor U-turn arrow")
+	ed.add_path([Vector2i(5, 1), Vector2i(5, 2), Vector2i(4, 2), Vector2i(4, 1), Vector2i(3, 1), Vector2i(3, 2)])
+	# One-cell arrow, turned; type and lock tools; undo.
+	ed.tool = "draw"
+	ed.tap_cell(Vector2i(5, 5))
+	ed.tap_cell(Vector2i(5, 5))
+	var one: Dictionary = ed.arrows[ed._occupant(Vector2i(5, 5))]
+	if one["dir"] != "Down":
+		f += 1
+		print("FAIL editor turn ", one)
+	ed.tool = "type"
+	ed.tap_cell(Vector2i(0, 0))
+	ed.tool = "lock"
+	ed.tap_cell(Vector2i(5, 5))
+	ed.tap_cell(Vector2i(3, 0))
+	if ed.arrows[ed._occupant(Vector2i(5, 5))].get("key", null) == null:
+		f += 1
+		print("FAIL editor lock")
+	var before := JSON.stringify(_norm(ed.arrows))
+	ed.tool = "erase"
+	ed.tap_cell(Vector2i(3, 0))
+	if ed.arrows[ed._occupant(Vector2i(5, 5))].get("key", null) != null:
+		f += 1
+		print("FAIL erasing the key should drop the lock")
+	ed.undo()
+	if JSON.stringify(_norm(ed.arrows)) != before:
+		f += 1
+		print("FAIL editor undo")
+	# Codes round-trip exactly, including every arrow type, and damage is caught.
+	var lvls := [ed.level()]
+	if FreeRun.available():
+		fr.settings.merge({"two_way": true, "chain": true, "coin": true, "lock": true, "width": 12, "height": 14}, true)
+		var p := fr.params()
+		p["arrows"] = 60
+		lvls.append(LevelSource.custom_board(p))
+	for l in lvls:
+		var code := BoardCode.encode(l)
+		var back := BoardCode.decode("Try this: " + main.SHARE_URL + BoardCode.LINK_PREFIX + code)
+		if back.is_empty() or JSON.stringify(_norm(back["arrows"])) != JSON.stringify(_norm(l["arrows"])):
+			f += 1
+			print("FAIL board code round trip ", code)
+		var bad := code.substr(0, 10) + ("A" if code[10] != "A" else "B") + code.substr(11)
+		if not BoardCode.decode(bad).is_empty():
+			f += 1
+			print("FAIL damaged code accepted")
+	# Codes for the server test (server/tests/test_hall.py).
+	var out_path := OS.get_environment("HALL_CODES_OUT")
+	if out_path != "":
+		var rows := []
+		for l in lvls:
+			rows.append({"code": BoardCode.encode(l), "arrows": l["arrows"].size(), "waves": BoardCode.check(l)["waves"]})
+		var loop := BoardCode.make_level(5, 5, [
+			{"cells": [[0, 0], [1, 0]], "dir": "Right"}, {"cells": [[3, 0], [2, 0]], "dir": "Left"}])
+		rows.append({"code": BoardCode.encode(loop), "arrows": 2, "waves": null, "stuck": true})
+		var fo := FileAccess.open(out_path, FileAccess.WRITE)
+		fo.store_string(JSON.stringify(rows))
+		fo.close()
+	# Share only after the creator beats it.
+	ed._changed()
+	if not ed.result["ok"] or not ed.share_btn.disabled:
+		f += 1
+		print("FAIL share should wait for a win ", ed.result)
+	ed.test_play()
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	var guard := 0
+	while s.remaining > 0 and guard < 200:
+		guard += 1
+		var h := s.best_hint()
+		if h < 0:
+			break
+		b.anims.erase(h)
+		b._tap(h)
+	await get_tree().create_timer(1.6).timeout
+	if s.remaining != 0 or ed.beaten_code != BoardCode.encode(ed.level()):
+		f += 1
+		print("FAIL test play win not recorded")
+	main.overlay.visible = false
+	fr.open_editor()
+	if ed.share_btn.disabled:
+		f += 1
+		print("FAIL share still locked after beating it")
+	ed.share()
+	main.overlay.visible = false
+	# A friend opens the code and plays the same board.
+	if not BoardEditor.open_code(main, fr, BoardCode.encode(ed.level())) or main.board.state.arrows.size() != ed.arrows.size():
+		f += 1
+		print("FAIL friend board")
+	if BoardEditor.open_code(main, fr, "nonsense"):
+		f += 1
+		print("FAIL nonsense code opened")
+	main.overlay.visible = false
+	main._show(main.home)
+	Save.data = saved
+	Save.save()
+	print("editor ok")
+	return f
+
+
+func _norm(arrows: Array) -> Array:
+	var out := []
+	for a in arrows:
+		out.append(FreeRun._clean(a))
+	return out
+
+
+## In-memory stand-in for server/modules/hall.lua (same replies).
+class FakeHall extends RefCounted:
+	var online := true
+	var me := "me"
+	var now := 1765000000
+	var boards := {}   # id -> record
+	var stats := {}    # id -> {player: stat}
+
+	func hall_rpc(id: String, p: Dictionary) -> Dictionary:
+		await Engine.get_main_loop().process_frame
+		match id:
+			"hall_publish":
+				var l := BoardCode.decode(p["code"])
+				if l.is_empty() or not BoardCode.check(l)["ok"]:
+					return {"error": "invalid board"}
+				var bid := str(p["code"]).sha256_text().substr(0, 12)
+				if boards.has(bid):
+					return {"id": bid, "existed": true}
+				boards[bid] = {"code": p["code"], "name": p["name"], "by": p.get("by", "P"), "by_id": me, "t": now}
+				return {"id": bid}
+			"hall_stat":
+				var st: Dictionary = stats.get(p["id"], {}).get(me, {})
+				if p.get("played", false):
+					st["p"] = int(st.get("p", 0)) + 1
+				if p.get("won", false):
+					if int(st.get("w", 0)) == 0 and int(st.get("p", 0)) <= 1:
+						st["f"] = true
+					st["w"] = int(st.get("w", 0)) + 1
+				if p.has("liked"):
+					st["l"] = p["liked"]
+				if p.get("reported", false):
+					st["r"] = true
+				if p.get("shared", false):
+					st["sh"] = int(st.get("sh", 0)) + 1
+				st["t"] = now
+				if not stats.has(p["id"]):
+					stats[p["id"]] = {}
+				stats[p["id"]][me] = st
+				return {"ok": true}
+			"hall_list":
+				var out := []
+				for bid in boards:
+					var it: Dictionary = boards[bid].duplicate()
+					it["id"] = bid
+					var agg := HallRank.summarize(stats.get(bid, {}))
+					agg["week"] = HallRank.week_id(now)
+					agg["wk"] = HallRank.summarize(stats.get(bid, {}), now - 7 * 86400)
+					it["agg"] = agg
+					it["mine"] = stats.get(bid, {}).get(me, null)
+					out.append(it)
+				return {"boards": out, "now": now}
+		return {"error": "unknown rpc"}
+
+
+## Puzzle Hall: ranking rules, publish, play, like, report, classics.
+func _hall(main) -> int:
+	var f := 0
+	var saved: Dictionary = Save.data.duplicate(true)
+	var now := 1765000000
+	# Ranking: a sweet-spot board beats a too-easy and an impossible one.
+	var mk := func(id: String, players: int, fin: int, first: int, likes: int, reports := 0, age_days := 1, by := "a"):
+		var agg := {"players": players, "plays": players + fin, "finishers": fin, "first_try": first, "likes": likes,
+			"reports": reports, "replays": fin, "shares": 0}
+		var wk := agg.duplicate()
+		agg["week"] = HallRank.week_id(now)
+		agg["wk"] = wk
+		return {"id": id, "t": now - age_days * 86400, "by_id": by, "agg": agg}
+	var items := [
+		mk.call("sweet", 40, 30, 8, 14, 0, 20, "ann"),
+		mk.call("easy", 40, 40, 40, 4, 0, 20, "bob"),
+		mk.call("wall", 40, 2, 0, 3, 0, 20, "bob"),
+		mk.call("bad", 40, 30, 8, 14, 3, 20, "cat"),
+		mk.call("fresh", 3, 2, 1, 1, 0, 0, "dan"),
+	]
+	var fame := HallRank.hall_of_fame(items)
+	if fame.is_empty() or fame[0] != "sweet" or "bad" in fame or "fresh" in fame:
+		f += 1
+		print("FAIL hall of fame order ", fame)
+	if fame.find("easy") < 0 or fame.find("wall") < 0 or fame.find("easy") < fame.find("sweet"):
+		f += 1
+		print("FAIL fame should rank sweet over easy ", fame)
+	var newest := HallRank.newest(items, now)
+	if newest.is_empty() or newest[0] != "fresh" or "bad" in newest:
+		f += 1
+		print("FAIL newest ", newest)
+	var tr := HallRank.trending(items, now)
+	if tr.is_empty() or tr[0] != "sweet":
+		f += 1
+		print("FAIL trending ", tr)
+	items[3]["agg"]["reviewed"] = true
+	if not "bad" in HallRank.hall_of_fame(items):
+		f += 1
+		print("FAIL reviewed board should come back")
+	var bd := HallRank.badges(items)
+	if bd.get("ann", "") != "Top creator" or bd.has("dan"):
+		f += 1
+		print("FAIL badges ", bd)
+	# Publish from the editor, then play it from the Hall.
+	var fr: FreeRun = main.free_run
+	var fake := FakeHall.new()
+	fr.hall.backend = fake
+	fr.open_editor()
+	var ed: BoardEditor = fr.editor
+	ed.clear()
+	ed.w = 5
+	ed.h = 5
+	ed.add_path([Vector2i(0, 0), Vector2i(1, 0)])
+	ed.add_path([Vector2i(0, 2), Vector2i(0, 1)])
+	ed.add_path([Vector2i(4, 4), Vector2i(3, 4), Vector2i(3, 3)])
+	var r: Dictionary = await fr.hall.publish(ed.level(), "Tiny")
+	if r.has("error") or fake.boards.size() != 1:
+		f += 1
+		print("FAIL hall publish ", r)
+	var loop := BoardCode.make_level(5, 5, [{"cells": [[0, 0], [1, 0]], "dir": "Right"}, {"cells": [[3, 0], [2, 0]], "dir": "Left"}])
+	if not (await fr.hall.publish(loop, "Loop")).has("error"):
+		f += 1
+		print("FAIL unsolvable board published")
+	fr.hall.open(2)
+	await fr.hall.refresh()
+	var ids := fr.hall.section_ids()
+	if ids.size() != 1:
+		f += 1
+		print("FAIL hall New list ", ids)
+	else:
+		fr.hall.play_hall(ids[0])
+		await get_tree().process_frame
+		var b: BoardView = main.board
+		var s: PuzzleState = b.state
+		var guard := 0
+		while s.remaining > 0 and guard < 50:
+			guard += 1
+			var h := s.best_hint()
+			b.anims.erase(h)
+			b._tap(h)
+		await get_tree().create_timer(1.6).timeout
+		await get_tree().process_frame
+		var st: Dictionary = fake.stats.get(ids[0], {}).get("me", {})
+		if int(st.get("p", 0)) != 1 or int(st.get("w", 0)) != 1 or not st.get("f", false):
+			f += 1
+			print("FAIL hall play stats ", st)
+		await fr.hall.record(ids[0], {"liked": true})
+		await fr.hall.record(ids[0], {"reported": true})
+		if not fake.stats[ids[0]]["me"].get("l", false) or not fake.stats[ids[0]]["me"].get("r", false):
+			f += 1
+			print("FAIL like/report")
+	main.overlay.visible = false
+	# Classics work offline.
+	fr.hall.backend = null
+	fr.hall.open()
+	if fr.hall.tab != 3 or fr.hall.classics().size() < PuzzleHall.CLASSIC_DAYS:
+		f += 1
+		print("FAIL classics ", fr.hall.classics().size())
+	main._show(main.home)
+	Save.data = saved
+	Save.save()
+	print("hall ok")
 	return f

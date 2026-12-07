@@ -26,6 +26,8 @@ var _music_cache := {}      # mood index -> AudioStreamWAV
 var _music_queue: Array = []  # moods waiting to render
 var mood := 0               # the mood that should be playing
 
+var hush := false       # a replay is skipping ahead or plays muted
+var replaying := false  # a replay is playing: no vibration
 var enabled := true:
 	set(v):
 		enabled = v
@@ -102,6 +104,8 @@ func _ready() -> void:
 	_streams["star"] = _bell(1046.5, 0.5, 0.26, [1.0, 0.6, 0.25, 0.1], 6.0)
 	# Picture bloom: a quick shimmer of high pentatonic notes.
 	_streams["bloom"] = _seq([[1046.5, 0.05], [1174.66, 0.05], [1318.51, 0.05], [1567.98, 0.05], [1760.0, 0.05], [2093.0, 0.5]], 0.16, [1.0, 0.3], 6.0)
+	# Splash sting: a bright rising arpeggio that rings into a held chord.
+	_streams["sting"] = _seq([[261.63, 0.07], [392.0, 0.07], [523.25, 0.07], [659.25, 0.07], [783.99, 0.07], [1046.5, 1.2]], 0.26, [1.0, 0.55, 0.3, 0.12], 2.6)
 	# Key opens a lock: tick plus a chime.
 	_streams["unlock"] = _seq([[1318.51, 0.05], [1975.53, 0.3]], 0.22, [1.0, 0.4], 9.0)
 	# UI tap.
@@ -141,7 +145,7 @@ func _store(key: String, v) -> void:
 
 ## Play a sound. pitch is a ratio (1.0 = as made), vol in dB.
 func play(name: String, pitch := 1.0, vol := 0.0, drift := 0.02) -> void:
-	if not enabled or not _streams.has(name):
+	if not enabled or hush or not _streams.has(name):
 		return
 	var p := _free_player()
 	p.stream = _streams[name]
@@ -183,14 +187,14 @@ func _free_player() -> AudioStreamPlayer:
 ## Light, graded vibration. strength 0..1. Positive moments get rounder, longer
 ## pulses than mistakes, so the hand learns "good" as the stronger feeling.
 func buzz(ms: int, strength := 0.5) -> void:
-	if not haptics:
+	if not haptics or replaying:
 		return
 	Input.vibrate_handheld(ms, clampf(strength, 0.05, 1.0))
 
 
 ## A short celebratory pattern: three pulses that grow.
 func buzz_win() -> void:
-	if not haptics:
+	if not haptics or replaying:
 		return
 	buzz(18, 0.35)
 	get_tree().create_timer(0.11).timeout.connect(func(): buzz(24, 0.55))

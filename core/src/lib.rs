@@ -11,8 +11,10 @@
 //! removal order so every level is solvable by construction.
 
 pub mod bots;
+pub mod custom;
 pub mod difficulty;
 pub mod generator;
+pub mod gif;
 pub mod pack;
 pub mod rng;
 pub mod shapes;
