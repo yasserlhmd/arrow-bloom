@@ -171,6 +171,7 @@ func _draw() -> void:
 			draw_circle(p, r, ink)
 			draw_circle(p, r - 6, ink.lightened(0.12))
 			_text(str(n), p + Vector2(0, 11), 32, panel)
+			_peak_mark(n, p, r)
 			var s: int = int(stars.get(str(n), 0))
 			for k in 3:
 				var sp := p + Vector2((k - 1) * 26, r + 10 - (6 if k == 1 else 0))
@@ -187,6 +188,7 @@ func _draw() -> void:
 			draw_circle(p, r, Color("#FF7A3D"))
 			draw_circle(p, r - 7, Color("#FF8F5C"))
 			_text(str(n), p + Vector2(0, 13), 38, Color.WHITE)
+			_peak_mark(n, p, r)
 			# "You are here" marker bobbing above the node.
 			var bob := sin(_time * 3.0) * 6.0
 			var m := p + Vector2(0, -r - 52 + bob)
@@ -202,6 +204,24 @@ func _draw() -> void:
 			draw_circle(p, r * 0.88 - 5, Color(dot, 1.0))
 			UiKit.draw_icon(self, "lock", p + Vector2(0, -6), 22.0, Color(ink, 0.35))
 			_text(str(n), p + Vector2(0, 30), 18, Color(ink, 0.4))
+			_peak_mark(n, p, r * 0.88)
+
+
+## Hard levels wear a flame badge on the map (two for Super hard), so a
+## tough board never comes as a surprise.
+func _peak_mark(n: int, p: Vector2, r: float) -> void:
+	var b := LevelSource.beat(n)
+	if b != "hard" and b != "super_hard":
+		return
+	var c := p + Vector2(r * 0.78, -r * 0.78)
+	var col := Color("#E5484D") if b == "super_hard" else Color("#FF7A3D")
+	draw_circle(c, 20.0, Color.WHITE)
+	draw_circle(c, 17.0, col)
+	UiKit.draw_icon(self, "flame", c, 12.0, Color.WHITE)
+	if b == "super_hard":
+		draw_circle(c + Vector2(20, -8), 11.0, Color.WHITE)
+		draw_circle(c + Vector2(20, -8), 9.0, col)
+		UiKit.draw_icon(self, "flame", c + Vector2(20, -8), 7.0, Color.WHITE)
 
 
 func _text(t: String, at: Vector2, fs: int, col: Color) -> void:

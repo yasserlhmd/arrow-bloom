@@ -208,7 +208,7 @@ pub fn arrangement_solvable(width: i32, height: i32, arrows: &[Arrow]) -> bool {
         mask: Vec::new(),
         arrows: arrows.to_vec(),
         difficulty: 0.0,
-        stats: Default::default(),
+        stats: Default::default(), tags: Vec::new(),
     };
     solve(&tmp).is_some()
 }

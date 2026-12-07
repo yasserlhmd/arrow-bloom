@@ -947,5 +947,14 @@
  "Text size": "حجم النص",
  "Normal": "عادي",
  "Large": "كبير",
- "Larger": "أكبر"
+ "Larger": "أكبر",
+ "Super hard": "صعب جدًا",
+ "Hard level": "مستوى صعب",
+ "Super hard level": "مستوى صعب جدًا",
+ "Hard level beaten!": "تغلّبت على المستوى الصعب!",
+ "Super hard level beaten!": "تغلّبت على المستوى الصعب جدًا!",
+ "Bonus for a tough board: +%d coins.": "مكافأة اللوحة الصعبة: +%d عملة.",
+ "Take your time. Win for +%d bonus coins.": "خذ وقتك. اربح لتحصل على +%d عملة إضافية.",
+ "Levels now grow as you play: bigger boards, long winding snakes and spirals.": "المراحل تكبر كلما لعبت: لوحات أكبر وثعابين طويلة متعرجة ولوالب.",
+ "Every 5th level is Hard and every 10th is Super hard, with bonus coins. An easy level comes right after.": "كل مرحلة خامسة صعبة وكل عاشرة صعبة جدًا، مع عملات إضافية. وبعدها مباشرة مرحلة سهلة."
 }
