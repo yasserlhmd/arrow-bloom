@@ -19,8 +19,12 @@ const MUSIC_DB := -15.0
 
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
-var _music: AudioStreamPlayer
+var _music: AudioStreamPlayer       # the player that is (or will be) audible
+var _music_old: AudioStreamPlayer   # the other one, fading out on a switch
 var _music_job := {}        # in-progress music render, spread over frames
+var _music_cache := {}      # mood index -> AudioStreamWAV
+var _music_queue: Array = []  # moods waiting to render
+var mood := 0               # the mood that should be playing
 
 var enabled := true:
 	set(v):
@@ -85,8 +89,10 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = MUSIC_DB
 	add_child(_music)
+	_music_old = AudioStreamPlayer.new()
+	add_child(_music_old)
 	if not OS.get_cmdline_user_args().has("--smoke"):
-		_start_music_render()
+		set_mood(0)
 
 
 func _store(key: String, v) -> void:
@@ -177,40 +183,116 @@ func _apply_music() -> void:
 		_music.volume_db = -40.0
 		_music.play()
 		create_tween().tween_property(_music, "volume_db", MUSIC_DB, 2.5)
-	elif not music_on and _music.playing:
+	elif not music_on:
 		_music.stop()
+		_music_old.stop()
 
 
-## A 32-second loop: eight soft seventh chords with slow swells, plus sparse
-## pentatonic bell notes. Rendered a slice per frame (pad, then bells, then
-## packing to 16-bit) so start-up and the first screens stay smooth.
-func _start_music_render() -> void:
-	var secs := 32.0
+## Each album has a musical mood. The first time a mood is needed it renders
+## in the background while the current one keeps playing, then they
+## cross-fade.
+## MIDI notes; chords low to high. secs must equal 8 x chord length.
+const MOODS := [
+	{"name": "Bright", "secs": 32.0, "seed": 7, "gap": [1.4, 3.4], "echo": 0.0, "shine": 0.18,
+		"chords": [[48, 55, 59, 64], [45, 52, 55, 60], [41, 48, 52, 57], [43, 50, 52, 59],
+			[40, 47, 50, 55], [45, 52, 55, 60], [38, 45, 48, 53], [43, 50, 53, 55]],
+		"bells": [72, 74, 76, 79, 81, 84, 86, 88]},
+	{"name": "Night", "secs": 40.0, "seed": 11, "gap": [2.6, 5.0], "echo": 0.35, "shine": 0.08,
+		"chords": [[45, 52, 55, 60], [41, 48, 52, 57], [48, 55, 59, 64], [43, 50, 52, 59],
+			[45, 52, 55, 60], [38, 45, 48, 53], [41, 48, 52, 57], [40, 47, 50, 55]],
+		"bells": [69, 72, 74, 76, 79, 81, 84]},
+	{"name": "Water", "secs": 32.0, "seed": 23, "gap": [0.8, 2.2], "echo": 0.45, "shine": 0.14,
+		"chords": [[48, 55, 59, 64], [48, 54, 57, 62], [48, 55, 59, 64], [48, 54, 57, 62],
+			[45, 52, 55, 60], [47, 54, 57, 62], [48, 55, 59, 64], [50, 54, 57, 62]],
+		"bells": [74, 76, 78, 81, 83, 86, 88]},
+	{"name": "Snow", "secs": 40.0, "seed": 31, "gap": [1.8, 4.0], "echo": 0.3, "shine": 0.1,
+		"chords": [[38, 45, 48, 53], [43, 50, 52, 57], [38, 45, 48, 53], [43, 50, 52, 59],
+			[41, 48, 52, 57], [40, 47, 50, 55], [38, 45, 48, 53], [48, 55, 59, 64]],
+		"bells": [74, 76, 77, 79, 81, 84, 86]},
+	{"name": "Warm", "secs": 32.0, "seed": 43, "gap": [1.2, 3.0], "echo": 0.0, "shine": 0.24,
+		"chords": [[41, 48, 52, 57], [48, 55, 59, 64], [38, 45, 48, 53], [45, 52, 55, 60],
+			[46, 53, 57, 62], [41, 48, 52, 57], [43, 50, 53, 55], [48, 52, 55, 60]],
+		"bells": [72, 74, 77, 79, 81, 84, 86]},
+]
+## Album index (LevelSource.ALBUMS order) -> mood.
+const ALBUM_MOODS := [0, 4, 2, 4, 0, 1, 4, 3, 2, 4, 3, 2, 1, 4, 0]
+
+
+func mood_for_album(album: int) -> int:
+	return ALBUM_MOODS[album % ALBUM_MOODS.size()]
+
+
+func set_mood(m: int) -> void:
+	m = clampi(m, 0, MOODS.size() - 1)
+	mood = m
+	if _music_cache.has(m):
+		_switch_to(_music_cache[m])
+		return
+	if _music_job.get("mood", -1) == m or m in _music_queue:
+		return
+	_music_queue.push_front(m)
+	if _music_job.is_empty():
+		_start_music_render(_music_queue.pop_front())
+
+
+func _switch_to(stream: AudioStreamWAV) -> void:
+	if _music.stream == stream:
+		_apply_music()
+		return
+	if _music.stream == null or not _music.playing:
+		_music.stream = stream
+		_apply_music()
+		return
+	# Cross-fade: the current player becomes the old one and fades out.
+	var tmp := _music_old
+	_music_old = _music
+	_music = tmp
+	_music.stream = stream
+	if not music_on:
+		return
+	_music.volume_db = -40.0
+	_music.play()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_music, "volume_db", MUSIC_DB, 2.0)
+	tw.tween_property(_music_old, "volume_db", -40.0, 2.0)
+	tw.chain().tween_callback(_music_old.stop)
+
+
+## One mood's loop: eight soft seventh chords with slow swells, plus sparse
+## pentatonic bell notes (with an optional echo). Rendered a slice per frame
+## (pad, then bells, then packing to 16-bit) so play stays smooth.
+func _start_music_render(m: int) -> void:
+	var md: Dictionary = MOODS[m]
+	var secs: float = md["secs"]
 	var n := int(RATE * secs)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
-	# Cmaj7, Am7, Fmaj7, G6, Em7, Am7, Dm7, Gsus (MIDI notes, low to high).
-	var chords := [[48, 55, 59, 64], [45, 52, 55, 60], [41, 48, 52, 57], [43, 50, 52, 59],
-		[40, 47, 50, 55], [45, 52, 55, 60], [38, 45, 48, 53], [43, 50, 53, 55]]
+	var chords: Array = md["chords"]
 	var freqs := []
 	for c in chords:
 		var fs := PackedFloat32Array()
-		for m in c:
+		for note in c:
 			# Round so every partial fits a whole number of cycles in the
 			# loop: the wrap point is then seamless.
-			var f := roundf(440.0 * pow(2.0, (m - 69) / 12.0) * secs) / secs
+			var f := roundf(440.0 * pow(2.0, (note - 69) / 12.0) * secs) / secs
 			fs.append(TAU * f)
 		freqs.append(fs)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
+	rng.seed = md["seed"]
 	var bells := []
-	var pent := [72, 74, 76, 79, 81, 84, 86, 88]
+	var pent: Array = md["bells"]
+	var gap: Array = md["gap"]
+	var echo: float = md["echo"]
 	var t := 0.5
 	while t < secs - 1.0:
-		bells.append([int(t * RATE), TAU * 440.0 * pow(2.0, (pent[rng.randi() % pent.size()] - 69) / 12.0), rng.randf_range(0.05, 0.1)])
-		t += rng.randf_range(1.4, 3.4)
-	_music_job = {"phase": 0, "buf": buf, "n": n, "i": 0, "freqs": freqs, "bells": bells,
-		"bi": 0, "chord_len": secs / chords.size(), "bytes": PackedByteArray()}
+		var w := TAU * 440.0 * pow(2.0, (pent[rng.randi() % pent.size()] - 69) / 12.0)
+		var v := rng.randf_range(0.05, 0.1)
+		bells.append([int(t * RATE), w, v])
+		if echo > 0.0:
+			bells.append([int((t + 0.36) * RATE), w, v * echo])
+		t += rng.randf_range(gap[0], gap[1])
+	_music_job = {"mood": m, "phase": 0, "buf": buf, "n": n, "i": 0, "freqs": freqs, "bells": bells,
+		"bi": 0, "chord_len": secs / chords.size(), "shine": md["shine"], "bytes": PackedByteArray()}
 	set_process(true)
 
 
@@ -229,17 +311,18 @@ func _process(_delta: float) -> void:
 			var clen: float = j["chord_len"]
 			var freqs: Array = j["freqs"]
 			var nc := freqs.size()
+			var shine: float = j["shine"]
 			for i in range(start, end):
 				var t := float(i) / RATE
 				var ci := int(t / clen)
 				var local := fmod(t, clen) / clen
 				# Each chord swells over 1.5 chord lengths, so neighbours
 				# cross-fade and the pad never drops out or clicks.
-				var s := _pad(freqs[ci % nc], (local + 0.25) / 1.5, t)
+				var s := _pad(freqs[ci % nc], (local + 0.25) / 1.5, t, shine)
 				if local < 0.25:
-					s += _pad(freqs[(ci - 1 + nc) % nc], (local + 1.25) / 1.5, t)
+					s += _pad(freqs[(ci - 1 + nc) % nc], (local + 1.25) / 1.5, t, shine)
 				elif local > 0.75:
-					s += _pad(freqs[(ci + 1) % nc], (local - 0.75) / 1.5, t)
+					s += _pad(freqs[(ci + 1) % nc], (local - 0.75) / 1.5, t, shine)
 				buf[i] = s
 			j["i"] = end
 			if end >= n:
@@ -281,17 +364,21 @@ func _process(_delta: float) -> void:
 				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 				wav.loop_begin = 0
 				wav.loop_end = n
-				_music.stream = wav
+				var m: int = j["mood"]
+				_music_cache[m] = wav
 				_music_job = {}
-				_apply_music()
+				if m == mood:
+					_switch_to(wav)
+				if not _music_queue.is_empty():
+					_start_music_render(_music_queue.pop_front())
 
 
-func _pad(w: PackedFloat32Array, u: float, t: float) -> float:
+func _pad(w: PackedFloat32Array, u: float, t: float, shine: float) -> float:
 	var env := sin(PI * u)
 	env *= env * 0.05
 	var s := 0.0
 	for k in 4:
-		s += sin(w[k] * t) + 0.18 * sin(w[k] * 2.0 * t)
+		s += sin(w[k] * t) + shine * sin(w[k] * 2.0 * t)
 	return s * env
 
 
