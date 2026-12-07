@@ -281,6 +281,7 @@ func _stepper(key: String, icon: String, text: String, lo: int, hi: int) -> Cont
 		var bi := UiKit.Icon.new("minus" if d < 0 else "plus", main.pal["button_text"], 30)
 		bi.position = Vector2(23, 17)
 		b.add_child(bi)
+		UiKit.center_in_parent(bi)
 		if d < 0:
 			row.add_child(b)
 			var val: Label = main._label("", 30)

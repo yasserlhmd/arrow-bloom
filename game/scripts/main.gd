@@ -812,6 +812,7 @@ func _header(title: String, back: Callable) -> Array:
 	ic.position = Vector2(20, 14)
 	ic.size = Vector2(36, 36)
 	bb.add_child(ic)
+	UiKit.center_in_parent(ic)
 	top.add_child(bb)
 	var t := _label(title, 40)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -832,6 +833,7 @@ func _sound_button() -> Button:
 	ic.position = Vector2(15, 15)
 	ic.size = Vector2(34, 34)
 	b.add_child(ic)
+	UiKit.center_in_parent(ic)
 	sound_icons.append(ic)
 	return b
 
@@ -897,6 +899,7 @@ func _build_home() -> void:
 	var gi := UiKit.Icon.new("gear", pal["button_text"], 34)
 	gi.position = Vector2(15, 15)
 	gear.add_child(gi)
+	UiKit.center_in_parent(gi)
 	top.add_child(gear)
 
 	var s1 := Control.new()
@@ -1274,6 +1277,7 @@ func _shop_card(icon: String, title: String, desc: String, price_text: String, c
 	var ic := UiKit.Icon.new(icon, col, 56)
 	ic.position = Vector2(14, 14)
 	badge.add_child(ic)
+	UiKit.center_in_parent(ic)
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1416,6 +1420,7 @@ func _build_play() -> void:
 	pi.position = Vector2(15, 13)
 	pi.size = Vector2(30, 30)
 	menu_btn.add_child(pi)
+	UiKit.center_in_parent(pi)
 	top.add_child(menu_btn)
 	help_btn = _button("?", _open_legend, 26)
 	help_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1424,8 +1429,8 @@ func _build_play() -> void:
 	var snd := _sound_button()
 	snd.custom_minimum_size = Vector2(56, 56)
 	for c in snd.get_children():
-		c.position = Vector2(12, 12)
 		c.size = Vector2(32, 32)
+		UiKit.center_in_parent(c)
 	top.add_child(snd)
 
 	var mid := HBoxContainer.new()
@@ -2618,7 +2623,7 @@ func _show_lose() -> void:
 		buttons.append([_undo_label() + tr(": take back that tap"), _undo, Color("#F59E0B")])
 	buttons.append([tr("Watch ad: +1 heart"), func(): _fake_ad(func(): _revive()), Color("#22A06B")])
 	if Save.coins() + earned >= CONTINUE_PRICE:
-		buttons.append(["+1 heart for %d coins" % CONTINUE_PRICE, func():
+		buttons.append([tr("+1 heart for %d coins") % CONTINUE_PRICE, func():
 			if Save.coins() >= CONTINUE_PRICE:
 				Save.spend(CONTINUE_PRICE)
 			else:

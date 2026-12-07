@@ -99,6 +99,7 @@ func _build() -> Control:
 			var bi := UiKit.Icon.new("minus" if d < 0 else "plus", main.pal["button_text"], 26)
 			bi.position = Vector2(19, 16)
 			b.add_child(bi)
+			UiKit.center_in_parent(bi)
 			if d < 0:
 				sz.add_child(b)
 				var l: Label = main._label("", 28)
