@@ -1661,7 +1661,7 @@ func _build_play() -> void:
 	board.auto_escaped.connect(_on_auto_escaped)
 	board.combo_reached.connect(func(n):
 		combos_hit += 1
-		earned += Balance.i("rewards.combo", 1)
+		earned += Perf.combo_coins(n)
 		Sfx.play("coin")
 		_refresh_hud())
 	board.zoomed.connect(_on_zoomed)
@@ -2533,7 +2533,7 @@ func _on_cleared() -> void:
 	var msg := tr("Board cleared")
 	if peak_bonus > 0:
 		title = tr("Super hard level beaten!") if level_peak == "super_hard" else tr("Hard level beaten!")
-		msg = tr("Bonus for a tough board: +%d coins.") % peak_bonus
+		msg = tr("Bonus for a tough board: +%d coins.") % peak_bonus if mode != "level" else ""
 	if picture:
 		msg = tr("You revealed the %s!") % _shape_title(shape)
 		if new_picture:
@@ -2574,9 +2574,23 @@ func _on_cleared() -> void:
 				[tr("New challenge"), func(): _start_challenge(randi_range(100000, 999999)), null],
 				["Menu", func(): _show(home), null],
 			]
+	var tally: Control = null
 	if not perf.is_empty():
-		msg += "\n" + Perf.line(perf)
 		Analytics.track("perf_bonus", {"level": _level_key(), "score": perf["total"], "coins": perf["coins"], "time": int(elapsed)})
+		var rows := []
+		if earned > 0:
+			rows.append([tr("Arrows and combos"), "+%d" % earned, "coin"])
+		var clear := bonus - peak_bonus - int(perf["coins"])
+		rows.append([tr("Board cleared") if hearts_lost > 0 else tr("Flawless clear"), "+%d" % clear, "coin"])
+		if peak_bonus > 0:
+			rows.append([_peak_name(level_peak), "+%d" % peak_bonus, "coin"])
+		rows.append([tr("Time %s") % Perf.time_text(elapsed), "%d/%d" % [perf["speed"], int(Balance.f("perf.w_speed", 40))], "pts"])
+		rows.append([tr("Mistakes: %d") % hearts_lost, "%d/%d" % [perf["clean"], int(Balance.f("perf.w_clean", 35))], "pts"])
+		rows.append([tr("Help used: %d") % aids_used, "%d/%d" % [perf["solo"], int(Balance.f("perf.w_solo", 15))], "pts"])
+		rows.append([tr("Combos: %d") % combos_hit, "%d/%d" % [perf["combo"], int(Balance.f("perf.w_combo", 10))], "pts"])
+		rows.append([tr("%s play") % Perf.grade(int(perf["total"])), "+%d" % int(perf["coins"]), "coin"])
+		tally = Perf.Tally.new(rows, earned + bonus, ui_theme.default_font, _ink())
+		tally.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_add_replay_button(buttons, mini(1, buttons.size()))
 	earned += bonus
 	Save.add_coins(earned)
@@ -2586,7 +2600,10 @@ func _on_cleared() -> void:
 	_refresh_hud()
 	get_tree().create_timer(WIN_PANEL_DELAY).timeout.connect(func():
 		Sfx.play("win")
-		_panel(title, msg, stars, tr("+%d coins") % earned_now, buttons))
+		if tally:
+			_panel(title, msg, stars, "", buttons, tally)
+		else:
+			_panel(title, msg, stars, tr("+%d coins") % earned_now, buttons))
 
 
 ## Every mode keeps time (stats only for now): last and best seconds per board.

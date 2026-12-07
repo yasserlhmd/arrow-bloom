@@ -953,7 +953,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	combo += 1
 	combo_timer = 1.4
 	if combo >= 3:
-		floaters.append({"text": tr("Combo x%d") % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
+		floaters.append({"text": tr("Combo x%d") % combo + "  +%d" % Perf.combo_coins(combo), "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
 		combo_reached.emit(combo)
 	Sfx.escape(combo - 1, cells, chain)
 	Sfx.buzz(8 + mini(cells, 8) * 2, 0.2 + minf(cells, 8.0) * 0.04)

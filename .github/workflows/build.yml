@@ -69,6 +69,8 @@ jobs:
           python3 server/tests/test_hall.py /tmp/hall_codes.json
       - name: Feedback server module (Lua, mock Nakama)
         run: python3 server/tests/test_feedback.py
+      - name: Purchases and Delete my data server module (Lua, mock Nakama)
+        run: python3 server/tests/test_iap.py
 
   web:
     name: Web build
