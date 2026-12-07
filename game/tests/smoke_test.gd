@@ -51,6 +51,7 @@ func run(main) -> void:
 	failures += await _round7(main)
 	failures += await _round8(main)
 	failures += await _replays(main)
+	failures += await _academy(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
 	failures += await _hall(main)
@@ -243,6 +244,14 @@ func _round8(main) -> int:
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
+	return f
+
+
+func _academy(main) -> int:
+	var t = load("res://tests/academy_test.gd").new()
+	add_child(t)
+	var f: int = await t.run(main)
+	t.queue_free()
 	return f
 
 

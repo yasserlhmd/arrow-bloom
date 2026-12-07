@@ -11,6 +11,7 @@ const XRAY_PRICE := 60
 var level_no := 1
 var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
 var free_run: FreeRun    # custom free run: setup screen + run rules (free_run.gd)
+var academy: Academy     # lessons and practice for advanced techniques (academy.gd)
 var train_step := 0
 var train_phase := 0
 var zen_mistakes := 0
@@ -78,6 +79,7 @@ func _ready() -> void:
 	_build_play()
 	_build_album()
 	free_run = FreeRun.new(self)
+	academy = Academy.new(self)
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
@@ -119,7 +121,7 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
@@ -129,6 +131,10 @@ func _ready() -> void:
 		var mt = load("res://tests/mp_test.gd").new()
 		add_child(mt)
 		mt.run(self, args)
+	if "--academy-shots" in args:
+		var ash = load("res://tests/academy_shots.gd").new()
+		add_child(ash)
+		ash.run(self, args[args.find("--academy-shots") + 1])
 	if "--render-splash" in args:
 		var r = load("res://tests/render_assets.gd").new()
 		add_child(r)
@@ -296,7 +302,7 @@ func close_online() -> void:
 func _show(screen: Control) -> void:
 	var screens := [home, map_screen, shop, play, album]
 	if free_run:
-		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null]:
+		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null, academy.screen if academy else null]:
 			if extra and is_instance_valid(extra):
 				screens.append(extra)
 	for s in screens:
@@ -869,6 +875,8 @@ var home_play_sub: Label
 var home_daily: Button
 var home_zen: Button
 var home_free: Button
+var home_academy: Button
+var home_academy_dot: Control
 var home_coin: Array
 var home_streak: Array
 var home_gift: Array
@@ -980,6 +988,17 @@ func _build_home() -> void:
 	modes.add_child(home_zen)
 	home_free = _icon_button("custom", tr("Free run"), func(): free_run.open(), FreeRun.ACCENT, 110)
 	modes.add_child(home_free)
+	home_academy = _icon_button("school", tr("Academy"), func(): academy.open(), Academy.ACCENT, 110)
+	modes.add_child(home_academy)
+	home_academy_dot = Panel.new()
+	var dot_sb := StyleBoxFlat.new()
+	dot_sb.bg_color = UiKit.CORAL
+	dot_sb.set_corner_radius_all(9)
+	home_academy_dot.add_theme_stylebox_override("panel", dot_sb)
+	home_academy_dot.size = Vector2(18, 18)
+	home_academy_dot.position = Vector2(12, 12)
+	home_academy_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_academy.add_child(home_academy_dot)
 	# Online play: a slim full-width bar (icon beside the label) keeps the
 	# home screen within one phone screen.
 	var friends_btn := _button("", open_online, 26)
@@ -1037,6 +1056,8 @@ func _greeting() -> String:
 
 
 func _refresh_home() -> void:
+	if home_academy_dot:
+		home_academy_dot.visible = academy.has_news() and _trained()
 	var n := mini(int(Save.data["level"]), LevelSource.count())
 	var first := not _trained()
 	greet.text = tr("Welcome!") if first else _greeting()
@@ -1739,6 +1760,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	Analytics.track("level_start", {"level": _level_key()})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
+	if mode != "training" and mode != "free":
+		academy.on_board(l, board.state)
 	_replay_meta(title)
 	title_label.text = title
 	var calm := mode == "training" or mode == "zen" or mode == "free"
@@ -1966,6 +1989,7 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 		if mode == "free":
 			get_tree().create_timer(0.4).timeout.connect(free_run.finish.bind(true))
 			return
+		academy.note_fail(_level_key(), arrow, false)
 		get_tree().create_timer(0.4).timeout.connect(_show_lose)
 
 
@@ -2650,6 +2674,8 @@ func _show_lose() -> void:
 			_revive(), null])
 	buttons.append([tr("Restart (free)"), _restart, null])
 	_add_replay_button(buttons, buttons.size(), tr("See what happened"))
+	if academy.fails_for(_level_key()) >= Academy.FAILS_FOR_HELP:
+		buttons.insert(0, [tr("Why did I lose?"), academy.explain_loss, Academy.ACCENT, "school"])
 	_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, "", buttons)
 
 

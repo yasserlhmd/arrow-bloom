@@ -9,6 +9,13 @@ for f in sorted(glob.glob("game/scripts/**/*.gd", recursive=True)):
     for n, line in enumerate(open(f, encoding="utf-8"), 1):
         for m in LIT.finditer(line):
             keys.setdefault(json.loads('"' + m.group(1) + '"'), f"{f}:{n}")
+# Academy lesson text (English source in the lesson file).
+for lj in sorted(glob.glob("game/academy/*.json")):
+    for s in json.load(open(lj, encoding="utf-8")):
+        for k in ("name", "sub", "ex"):
+            keys.setdefault(s[k], f"{lj}:{s['id']}")
+        for st in s["steps"]:
+            keys.setdefault(st["t"], f"{lj}:{s['id']}")
 bad = 0
 for lf in sorted(glob.glob("game/i18n/*.json")):
     tr = json.load(open(lf, encoding="utf-8"))
