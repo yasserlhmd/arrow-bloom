@@ -63,7 +63,7 @@ func open() -> void:
 	main.add_child(screen)
 	main.move_child(screen, main.play.get_index() + 1)
 	main._show(screen)
-	main._fit_pill.call_deferred(_coin)
+	_fit_coin.call_deferred()
 	_changed(false)
 
 
@@ -445,6 +445,23 @@ func share() -> void:
 	field.select_all_on_focus = true
 	field.add_theme_font_size_override("font_size", 20)
 	box.add_child(field)
+	var name_field := LineEdit.new()
+	name_field.placeholder_text = "Board name (for the Puzzle Hall)"
+	name_field.max_length = 40
+	name_field.add_theme_font_size_override("font_size", 22)
+	box.add_child(name_field)
+	var publisher := func():
+		if not fr.hall.online():
+			main._toast("The Puzzle Hall needs an internet connection")
+			return
+		var title := name_field.text.strip_edges()
+		if title == "":
+			title = "%s's board" % fr.hall.creator_name()
+		var r: Dictionary = await fr.hall.publish(level(), title)
+		if r.has("error"):
+			main._toast("Couldn't publish: %s" % str(r["error"]))
+		else:
+			main._toast("Already in the Hall" if r.get("existed", false) else "Published! Find it under New in the Puzzle Hall")
 	var sharer := func():
 		if OS.has_feature("web"):
 			JavaScriptBridge.eval("""(function(t){ if (navigator.share) { navigator.share({text: t}).catch(function(){}); }
@@ -453,6 +470,7 @@ func share() -> void:
 		main._toast("Link copied. Send it to a friend")
 	main._panel("Share your board", "Your friend opens the link, or pastes the code in Free run > Friend's board.", -1, "", [
 		["Share link", sharer, UiKit.CORAL, "share"],
+		["Publish to Puzzle Hall", publisher, null, "star"],
 		["Copy code only", func():
 			DisplayServer.clipboard_set(code)
 			main._toast("Code copied"), null, "custom"],
@@ -487,6 +505,11 @@ static func open_code(m: Node, f: FreeRun, text: String) -> bool:
 	Analytics.track("board_opened", {"arrows": l["arrows"].size()})
 	f.play_board(l, "Friend's board · %d arrows" % l["arrows"].size(), false)
 	return true
+
+
+func _fit_coin() -> void:
+	if not _coin.is_empty() and is_instance_valid(_coin[0]):
+		main._fit_pill(_coin)
 
 
 ## The editor's board view: draws like the game board, but taps edit it.
