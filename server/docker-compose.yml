@@ -1,0 +1,69 @@
+# Arrow Bloom game server: Postgres + Nakama + Caddy (HTTPS).
+# Started by cloud-init on the droplet; values come from server/.env.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nakama
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nakama"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  nakama:
+    image: heroiclabs/nakama:3.42.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        DB="postgres:${PG_PASSWORD}@postgres:5432/nakama?sslmode=disable"
+        /nakama/nakama migrate up --database.address "$$DB"
+        exec /nakama/nakama --config /nakama/data/nakama.yml \
+          --database.address "$$DB" \
+          --session.encryption_key "${SESSION_KEY}" \
+          --session.refresh_encryption_key "${REFRESH_KEY}" \
+          --runtime.http_key "${HTTP_KEY}" \
+          --console.username admin \
+          --console.password "${CONSOLE_PASSWORD}" \
+          --console.signing_key "${CONSOLE_KEY}" \
+          --runtime.env "ALLOW_TEST_PURCHASES=${ALLOW_TEST_PURCHASES:-true}" \
+          --runtime.env "LINK_REWARD=${LINK_REWARD:-100}"
+    volumes:
+      - ./nakama.yml:/nakama/data/nakama.yml:ro
+      - ./modules:/nakama/data/modules:ro
+    ports:
+      - "127.0.0.1:7350:7350"
+      - "127.0.0.1:7351:7351"
+    healthcheck:
+      test: ["CMD", "/nakama/nakama", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["https"]
+    depends_on: [nakama]
+    environment:
+      NAKAMA_HOST: ${NAKAMA_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "7351:7351"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+volumes:
+  pgdata:
+  caddydata:

@@ -1,0 +1,11 @@
+# HTTPS in front of Nakama. NAKAMA_HOST is a domain or <ip-with-dashes>.sslip.io;
+# Caddy gets the certificate from Let's Encrypt by itself.
+{$NAKAMA_HOST} {
+	encode gzip
+	reverse_proxy nakama:7350
+}
+
+# Admin console (password in /opt/arrow-bloom/server/.env on the droplet).
+{$NAKAMA_HOST}:7351 {
+	reverse_proxy nakama:7351
+}
