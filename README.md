@@ -31,6 +31,28 @@ Special pieces: chain (orange, clears touching arrows), coin (gold), two-way
 (blue, two heads, tap the end you want, from level 15) and lock/key (purple,
 from level 30; the key always leaves in an earlier wave, so boards stay solvable).
 
+## Play with friends (online)
+
+Home > Online opens a party. Friends are added from **Nearby** (players on
+the same Wi-Fi who have the screen open) or from people you just played
+with; both sides accept. Online friends get an in-game invite pop-up. The
+host picks a mode and switches bots on or off:
+
+| Mode | Board | Who wins |
+|---|---|---|
+| Race | each player has their own copy of the same board | best score: arrows, finish place, speed, no mis-taps |
+| Co-op | one shared board, 5 shared hearts | the team together, up to 3 stars per round |
+| Grab | one shared board, rivals | whoever taps the most arrows first |
+| Team race | 2 teams, each team shares a board | first team to clear (scored like Race) |
+
+Matches are 3 rounds. Scoring lives in `game/scripts/mp/race_rules.gd`.
+Transport: MQTT over secure WebSocket to a free public broker
+(`broker.emqx.io`, fallback `broker.hivemq.com`), no account, all behind the
+`Online` autoload (`game/scripts/mp/online.gd`) so it can move to our own
+server later. Tests: `godot --headless --path game -- --mptest` (offline,
+every mode vs bots); with `--broker ws://... --role host|guest` two copies
+play each other through a real broker.
+
 ## Build and test
 
 ```bash

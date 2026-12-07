@@ -41,7 +41,9 @@ func run(m, args: Array) -> void:
 	await get_tree().process_frame
 	scr = main.online_screen
 	net = scr.net
-	if broker == "":
+	if "--mpshots" in args:
+		await _shots(_arg(args, "--mpshots", "/tmp/mpshots"))
+	elif broker == "":
 		await _offline()
 	elif role == "host":
 		await _host(players)
@@ -148,6 +150,49 @@ func _offline() -> void:
 	var s := RaceRules.stats()
 	check(int(s["matches"]) >= 4, "stats: matches counted")
 	print(RaceRules.stats_text())
+
+
+func _snap(path: String) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(path)
+	print("shot ", path)
+
+
+## Screenshots for the PR: lobby, a co-op round, a race round, results.
+func _shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	Engine.time_scale = 1.0
+	Online.friends()["f1"] = {"n": "Sara"}
+	Online.friends()["f2"] = {"n": "Khalid"}
+	Online.online_friends["f1"] = true
+	Online.nearby["n1"] = {"n": "Ahmed", "seen": 1e9}
+	scr._refresh_all()
+	net.set_bots(true)
+	net.set_mode("coop")
+	await get_tree().create_timer(0.5).timeout
+	print("sizes main=", main.size, " scr=", scr.size, " lobby=", scr.lobby.size, " game=", scr.game.size, " board=", scr.board.size)
+	await _snap(dir + "/1-lobby.png")
+	scr.scroll.scroll_vertical = 100000
+	await get_tree().create_timer(0.3).timeout
+	await _snap(dir + "/1-lobby-b.png")
+	scr.scroll.scroll_vertical = 0
+	for mode in ["coop", "race"]:
+		net.set_mode(mode)
+		net.start_match()
+		await get_tree().create_timer(9.0).timeout
+		for k in 4:
+			var h := scr.board.state.best_hint()
+			if h >= 0:
+				scr.board._tap(h)
+			await get_tree().create_timer(0.4).timeout
+		await _snap(dir + "/2-%s.png" % mode)
+		Engine.time_scale = 8.0
+		var res := await _play_match()
+		Engine.time_scale = 1.0
+		await get_tree().create_timer(0.6).timeout
+		await _snap(dir + "/3-%s-result.png" % mode)
+		scr._back_to_party()
 
 
 func _host(players: int) -> void:

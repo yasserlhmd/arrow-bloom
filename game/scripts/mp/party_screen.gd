@@ -31,6 +31,7 @@ var requests_box: VBoxContainer
 var recent_box: VBoxContainer
 var quick_btn: Button
 var status_label: Label
+var scroll: ScrollContainer
 
 # game widgets
 var board: BoardView
@@ -51,7 +52,7 @@ var _refresh_t := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pal = main.pal
 	var bg := ColorRect.new()
 	bg.color = pal["bg"]
@@ -59,7 +60,9 @@ func _ready() -> void:
 	add_child(bg)
 	net = MatchNet.new()
 	add_child(net)
-	net.status.connect(func(t): status_label.text = t)
+	net.status.connect(func(t):
+		status_label.text = t
+		status_label.visible = t != "")
 	net.party_changed.connect(_refresh_lobby)
 	net.round_started.connect(_on_round_started)
 	net.updated.connect(_refresh_rows)
@@ -146,6 +149,8 @@ func _section(parent: Control, title: String, kind: String) -> VBoxContainer:
 	parent.add_child(h)
 	h.add_child(UiKit.Icon.new(kind, _ink(), 30))
 	var l := _label(title, 26, true)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -183,7 +188,7 @@ func _build_lobby() -> void:
 	t.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top.add_child(t)
 	top.add_child(_btn("stats", "", _open_stats, null, 26))
-	var scroll := ScrollContainer.new()
+	scroll = ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_top = 108
 	scroll.offset_left = 30
@@ -199,7 +204,9 @@ func _build_lobby() -> void:
 	var nr := HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 12)
 	v.add_child(nr)
-	nr.add_child(_label("Your name", 24))
+	var yn := _label("Your name", 24)
+	yn.autowrap_mode = TextServer.AUTOWRAP_OFF
+	nr.add_child(yn)
 	name_edit = LineEdit.new()
 	name_edit.text = Online.my_name()
 	name_edit.max_length = 14
@@ -330,6 +337,8 @@ func _refresh_lobby() -> void:
 	else:
 		wait_label.text = "Waiting for %s to start…" % net.members.get(net._host_now(), {"n": "the host"})["n"]
 	quick_btn.visible = net.phase != "seeking"
+	wait_label.visible = wait_label.text != ""
+	status_label.visible = status_label.text != ""
 
 
 func _chip(t: String, crown: bool, bot: bool) -> Control:
