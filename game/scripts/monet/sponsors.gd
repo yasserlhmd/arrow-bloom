@@ -12,6 +12,7 @@ extends RefCounted
 ## language only, and only with ads consent (otherwise only untargeted
 ## campaigns). No paid random prizes.
 ##
+## Caps (daily_cap, total_cap) count per campaign and placement.
 ## Campaign: {id, name, short, color, placements: [..], countries: [], langs: [],
 ##   start: "YYYY-MM-DD", end: "YYYY-MM-DD", reward: {coins, hints, skin},
 ##   daily_cap, total_cap, title, body, test_only}
@@ -64,7 +65,7 @@ static func eligible(c: Dictionary, placement: String, country := "", lang := ""
 			return false
 		if not c.get("langs", []).is_empty() and not lang in c["langs"]:
 			return false
-	var e: Dictionary = _log().get(str(c["id"]), {})
+	var e: Dictionary = _log().get(str(c["id"]) + ":" + placement, {})
 	var shown_today := int(e.get("n", 0)) if str(e.get("day", "")) == day else 0
 	if int(c.get("daily_cap", 1)) > 0 and shown_today >= int(c.get("daily_cap", 1)):
 		return false
@@ -87,13 +88,13 @@ static func shown(c: Dictionary, placement: String) -> void:
 	if c.is_empty():
 		return
 	var id := str(c["id"])
-	var e: Dictionary = _log().get(id, {})
+	var e: Dictionary = _log().get(id + ":" + placement, {})
 	if str(e.get("day", "")) != _today():
 		e["day"] = _today()
 		e["n"] = 0
 	e["n"] = int(e.get("n", 0)) + 1
 	e["total"] = int(e.get("total", 0)) + 1
-	_log()[id] = e
+	_log()[id + ":" + placement] = e
 	Save.save()
 	Analytics.track("sponsor_shown", {"id": id, "placement": placement})
 
@@ -102,9 +103,9 @@ static func clicked(c: Dictionary, placement: String) -> void:
 	if c.is_empty():
 		return
 	var id := str(c["id"])
-	var e: Dictionary = _log().get(id, {})
+	var e: Dictionary = _log().get(id + ":" + placement, {})
 	e["clicked"] = int(e.get("clicked", 0)) + 1
-	_log()[id] = e
+	_log()[id + ":" + placement] = e
 	Save.save()
 	Analytics.track("sponsor_clicked", {"id": id, "placement": placement})
 

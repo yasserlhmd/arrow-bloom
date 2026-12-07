@@ -316,6 +316,15 @@
    "grants": {
     "pass_premium": true
    }
+  },
+  {
+   "id": "skin_neon",
+   "kind": "once",
+   "tier": "T2",
+   "title": "Neon arrows",
+   "grants": {
+    "skin": "neon"
+   }
   }
  ],
  "first_purchase_bonus": 2.0,

@@ -39,6 +39,18 @@ func run(main, dir: String) -> void:
 	Inbox.open(main, "gifts")
 	await get_tree().create_timer(0.5).timeout
 	await _snap(dir + "/p10-inbox.png")
+	Save.data["coins"] = 800
+	Skins.open(main)
+	await get_tree().create_timer(0.5).timeout
+	await _snap(dir + "/p11-skins.png")
+	Skins.unlock("teal")
+	Skins.set_current("outline")
+	Skins.unlock("outline")
+	main.overlay.visible = false
+	main._start_level(25)
+	await get_tree().create_timer(0.6).timeout
+	await _snap(dir + "/p12-skin-play.png")
+	main._show(main.home)
 	I18n.set_lang("ar")
 	main.overlay.visible = false
 	Profile.open(main)

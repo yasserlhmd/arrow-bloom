@@ -130,6 +130,36 @@ func run(main) -> int:
 	Save.data["privacy"]["ads"] = true
 	f += check(Sponsors.eligible(targeted, "inbox", "SA", "ar") and not Sponsors.eligible(targeted, "inbox", "US", "en"), "country targeting")
 	f += check(not Sponsors.eligible({"id": "n", "placements": ["inbox"], "reward": {}}, "inbox"), "a sponsor message always has a reward")
+	# Skins: cosmetic only, readable, unlock paths.
+	for sk in Skins.SKINS:
+		for key in ["light", "dark"]:
+			if str(sk[key]) != "":
+				f += check(Skins.hue_ok(str(sk[key])), "skin %s %s keeps clear of special-arrow colours" % [sk["id"], key])
+	f += check(Skins._contrast(Skins.body_color(Skins.by_id("slate"), Color("#2B2D42"), Color("#F5F1EA"), false), Color("#F5F1EA")) >= 3.0, "skin contrast on light board")
+	f += check(Skins._contrast(Skins.body_color({"light": "#F5F1EA"}, Color("#2B2D42"), Color("#F5F1EA"), false), Color("#F5F1EA")) >= 3.0, "a pale skin is pulled to readable")
+	Palette.colorblind = true
+	f += check(Skins.body_color(Skins.by_id("teal"), Color("#2B2D42"), Color("#F5F1EA"), false) == Color("#2B2D42"), "colour-blind: skins keep the ink body")
+	Palette.colorblind = false
+	Save.data.erase("skins")
+	Save.data.erase("ent")
+	f += check(Skins.current()["id"] == "classic" and Skins.owned(Skins.by_id("slate")) and not Skins.owned(Skins.by_id("lime")), "starter skins")
+	Save.data["coins"] = 1000
+	f += check(Skins.buy_with_coins(Skins.by_id("lime")) and Skins.owned(Skins.by_id("lime")) and Save.coins() == 600, "buy a skin with coins")
+	Skins.add_shards(9)
+	f += check(not Skins.owned(Skins.by_id("aurora")), "9 shards not enough")
+	Skins.add_shards(1)
+	f += check(Skins.owned(Skins.by_id("aurora")), "10 shards unlock Aurora")
+	Store.apply("skin_neon", "store")
+	f += check(Skins.owned(Skins.by_id("neon")), "Neon skin purchase")
+	Skins.set_current("lime")
+	main._start_level(30)
+	f += check(main.board.skin_on and main.board.skin["id"] == "lime", "board wears the skin")
+	var sp_sk: Array = Skins.all().filter(func(x): return x.get("sponsored", false))
+	f += check(sp_sk.size() == 1, "sponsor skin offered to an adult")
+	if sp_sk.size() == 1:
+		f += check(not Skins.owned(sp_sk[0]), "sponsor skin is opt-in")
+		Skins.take_sponsor(sp_sk[0])
+		f += check(Skins.owned(sp_sk[0]), "sponsor skin taken")
 	Sponsors.demo = false
 	# Delete my data wipes profile, privacy and grants.
 	Profile.set_custom_name("Bob")

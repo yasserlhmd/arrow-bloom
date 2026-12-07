@@ -1522,6 +1522,8 @@ func _refresh_shop() -> void:
 			Save.add_coins(AD_COINS)
 			Sfx.play("coin")
 			_refresh_shop()), false, vid_left)
+	_shop_section(tr("Looks"))
+	_shop_card("custom", tr("Arrow skins"), tr("New looks for your arrows. Earn them, buy them or get them from sponsors."), tr("Open"), func(): Skins.open(self), false)
 	_shop_section(tr("Boosters"))
 	for it in Balance.list("shop_items"):
 		var have := ""
@@ -2157,6 +2159,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	undos_used = 0
 	aids_used = 0
 	combos_hit = 0
+	board.skin = Skins.current()
+	board.skin_on = mode in ["level", "daily", "zen", "challenge", "free"]
 	undo_btn.disabled = true
 	guide.clear()
 	zen_mistakes = 0

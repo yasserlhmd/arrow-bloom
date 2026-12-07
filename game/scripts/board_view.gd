@@ -30,6 +30,8 @@ var mask: Array[bool] = []
 var ink := Color("#2B2D42")
 var dot := Color("#E3DDD2")
 var accent := Color("#2B2D42")
+var skin: Dictionary = {}
+var skin_on := false   # the player's arrow skin applies (levels, daily, zen; not training or multiplayer)
 
 var cell := 40.0
 var origin := Vector2.ZERO
@@ -1155,9 +1157,17 @@ func _col(key: String) -> Color:
 	return ink
 
 
+## Regular arrows can wear a cosmetic skin (monet/skins.gd); special arrows never do.
+func _regular(i: int) -> bool:
+	var kind: String = state.arrows[i]["kind"]
+	return not state.arrows[i]["two_way"] and kind != "Chain" and kind != "Coin" and level.get("shape", "rect") == "rect" and not _is_key(i)
+
+
 func _arrow_color(i: int) -> Color:
 	var kind: String = state.arrows[i]["kind"]
 	var c := ink
+	if skin_on and _regular(i):
+		c = Skins.body_color(skin, ink, pal["bg"], Palette.is_dark(pal))
 	if level.get("shape", "rect") != "rect":
 		c = accent.lerp(ink, 0.25)
 	if state.arrows[i]["two_way"]:
@@ -1283,10 +1293,13 @@ func _draw_arrow(i: int) -> void:
 	var head := _center(_path_pos(cells, d, u1))
 	pts.append(head)
 
-	if pts.size() >= 2:
-		draw_polyline(pts, col, width, true)
-	for p in pts:
-		draw_circle(p, width * 0.5, col)
+	if skin_on and str(skin.get("style", "")) != "" and _regular(i) and not locked_now:
+		Skins.draw_body(self, pts, col, width, skin, pal["bg"])
+	else:
+		if pts.size() >= 2:
+			draw_polyline(pts, col, width, true)
+		for p in pts:
+			draw_circle(p, width * 0.5, col)
 	_draw_head(head, d, col, scale)
 	if armed.has(i) and pts.size() >= 2:
 		# A dashed white core marks an armed arrow on any colour of board.

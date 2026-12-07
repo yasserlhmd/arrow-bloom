@@ -210,6 +210,7 @@ static func open(main) -> void:
 		reroll()
 		edit.text = display_name()
 		Sfx.play("click"), 24))
+	box.add_child(main._button(main.tr("Arrow skins"), func(): Skins.open(main), 24))
 	var hint: Label = main._label(main.tr("Pick an avatar. Earn more with stars, medals and the season pass."), 20)
 	hint.modulate.a = 0.7
 	box.add_child(hint)

@@ -80,6 +80,8 @@ func apply(pid: String, source := "store") -> int:
 		if not str(g["theme"]) in owned:
 			owned.append(str(g["theme"]))
 		Save.data["owned_themes"] = owned
+	if g.has("skin"):
+		Entitlements.grant("skin_" + str(g["skin"]), 0, source)
 	for key in ["no_ads", "plus", "pass_premium"]:
 		if g.get(key, false):
 			var days := int(pr.get("period_days", 0))
