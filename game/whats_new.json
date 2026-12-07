@@ -1,10 +1,18 @@
 [
  {
-  "version": "0.10.5",
+  "version": "0.10.6",
   "date": "2026-12-07",
   "notes": [
    "Sound fixed in the web version: music and tap sounds play again in the browser and the installed web app.",
-   "New Audio settings page: overall, music and effects volume, mute switches, pick a music mood, vibration strength, test buttons and a Fix audio button."
+   "Settings, Audio: overall, music and effects volume, mute switches, pick a music mood, vibration strength, test buttons and a Fix audio button."
+  ]
+ },
+ {
+  "version": "0.10.5",
+  "date": "2026-12-07",
+  "notes": [
+   "When a level starts, a quick note shows how many players passed it. Tap anywhere to hide it.",
+   "The numbers are estimates for now. Real numbers from all players come when the game server goes live."
   ]
  },
  {
