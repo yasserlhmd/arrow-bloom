@@ -9,7 +9,17 @@
    "Finish a level fast, clean and without help for bonus coins, with a quick tally at the end. Bigger combos pay more.",
    "New Privacy settings: personalised ads, play statistics, sponsored messages, and Delete my data.",
    "New Inbox (the envelope on the home screen): gifts, news, friends and replies in one place.",
-   "Arrow skins: new looks for your arrows. Earn them with stars, medals and skin shards, or buy them. Find them in your profile or the shop."
+   "Arrow skins: new looks for your arrows. Earn them with stars, medals and skin shards, or buy them. Find them in your profile or the shop.",
+   "Season pass: earn XP as you play for free rewards each month, with an optional premium track. Bloom Plus adds a daily gift and no ads, with a 7-day free trial.",
+   "Surprise drops can now hold skin shards."
+  ]
+ },
+ {
+  "version": "0.10.4",
+  "date": "2026-12-07",
+  "notes": [
+   "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
+   "Turn surprise drops off any time in Pause or Settings."
   ]
  },
  {
