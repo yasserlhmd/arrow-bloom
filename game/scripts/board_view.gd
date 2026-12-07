@@ -1037,7 +1037,10 @@ func _draw() -> void:
 		draw_circle(p["p"], p["r"], c)
 	var font := get_theme_default_font()
 	for f in floaters:
-		var c := Color("#FF7A3D")
+		var bgc := Color(pal.get("bg", "#FFFFFF"))
+		# Bright gold on dark themes, deep orange on light ones, so the text
+		# always stands out from the board behind it.
+		var c := Color("#FFC94D") if bgc.get_luminance() < 0.5 else Color("#E8601C")
 		c.a = clampf(f["life"] / 0.5, 0.0, 1.0)
 		# Pop in big, settle, then drift up and fade.
 		var pop := 1.0 + 0.5 * clampf((f["life"] - 0.75) / 0.15, 0.0, 1.0)

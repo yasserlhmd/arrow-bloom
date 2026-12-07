@@ -1,10 +1,22 @@
 [
  {
-  "version": "0.10.4",
+  "version": "0.11.0",
   "date": "2026-12-07",
   "notes": [
-   "Rebalanced coins and prices: rewards fit what you spend, so every hint matters.",
-   "Shop prices now follow your country."
+   "Rebalanced coins and prices to match what you really earn. Shop prices follow your country.",
+   "Every player gets a silly name like Captain Noodle and a cool or silly avatar. Tap your avatar on the home screen to change them.",
+   "Boosters show how many you have. Out of one? Tap it for a quick shop, then carry on.",
+   "Finish a level fast, clean and without help for bonus coins, with a quick tally at the end. Bigger combos pay more.",
+   "New Privacy settings: personalised ads, play statistics, sponsored messages, and Delete my data."
+  ]
+ },
+ {
+  "version": "0.10.3",
+  "date": "2026-12-07",
+  "notes": [
+   "Level map: drag and flick it up and down freely. A drag never opens a level.",
+   "New buttons on the map: jump back to your level, and an overview of every album with your stars.",
+   "Pinch the map to zoom out to the overview, then tap an album to fly into it."
   ]
  },
  {
