@@ -59,6 +59,7 @@ var _refresh_t := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Layout.changed.connect(_fit_board)
 	pal = main.pal
 	var bg := ColorRect.new()
 	bg.color = pal["bg"]
@@ -188,6 +189,7 @@ func _build_lobby() -> void:
 	lobby = Control.new()
 	lobby.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(lobby)
+	Layout.column(lobby, main.COLUMN)
 	var top := HBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 24
@@ -519,11 +521,7 @@ func _build_game() -> void:
 	game.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(game)
 	var top := HBoxContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 24
-	top.offset_right = -24
-	top.offset_top = 16
-	top.offset_bottom = 84
+	game_top = top
 	top.add_theme_constant_override("separation", 16)
 	game.add_child(top)
 	top.add_child(_btn("close", "", _confirm_leave, null, 26))
@@ -634,10 +632,34 @@ func _build_rows() -> void:
 ## (co-op, duel) gets the space a 4-player race needs for its rows.
 const ROWS_TOP := 92.0
 
+## Wide screens: header and score rows in a left column, board beside them.
+const WIDE_SIDE := 420.0
+var game_top: HBoxContainer
+
 func _fit_board() -> void:
+	if not is_instance_valid(rows_box):
+		return
 	var h := rows_box.get_combined_minimum_size().y
-	rows_box.offset_bottom = ROWS_TOP + h
-	board.offset_top = ROWS_TOP + h + 10.0
+	if Layout.wide:
+		_put(game_top, Control.PRESET_TOP_LEFT, 24, 16, WIDE_SIDE - 16, 84)
+		_put(rows_box, Control.PRESET_TOP_LEFT, 24, ROWS_TOP, WIDE_SIDE - 16, ROWS_TOP + h)
+		_put(board, Control.PRESET_FULL_RECT, WIDE_SIDE, 20, -20, -76)
+		_put(hint_label, Control.PRESET_BOTTOM_WIDE, WIDE_SIDE, -80, -20, -30)
+		_put(count_label, Control.PRESET_FULL_RECT, WIDE_SIDE, 0, -20, 0)
+		return
+	_put(game_top, Control.PRESET_TOP_WIDE, 24, 16, -24, 84)
+	_put(rows_box, Control.PRESET_TOP_WIDE, 24, ROWS_TOP, -24, ROWS_TOP + h)
+	_put(board, Control.PRESET_FULL_RECT, 0, ROWS_TOP + h + 10.0, 0, -76)
+	_put(hint_label, Control.PRESET_BOTTOM_WIDE, 0, -80, 0, -30)
+	_put(count_label, Control.PRESET_FULL_RECT, 0, ROWS_TOP + h + 10.0, 0, 0)
+
+
+func _put(c: Control, preset: int, l: float, t: float, r: float, b: float) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = l
+	c.offset_top = t
+	c.offset_right = r
+	c.offset_bottom = b
 
 
 func _name_of(id: String) -> String:

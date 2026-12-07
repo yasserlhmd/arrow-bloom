@@ -96,6 +96,8 @@ func _ready() -> void:
 	tester.main = self
 	add_child(tester)
 	_apply_theme()
+	Layout.changed.connect(_on_layout)
+	_on_layout()
 	_show(home)
 	# Cloud save may bring progress or coins from another device.
 	Backend.synced.connect(func(ok: bool):
@@ -121,7 +123,7 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args):
 		_splash()
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
@@ -155,6 +157,10 @@ func _ready() -> void:
 		var t3 = load("res://tests/shots.gd").new()
 		add_child(t3)
 		t3.demo(self)
+	if "--layout-shots" in args:
+		var t6 = load("res://tests/layout_shots.gd").new()
+		add_child(t6)
+		t6.run(self, args[args.find("--layout-shots") + 1], "--live" in args)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -310,6 +316,7 @@ func _show(screen: Control) -> void:
 	overlay.visible = false
 	if screen == home:
 		_refresh_home()
+		_layout_home.call_deferred()
 	if screen != play:
 		guide.clear()
 
@@ -522,13 +529,6 @@ func _pause() -> void:
 
 ## Android back button / browser back gesture: close, pause or go up a level.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED and home:
-		# Wide screens (tablets, foldables, desktop): keep menus a phone's width.
-		var side := maxf(30.0, (size.x - 780.0) / 2.0)
-		for v in [home.get_child(0), shop.get_child(0)]:
-			v.offset_left = side
-			v.offset_right = -side
-		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
 	if online_screen:
@@ -887,6 +887,13 @@ var status_sub: Label
 var status_bar: UiKit.ProgressPill
 var logo: UiKit.BloomLogo
 var info_label: Label
+var home_body: BoxContainer
+var home_v: VBoxContainer
+var home_right: VBoxContainer
+## Menu screens stay in a centred column this wide (units) on big screens;
+## the home screen spreads to HOME_WIDE when side by side.
+const COLUMN := 820.0
+const HOME_WIDE := 1700.0
 
 
 func _build_home() -> void:
@@ -901,6 +908,7 @@ func _build_home() -> void:
 	v.offset_bottom = -30
 	v.add_theme_constant_override("separation", 20)
 	home.add_child(v)
+	home_v = v
 
 	# Top bar: streak, daily gift, coins, settings.
 	var top := HBoxContainer.new()
@@ -924,22 +932,39 @@ func _build_home() -> void:
 	UiKit.center_in_parent(gi)
 	top.add_child(gear)
 
+	# Body: greeting + status on one side, actions on the other. Stacked on
+	# phones, side by side on wide screens (see _layout_home).
+	home_body = BoxContainer.new()
+	home_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	home_body.add_theme_constant_override("separation", 20)
+	v.add_child(home_body)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 20)
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_body.add_child(left)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 20)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	home_body.add_child(right)
+	home_right = right
 	var s1 := Control.new()
 	s1.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(s1)
+	left.add_child(s1)
 	greet = _label("", 46)
-	v.add_child(greet)
+	left.add_child(greet)
 	greet_sub = _label("", 24)
 	greet_sub.modulate.a = 0.7
-	v.add_child(greet_sub)
+	left.add_child(greet_sub)
 	logo = UiKit.BloomLogo.new()
 	logo.custom_minimum_size = Vector2(0, 230)
 	logo.ink = _ink()
-	v.add_child(logo)
+	left.add_child(logo)
 
 	# Where you are.
 	var card := PanelContainer.new()
-	v.add_child(card)
+	left.add_child(card)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 10)
 	card.add_child(cv)
@@ -957,7 +982,7 @@ func _build_home() -> void:
 
 	var s2 := Control.new()
 	s2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(s2)
+	left.add_child(s2)
 
 	# The big Play.
 	home_play = _button("", _home_play, 52)
@@ -977,11 +1002,11 @@ func _build_home() -> void:
 	home_play_sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	home_play_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pv.add_child(home_play_sub)
-	v.add_child(home_play)
+	right.add_child(home_play)
 
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 16)
-	v.add_child(modes)
+	right.add_child(modes)
 	home_daily = _icon_button("daily", tr("Daily puzzle"), _start_daily, UiKit.GREEN, 110)
 	modes.add_child(home_daily)
 	home_zen = _icon_button("zen", tr("Zen mode"), _start_zen, Color("#14B8A6"), 110)
@@ -1018,11 +1043,11 @@ func _build_home() -> void:
 	fl.add_theme_color_override("font_color", Color.WHITE)
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fh.add_child(fl)
-	v.add_child(friends_btn)
+	right.add_child(friends_btn)
 
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 14)
-	v.add_child(nav)
+	right.add_child(nav)
 	nav.add_child(_icon_button("map", tr("Map"), _open_map))
 	nav.add_child(_icon_button("shop", tr("Shop"), _open_shop))
 	nav.add_child(_icon_button("album", tr("Album"), _open_album))
@@ -1030,7 +1055,7 @@ func _build_home() -> void:
 
 	info_label = _label("", 18)
 	info_label.modulate.a = 0.5
-	v.add_child(info_label)
+	right.add_child(info_label)
 
 
 func _trained() -> bool:
@@ -1199,6 +1224,7 @@ func _build_map() -> void:
 	map_play.offset_top = -136
 	map_play.offset_bottom = -36
 	map_screen.add_child(map_play)
+	Layout.column(map_screen, COLUMN)
 
 
 func _open_map(just_won := -1) -> void:
@@ -1272,6 +1298,7 @@ func _build_shop() -> void:
 	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_list.add_theme_constant_override("separation", 14)
 	sc.add_child(shop_list)
+	Layout.column(shop, COLUMN)
 
 
 func _open_shop() -> void:
@@ -1445,14 +1472,14 @@ func _build_play() -> void:
 	# Compact header: one slim row of small round buttons with the hearts
 	# in the middle, then the level name and progress on a thin line.
 	# Everything else goes to the board.
-	var top := HBoxContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 18
-	top.offset_right = -18
-	top.offset_top = 16
-	top.offset_bottom = 76
+	var top := BoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	play.add_child(top)
+	play_top = top
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 10)
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(btns)
 	var menu_btn := _button("", _pause, 26)
 	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_btn.custom_minimum_size = Vector2(60, 56)
@@ -1461,17 +1488,17 @@ func _build_play() -> void:
 	pi.size = Vector2(30, 30)
 	menu_btn.add_child(pi)
 	UiKit.center_in_parent(pi)
-	top.add_child(menu_btn)
+	btns.add_child(menu_btn)
 	help_btn = _button("?", _open_legend, 26)
 	help_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	help_btn.custom_minimum_size = Vector2(56, 56)
-	top.add_child(help_btn)
+	btns.add_child(help_btn)
 	var snd := _sound_button()
 	snd.custom_minimum_size = Vector2(56, 56)
 	for c in snd.get_children():
 		c.size = Vector2(32, 32)
 		UiKit.center_in_parent(c)
-	top.add_child(snd)
+	btns.add_child(snd)
 
 	var mid := HBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1496,12 +1523,8 @@ func _build_play() -> void:
 	coins_label = play_coin[1]
 	top.add_child(play_coin[0])
 
-	var status := HBoxContainer.new()
-	status.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	status.offset_left = 24
-	status.offset_right = -24
-	status.offset_top = 82
-	status.offset_bottom = 120
+	var status := BoxContainer.new()
+	play_status = status
 	status.alignment = BoxContainer.ALIGNMENT_CENTER
 	status.add_theme_constant_override("separation", 18)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1524,9 +1547,6 @@ func _build_play() -> void:
 	status.add_child(progress_pill)
 
 	board = BoardView.new()
-	board.set_anchors_preset(Control.PRESET_FULL_RECT)
-	board.offset_top = BOARD_TOP
-	board.offset_bottom = -BOARD_BOTTOM
 	play.add_child(board)
 	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
@@ -1546,11 +1566,6 @@ func _build_play() -> void:
 	fit_btn = _button("", func(): board.reset_zoom(), 20)
 	fit_btn.custom_minimum_size = Vector2(60, 60)
 	fit_btn.size = Vector2(60, 60)
-	fit_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	fit_btn.offset_left = -78
-	fit_btn.offset_right = -18
-	fit_btn.offset_top = BOARD_TOP + 6
-	fit_btn.offset_bottom = BOARD_TOP + 66
 	var fi := UiKit.Icon.new("fit", pal["button_text"], 32)
 	fi.position = Vector2(14, 14)
 	fi.size = Vector2(32, 32)
@@ -1561,12 +1576,7 @@ func _build_play() -> void:
 
 	# One tool row: restart, undo, hint and the two boosters as small
 	# icon buttons with a short caption (count or price) under each.
-	var bottom := HBoxContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_left = 18
-	bottom.offset_right = -18
-	bottom.offset_top = -118
-	bottom.offset_bottom = -20
+	var bottom := BoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 10)
 	play.add_child(bottom)
@@ -1585,11 +1595,6 @@ func _build_play() -> void:
 
 	# Coach line for training and Zen, in the boosters' place.
 	coach = Label.new()
-	coach.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	coach.offset_left = 40
-	coach.offset_right = -40
-	coach.offset_top = -226
-	coach.offset_bottom = -128
 	coach.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	coach.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	coach.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1603,12 +1608,17 @@ func _build_play() -> void:
 	coach.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	coach.visible = false
 	play.add_child(coach)
+	_layout_play()
 
 
 var play_coin: Array
 var mistakes_label: Label
 var progress_pill: UiKit.ProgressPill
-var tool_row: HBoxContainer
+var tool_row: BoxContainer
+var play_top: BoxContainer
+var play_status: BoxContainer
+## Coach line on (training, Zen, free run): the board leaves room for it.
+var play_calm := false
 var fit_btn: Button
 var coach: Label
 ## Board edges on the play screen. The coach line (training, Zen, free run)
@@ -1616,6 +1626,110 @@ var coach: Label
 const BOARD_TOP := 126.0
 const BOARD_BOTTOM := 128.0
 const BOARD_BOTTOM_COACH := 236.0
+## Wide screens: HUD column on the left, tools column on the right.
+const SIDE_LEFT := 300.0
+const SIDE_RIGHT := 190.0
+
+
+func _place(c: Control, preset: int, l: float, t: float, r: float, b: float) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = l
+	c.offset_top = t
+	c.offset_right = r
+	c.offset_bottom = b
+
+
+## Places the play screen's parts for the current screen shape. Phones and
+## tall screens: header on top, tools at the bottom. Wide screens (open
+## foldables, tablets on their side, monitors, TVs): the board takes the full
+## height in the middle, the header sits in a left column and the tools in a
+## right column.
+func _layout_play() -> void:
+	if not play_top:
+		return
+	var w := Layout.wide
+	play_top.vertical = w
+	play_status.vertical = w
+	tool_row.vertical = w
+	play_coin[0].size_flags_horizontal = Control.SIZE_SHRINK_CENTER if w else Control.SIZE_FILL
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if w else HORIZONTAL_ALIGNMENT_RIGHT
+	for t in tool_row.get_children():
+		if t is Control:
+			t.size_flags_vertical = Control.SIZE_FILL
+	if not w:
+		for c in [play_top, play_status]:
+			c.scale = Vector2.ONE
+		_place(play_top, Control.PRESET_TOP_WIDE, 18, 16, -18, 76)
+		_place(play_status, Control.PRESET_TOP_WIDE, 24, 82, -24, 120)
+		_place(board, Control.PRESET_FULL_RECT, 0, BOARD_TOP, 0, -(BOARD_BOTTOM_COACH if play_calm else BOARD_BOTTOM))
+		_place(fit_btn, Control.PRESET_TOP_RIGHT, -78, BOARD_TOP + 6, -18, BOARD_TOP + 66)
+		_place(tool_row, Control.PRESET_BOTTOM_WIDE, 18, -118, -18, -20)
+		_place(coach, Control.PRESET_BOTTOM_WIDE, 40, -226, -40, -128)
+		return
+	# Keep HUD, board and tools together: on very wide screens (16:9, 21:9,
+	# cinema) the spare width goes to the outer edges, not between them.
+	var vs := Layout.size
+	var bottom := 128.0 if play_calm else 20.0
+	var m := 0.0
+	if board.state and board.state.w > 0:
+		var avail := Vector2(vs.x - SIDE_LEFT - SIDE_RIGHT, vs.y - 20.0 - bottom) - Vector2(16, 24)
+		var cap := maxf(96.0, minf(avail.x, avail.y) / 7.5)
+		var c := minf(minf(avail.x / board.state.w, avail.y / board.state.h), cap)
+		m = maxf(0.0, (vs.x - SIDE_LEFT - SIDE_RIGHT - c * board.state.w - 120.0) / 2.0)
+	# The HUD column is drawn a bit larger when there's height to spare (TVs,
+	# monitors): hearts and coins stay readable from the sofa.
+	var k := clampf(vs.y / 1000.0, 1.0, 1.3)
+	var col_w := (SIDE_LEFT - 36.0) / k
+	for c in [play_top, play_status]:
+		c.scale = Vector2(k, k)
+	var top_h := play_top.get_combined_minimum_size().y
+	_place(play_top, Control.PRESET_TOP_LEFT, m + 24, 28, m + 24 + col_w, 28 + top_h)
+	var st_y := 28 + top_h * k + 24
+	_place(play_status, Control.PRESET_TOP_LEFT, m + 24, st_y, m + 24 + col_w, st_y + play_status.get_combined_minimum_size().y)
+	_place(board, Control.PRESET_FULL_RECT, m + SIDE_LEFT, 20, -SIDE_RIGHT - m, -bottom)
+	_place(fit_btn, Control.PRESET_TOP_RIGHT, -SIDE_RIGHT - m - 66, 26, -SIDE_RIGHT - m - 6, 86)
+	_place(tool_row, Control.PRESET_RIGHT_WIDE, -SIDE_RIGHT - m + 16, 20, -20 - m, -20)
+	_place(coach, Control.PRESET_BOTTOM_WIDE, m + SIDE_LEFT + 10, -118, -SIDE_RIGHT - m - 10, -20)
+
+
+## Home: one column on phones; greeting and actions side by side when wide.
+func _layout_home() -> void:
+	if not home_body:
+		return
+	var w := Layout.wide
+	home_body.vertical = not w
+	home_body.add_theme_constant_override("separation", 60 if w else 20)
+	home_right.size_flags_vertical = Control.SIZE_FILL if w else Control.SIZE_SHRINK_END
+	var vs := Layout.size
+	# Side by side the home needs about half the height, so draw it larger
+	# to fill a wide screen instead of leaving it empty. If it doesn't fit
+	# (short screen, Larger text), draw it a little smaller instead.
+	var need := home_v.get_combined_minimum_size().y + 60.0
+	var k := clampf(vs.y / (need + (100.0 if w else 0.0)), 0.7, 1.45 if w else 1.0)
+	var cw := minf(vs.x / k, HOME_WIDE if w else COLUMN)
+	home.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	home.scale = Vector2(k, k)
+	home.position = Vector2((vs.x - cw * k) / 2.0, 0)
+	home.size = Vector2(cw, vs.y / k)
+
+
+## Runs whenever the screen changes size or shape (rotation, a foldable
+## opening, a resized browser window, the Text size setting).
+func _on_layout() -> void:
+	var i := Layout.insets
+	offset_left = i.x
+	offset_top = i.y
+	offset_right = -i.z
+	offset_bottom = -i.w
+	if bg:
+		bg.offset_left = -i.x
+		bg.offset_top = -i.y
+		bg.offset_right = i.z
+		bg.offset_bottom = i.w
+	_layout_home()
+	_layout_play()
+	_layout_home.call_deferred()
+	_layout_play.call_deferred()
 
 
 ## A compact tool button: icon on top, short caption below.
@@ -1772,7 +1886,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	xray_btn.visible = not calm
 	undo_btn.visible = not calm
 	coach.visible = calm
-	board.offset_bottom = -(BOARD_BOTTOM_COACH if calm else BOARD_BOTTOM)
+	play_calm = calm
+	_layout_play()
 	fit_btn.visible = false
 	if mode == "free":
 		free_run.setup_play()
@@ -2372,6 +2487,25 @@ func _open_settings() -> void:
 			board.queue_redraw())
 		box.add_child(cb2)
 	box.add_child(_language_row())
+	# Text size: bigger everything, for tablets far away, TVs and projectors.
+	var ts := HBoxContainer.new()
+	ts.add_theme_constant_override("separation", 8)
+	var tl := _label(tr("Text size"), 26)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts.add_child(tl)
+	var cur := int(Save.data.get("settings", {}).get("text_size", 0))
+	for k in Layout.TEXT_NAMES.size():
+		var idx := k
+		var tb := _button(tr(Layout.TEXT_NAMES[k]), func():
+			Layout.set_text_size(idx)
+			Sfx.play("click", 1.0, -6.0)
+			_open_settings.call_deferred(), 22)
+		tb.add_theme_font_size_override("font_size", [20, 23, 26][k])
+		if k == cur:
+			_accent_button(tb, UiKit.CORAL)
+		ts.add_child(tb)
+	box.add_child(ts)
 	var replay := _button(tr("Replay tips and tour"), func():
 		guide.reset()
 		tour_pending = true
@@ -2633,6 +2767,7 @@ func _build_album() -> void:
 	album_grid.add_theme_constant_override("h_separation", 18)
 	album_grid.add_theme_constant_override("v_separation", 18)
 	sc.add_child(album_grid)
+	Layout.column(album, COLUMN)
 
 
 func _open_album() -> void:
@@ -2769,9 +2904,19 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 			_accent_button(btn, b[2])
 		v.add_child(btn)
 	overlay.visible = true
-	p.pivot_offset = p.size / 2
 	p.scale = Vector2(0.85, 0.85)
-	create_tween().tween_property(p, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pop_panel.call_deferred(p)
+
+
+## Pops a panel in once it has its real size. Short screens (a phone on its
+## side, Larger text) get the card shrunk so every button stays on screen.
+func _pop_panel(p) -> void:
+	if not is_instance_valid(p):
+		return
+	var k := minf(1.0, (Layout.size.y - 40.0) / maxf(1.0, p.size.y))
+	p.pivot_offset = p.size / 2
+	p.scale = Vector2(0.85, 0.85) * k
+	create_tween().tween_property(p, "scale", Vector2(k, k), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Stub for a rewarded ad (AppLovin MAX comes later).
