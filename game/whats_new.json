@@ -1,9 +1,18 @@
 [
  {
+  "version": "0.10.5",
+  "date": "2026-12-07",
+  "notes": [
+   "Sound fixed in the web version: music and tap sounds play again in the browser and the installed web app.",
+   "New Audio settings page: overall, music and effects volume, mute switches, pick a music mood, vibration strength, test buttons and a Fix audio button."
+  ]
+ },
+ {
   "version": "0.10.4",
   "date": "2026-12-07",
   "notes": [
-   "Sound fixed in the web version: music and tap sounds play again in the browser and the installed web app."
+   "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
+   "Turn surprise drops off any time in Pause or Settings."
   ]
  },
  {

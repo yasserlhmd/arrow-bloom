@@ -128,7 +128,8 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args):
+	_hook_web_back()
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -170,6 +171,10 @@ func _ready() -> void:
 		var t6 = load("res://tests/layout_shots.gd").new()
 		add_child(t6)
 		t6.run(self, args[args.find("--layout-shots") + 1], "--live" in args)
+	if "--drops-demo" in args:
+		var t7 = load("res://tests/drops_test.gd").new()
+		add_child(t7)
+		t7.demo(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -528,6 +533,8 @@ func _pause() -> void:
 	box.add_theme_constant_override("separation", 6)
 	box.add_child(_volume_row(tr("Music"), "music_volume"))
 	box.add_child(_volume_row(tr("Sounds"), "sound_volume"))
+	if mode == "level":
+		box.add_child(_drops_toggle())
 	var buttons := [
 		["Resume", func(): overlay.visible = false, UiKit.CORAL],
 		["Restart", func():
@@ -535,31 +542,92 @@ func _pause() -> void:
 			_restart(), null],
 	]
 	if mode == "level":
-		buttons.append([tr("Level map"), func():
-			_track_quit()
-			_open_map(), null])
+		buttons.append([tr("Level map"), func(): _leave_play(_open_map), null])
 	if mode == "free":
 		buttons.append([tr("Change settings"), func():
-			_track_quit()
-			free_run.open(), null, "custom"])
-	buttons.append(["Home", func():
-		_track_quit()
-		_show(home), null])
+			_leave_play(free_run.open), null, "custom"])
+	buttons.append(["Home", func(): _leave_play(func(): _show(home)), null, "home"])
 	buttons.insert(buttons.size() - 1, [tr("Send feedback"), func(): tester.open_feedback(), null, "feedback"])
 	if not mode in ["training", "free"] and board.replay and not board.replay.is_empty():
 		buttons.insert(1, [tr("Clip this moment"), func(): ReplayStudio.open(self, board.replay, true), null, "restart"])
 	_panel(tr("Paused"), "", -1, "", buttons, box)
 
 
-## Android back button / browser back gesture: close, pause or go up a level.
+## On/off switch for surprise drops, in the pause panel and in Settings.
+func _drops_toggle() -> CheckButton:
+	var cb := CheckButton.new()
+	cb.text = tr("Surprise drops")
+	cb.add_theme_font_size_override("font_size", 30)
+	cb.focus_mode = Control.FOCUS_NONE
+	cb.button_pressed = Drops.enabled()
+	cb.toggled.connect(func(on: bool):
+		Drops.set_enabled(on)
+		if not on:
+			drops.clear()
+		Sfx.play("click", 1.0, -6.0))
+	return cb
+
+
+## Leave the board for `then` (home, map...). If arrows were already cleared
+## and the board isn't finished, ask first, since that progress is lost.
+func _leave_play(then: Callable) -> void:
+	if _board_at_stake():
+		_panel(tr("Leave this board?"), tr("Your progress on this board will be lost."), -1, "", [
+			[tr("Keep playing"), func(): overlay.visible = false, UiKit.CORAL],
+			[tr("Leave"), func():
+				_track_quit()
+				overlay.visible = false
+				then.call(), null, "home"],
+		])
+		return
+	_track_quit()
+	overlay.visible = false
+	then.call()
+
+
+func _board_at_stake() -> bool:
+	if not play.visible or board.locked or board.state == null:
+		return false
+	var s: PuzzleState = board.state
+	return s.remaining > 0 and s.remaining < s.arrows.size()
+
+
+## Android back button.
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
+	if get_node_or_null("ReplayStudio"):
+		return  # the clip screen closes itself
+	_go_back()
+
+
+## Browser back button / back gesture on the web: the page keeps one extra
+## history entry, so "back" lands here first instead of leaving the game.
+var _web_back_cb = null
+
+
+func _hook_web_back() -> void:
+	if not OS.has_feature("web") or OS.has_feature("editor"):
+		return
+	JavaScriptBridge.eval("history.pushState({arrowBloom: 1}, '');", true)
+	_web_back_cb = JavaScriptBridge.create_callback(func(_args):
+		if home.visible and not overlay.visible and not get_node_or_null("Splash"):
+			JavaScriptBridge.eval("history.back();", true)  # really leave
+			return
+		JavaScriptBridge.eval("history.pushState({arrowBloom: 1}, '');", true)
+		var rs := get_node_or_null("ReplayStudio")
+		if rs:
+			rs.close()
+		else:
+			_go_back())
+	JavaScriptBridge.get_interface("window").addEventListener("popstate", _web_back_cb)
+
+
+## Back: close, pause or go up a level. Home quits (on Android).
+func _go_back() -> void:
 	if online_screen:
 		online_screen.back()
 		return
-	if get_node_or_null("ReplayStudio"):
-		return  # the clip screen closes itself
 	if guide and guide.busy():
 		guide.clear()
 	elif overlay.visible:
@@ -570,7 +638,7 @@ func _notification(what: int) -> void:
 		_pause()
 	elif not home.visible:
 		_show(home)
-	else:
+	elif not OS.has_feature("web"):
 		get_tree().quit()
 
 
@@ -1549,6 +1617,18 @@ func _build_play() -> void:
 	btns.add_theme_constant_override("separation", 10)
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(btns)
+	# A house button that is always there, so the way out never hides
+	# behind the pause menu.
+	var home_btn := _button("", func(): _leave_play(func(): _show(home)), 26)
+	home_btn.name = "PlayHome"
+	home_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	home_btn.custom_minimum_size = Vector2(60, 56)
+	home_btn.tooltip_text = tr("Home")
+	var hi := UiKit.Icon.new("home", pal["button_text"], 30)
+	hi.size = Vector2(30, 30)
+	home_btn.add_child(hi)
+	UiKit.center_in_parent(hi)
+	btns.add_child(home_btn)
 	var menu_btn := _button("", _pause, 26)
 	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_btn.custom_minimum_size = Vector2(60, 56)
@@ -1699,10 +1779,14 @@ func _build_play() -> void:
 	coach.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	coach.visible = false
 	play.add_child(coach)
+	# Surprise drops float through the HUD lane above everything (drops.gd).
+	drops = Drops.new(self)
+	play.add_child(drops)
 	_layout_play()
 
 
 var play_coin: Array
+var drops: Drops
 var mistakes_label: Label
 var progress_pill: UiKit.ProgressPill
 var tool_row: BoxContainer
@@ -2050,6 +2134,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	_refresh_peek()
 	_refresh_hud()
 	_show(play)
+	drops.on_board_start()
 	hint_btn.scale = Vector2.ONE
 	if mode == "level":
 		_offer_help()
@@ -2255,6 +2340,8 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 		return
 	if repeated:
 		_toast(tr("Still blocked: no heart lost"))
+		return
+	if mode == "level" and drops.absorb_wrong():
 		return
 	hearts -= 1
 	hearts_view.lose(hearts)
@@ -2802,6 +2889,7 @@ func _open_settings() -> void:
 		Analytics.set_allowed(on)
 		Sfx.play("click", 1.0, -6.0))
 	box.add_child(stats_cb)
+	box.add_child(_drops_toggle())
 	box.add_child(_language_row())
 	# Text size: bigger everything, for tablets far away, TVs and projectors.
 	var ts := HBoxContainer.new()
