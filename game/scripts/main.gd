@@ -605,6 +605,31 @@ func _header(title: String, back: Callable) -> Array:
 	return [top, cp]
 
 
+## The always-visible speaker button: one tap mutes or unmutes everything.
+var sound_icons: Array = []
+
+func _sound_button() -> Button:
+	var b := _button("", _toggle_mute, 24)
+	b.custom_minimum_size = Vector2(64, 64)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ic := UiKit.Icon.new("mute" if Sfx.muted else "sound", pal["button_text"], 34)
+	ic.position = Vector2(15, 15)
+	ic.size = Vector2(34, 34)
+	b.add_child(ic)
+	sound_icons.append(ic)
+	return b
+
+
+func _toggle_mute() -> void:
+	Sfx.muted = not Sfx.muted
+	for ic in sound_icons:
+		ic.kind = "mute" if Sfx.muted else "sound"
+		ic.queue_redraw()
+	if not Sfx.muted:
+		Sfx.play("pop")
+	_toast("Sound off" if Sfx.muted else "Sound on")
+
+
 # ---------------------------------------------------------------- home
 
 var home_play: Button
@@ -649,6 +674,7 @@ func _build_home() -> void:
 	top.add_child(sp)
 	home_coin = _pill("coin", _open_shop)
 	top.add_child(home_coin[0])
+	top.add_child(_sound_button())
 	var gear := _button("", _open_settings, 24)
 	gear.custom_minimum_size = Vector2(64, 64)
 	var gi := UiKit.Icon.new("gear", pal["button_text"], 34)
@@ -763,17 +789,17 @@ func _refresh_home() -> void:
 	if first:
 		status_title.text = "Training  ·  3 short boards"
 		status_bar.set_progress(0, Training.count())
-		status_sub.text = "Then 300 levels across 15 albums"
+		status_sub.text = "Then your journey through the albums begins"
 		home_play_sub.text = "Start training"
 	else:
 		var a := (n - 1) / LevelSource.ALBUM_SIZE
 		var won := (int(Save.data["level"]) - 1) - a * LevelSource.ALBUM_SIZE
-		status_title.text = "%s  ·  album %d of %d" % [LevelSource.album_of(n), a + 1, LevelSource.ALBUMS.size()]
+		status_title.text = "%s  ·  album %d" % [LevelSource.album_of(n), a + 1]
 		status_bar.set_progress(clampi(won, 0, LevelSource.ALBUM_SIZE), LevelSource.ALBUM_SIZE)
 		var total_stars := 0
 		for k in Save.data["stars"]:
 			total_stars += int(Save.data["stars"][k])
-		status_sub.text = "Level %d of %d   ·   %d stars   ·   %d pictures" % [n, LevelSource.count(), total_stars, Save.data["pictures"].size()]
+		status_sub.text = "Level %d   ·   %d stars   ·   %d pictures" % [n, total_stars, Save.data["pictures"].size()]
 		home_play_sub.text = "Level %d" % n
 	var streak := Save.current_streak()
 	home_streak[1].text = str(streak)
@@ -1147,6 +1173,7 @@ func _build_play() -> void:
 	help_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	help_btn.custom_minimum_size.x = 72
 	top.add_child(help_btn)
+	top.add_child(_sound_button())
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
@@ -1622,7 +1649,7 @@ func _on_auto_escaped(_ids: Array, _cells: int) -> void:
 func _next_level() -> void:
 	var n := level_no + 1
 	if n > LevelSource.count():
-		_panel("All %d levels cleared!" % LevelSource.count(), "You finished every album. New albums are on the way. Until then, keep your streak going with the daily puzzle or send a friend a challenge.", -1, "", [
+		_panel("You reached the end of the path!", "You finished every album. New albums are on the way. Until then, keep your streak going with the daily puzzle or send a friend a challenge.", -1, "", [
 			["Daily puzzle", _start_daily, Color("#FF7A3D")],
 			["Challenge", _open_challenge, null],
 			["Menu", func(): _show(home), null],
@@ -2056,7 +2083,7 @@ func _open_album() -> void:
 			card.gui_input.connect(func(ev: InputEvent):
 				if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed):
 					_share_picture(nm))
-	album_count.text = "%d of %d pictures collected. Tap one to share it." % [got, _shapes().size()]
+	album_count.text = "%d picture%s collected. Tap one to share it." % [got, "" if got == 1 else "s"]
 	_show(album)
 
 
