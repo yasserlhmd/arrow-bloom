@@ -7,6 +7,14 @@
    "Today's gift opens by itself and the coins fly into your wallet.",
    "Your daily streak shows as a flickering flame with the day count and the freezes you hold.",
    "Tap the card to skip it. It never covers PLAY, and Reduce motion keeps it still."
+   ]
+  },
+  {
+  "version": "0.10.5",
+  "date": "2026-12-07",
+  "notes": [
+   "When a level starts, a quick note shows how many players passed it. Tap anywhere to hide it.",
+   "The numbers are estimates for now. Real numbers from all players come when the game server goes live."
   ]
  },
  {

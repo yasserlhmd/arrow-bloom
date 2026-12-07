@@ -5,6 +5,7 @@ extends PanelContainer
 ##
 ## Rules:
 ##  - Once a day, the first time Home shows after training (Save "welcome_day").
+##    Settings > Gameplay > Welcome card turns it off; the gift pill stays.
 ##  - It takes the place of the greeting and the logo, so PLAY and every other
 ##    button stay where they are and keep working. Tapping PLAY, leaving Home
 ##    or the close button ends it at once; the gift is claimed either way.
@@ -74,9 +75,10 @@ func maybe_show(force := false) -> void:
 	start()
 
 
-## True when today's card has not been shown yet and training is done.
+## True when today's card has not been shown yet, training is done and the
+## player has not turned it off (Settings > Gameplay > Welcome card).
 func due() -> bool:
-	return main._trained() and str(Save.data.get("welcome_day", "")) != Time.get_date_string_from_system()
+	return bool(Save.data.get("settings", {}).get("welcome_card", true)) and main._trained() and str(Save.data.get("welcome_day", "")) != Time.get_date_string_from_system()
 
 
 func start() -> void:

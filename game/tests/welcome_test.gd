@@ -70,6 +70,9 @@ func _live(main) -> void:
 	await get_tree().process_frame
 	var w: Welcome = main.welcome
 	_ok(w.due(), "due once a day")
+	SettingsScreen.set_pref("welcome_card", false)
+	_ok(not w.due(), "Settings can turn it off")
+	SettingsScreen.set_pref("welcome_card", true)
 	_ok(not w.showing, "not shown by itself in tests")
 	var coins := Save.coins()
 	main.overlay.visible = false   # e.g. What's new; the card waits for popups
