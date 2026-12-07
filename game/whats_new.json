@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.10.0",
+  "date": "2026-12-07",
+  "notes": [
+   "Levels now grow as you play: bigger boards, long winding snakes and spirals.",
+   "Every 5th level is Hard and every 10th is Super hard, with bonus coins. An easy level comes right after."
+  ]
+ },
+ {
   "version": "0.9.0",
   "date": "2026-12-07",
   "notes": [
