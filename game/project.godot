@@ -21,6 +21,7 @@ Sfx="*res://scripts/sfx.gd"
 Analytics="*res://scripts/analytics.gd"
 Nakama="*res://addons/com.heroiclabs.nakama/Nakama.gd"
 Backend="*res://scripts/net/backend.gd"
+Online="*res://scripts/mp/online.gd"
 
 [display]
 
