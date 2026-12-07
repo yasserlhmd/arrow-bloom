@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.10.1",
+  "date": "2026-12-07",
+  "notes": [
+   "Stuck on a level? After 2 tries you get a free hint, after 3 an easier start.",
+   "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.",
+   "Faster win screen and tidier messages."
+  ]
+ },
+ {
   "version": "0.10.0",
   "date": "2026-12-07",
   "notes": [

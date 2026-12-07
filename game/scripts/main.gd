@@ -57,6 +57,7 @@ var ui_theme := Theme.new()
 func _ready() -> void:
 	var st: Dictionary = Save.data.get("settings", {})
 	I18n.setup(str(st.get("lang", "auto")))
+	Analytics.track("app_open", {"at_level": int(Save.data.get("level", 1)), "coins": Save.coins()})
 	var a0 := OS.get_cmdline_user_args()
 	if "--lang" in a0 and a0.size() > a0.find("--lang") + 1:
 		I18n.set_lang(a0[a0.find("--lang") + 1])
@@ -312,6 +313,8 @@ func _show(screen: Control) -> void:
 			if extra and is_instance_valid(extra):
 				screens.append(extra)
 	for s in screens:
+		if s.visible and s != screen:
+			_clear_toast()
 		s.visible = (s == screen)
 	overlay.visible = false
 	if screen == home:
@@ -319,6 +322,16 @@ func _show(screen: Control) -> void:
 		_layout_home.call_deferred()
 	if screen != play:
 		guide.clear()
+
+
+var toast_tween: Tween
+
+
+## A toast belongs to the screen it was raised on.
+func _clear_toast() -> void:
+	if toast_tween:
+		toast_tween.kill()
+	toast.modulate.a = 0.0
 
 
 func _toast(text: String) -> void:
@@ -335,7 +348,10 @@ func _toast(text: String) -> void:
 	if play.visible:
 		lift = 380.0 if coach.visible else 270.0
 	toast.position = Vector2((size.x - toast.size.x) / 2, size.y - lift)
+	if toast_tween:
+		toast_tween.kill()
 	var tw := create_tween()
+	toast_tween = tw
 	tw.tween_property(toast, "modulate:a", 1.0, 0.15)
 	tw.tween_interval(1.6)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.4)
@@ -1545,6 +1561,22 @@ func _build_play() -> void:
 	progress_pill.ink = _ink()
 	progress_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.add_child(progress_pill)
+	# Peek time left on tough boards; turns into a buy button when empty.
+	peek_chip = _button("", _buy_peek, 18)
+	peek_chip.custom_minimum_size = Vector2(150, 38)
+	peek_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pc := Label.new()
+	pc.name = "Cap"
+	pc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pc.add_theme_font_size_override("font_size", 18)
+	pc.add_theme_color_override("font_color", Color.WHITE)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	peek_chip.add_child(pc)
+	_accent_button(peek_chip, Color("#F59E0B"))
+	peek_chip.visible = false
+	status.add_child(peek_chip)
 
 	board = BoardView.new()
 	play.add_child(board)
@@ -1561,6 +1593,9 @@ func _build_play() -> void:
 		_refresh_hud())
 	board.zoomed.connect(_on_zoomed)
 	board.peeked.connect(_on_peeked)
+	board.peek_empty.connect(func():
+		_refresh_peek()
+		_toast(tr("Out of peek time. Tap the peek button for %d more seconds.") % int(PEEK_REFILL)))
 
 	# Shown only while zoomed in: one tap fits the whole board again.
 	fit_btn = _button("", func(): board.reset_zoom(), 20)
@@ -1876,7 +1911,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 		"zen": Sfx.set_mood(1)
 		"free": Sfx.set_mood(2 % Sfx.MOODS.size())
 		_: Sfx.set_mood(challenge_code % Sfx.MOODS.size())
-	Analytics.track("level_start", {"level": _level_key()})
+	Analytics.track("level_start", {"level": _level_key(), "mode": mode, "arrows": int(l.get("arrows", []).size()),
+		"size": "%dx%d" % [int(l.get("width", 0)), int(l.get("height", 0))], "beat": LevelSource.beat(n) if mode == "level" else ""})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
 	if mode != "training" and mode != "free":
@@ -1902,9 +1938,17 @@ func _start_board(l: Dictionary, title: String) -> void:
 		free_run.setup_play()
 	else:
 		free_run.hide_play()
+	free_hints = 0
+	lose_ad_used = false
+	board.peek_budget = -1.0
+	if level_peak != "":
+		board.peek_budget = PEEK_SUPER if level_peak == "super_hard" else PEEK_HARD
+	_refresh_peek()
 	_refresh_hud()
 	_show(play)
 	hint_btn.scale = Vector2.ONE
+	if mode == "level":
+		_offer_help()
 	if level_peak != "":
 		_peak_banner()
 	if mode == "training":
@@ -2019,7 +2063,7 @@ func _refresh_hud() -> void:
 		progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
 	mistakes_label.text = tr("Mistakes: %d") % (free_run.mistakes if mode == "free" else zen_mistakes)
 	_cap(hint_btn, tr("Hint ×%d") % Save.hints() if Save.hints() > 0 else tr("Hint · %d") % HINT_PRICE)
-	if mode == "training" or mode == "free":
+	if mode == "training" or mode == "free" or free_hints > 0:
 		_cap(hint_btn, tr("Hint · free"))
 	_cap(magnet_btn, tr("Magnet ×%d") % Save.item("magnets") if Save.item("magnets") > 0 else tr("Magnet · %d") % MAGNET_PRICE)
 	_cap(xray_btn, tr("X-ray ×%d") % Save.item("xrays") if Save.item("xrays") > 0 else tr("X-ray · %d") % XRAY_PRICE)
@@ -2030,6 +2074,8 @@ func _refresh_hud() -> void:
 func _process(delta: float) -> void:
 	if home.visible:
 		_process_home(delta)
+	if play.visible and board.peek_budget >= 0.0 and snappedf(board.peek_budget, 0.1) != _peek_shown:
+		_refresh_peek()
 	if not play.visible or overlay.visible or board.locked:
 		return
 	idle += delta
@@ -2052,6 +2098,14 @@ func _use_hint() -> void:
 		board.show_hint()
 		if mode == "free":
 			free_run.on_hint()
+		return
+	if free_hints > 0:
+		free_hints -= 1
+		board.show_hint()
+		Analytics.track("hint_used", {"level": _level_key(), "free": true})
+		idle = 0.0
+		wrong_streak = 0
+		_refresh_hud()
 		return
 	if Save.hints() > 0:
 		Save.data["hints"] = Save.hints() - 1
@@ -2111,11 +2165,15 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 	if hearts <= 0:
 		board.locked = true
 		Sfx.play("lose")
-		Analytics.track("level_lose", {"level": _level_key(), "left": board.state.remaining, "time": elapsed})
+		Analytics.track("level_lose", {"level": _level_key(), "left": board.state.remaining, "time": elapsed, "beat": level_peak})
 		if mode == "free":
 			get_tree().create_timer(0.4).timeout.connect(free_run.finish.bind(true))
 			return
 		academy.note_fail(_level_key(), arrow, false)
+		if mode == "level" and not failed_this_level:
+			failed_this_level = true
+			Save.data["fail_streak"] = int(Save.data.get("fail_streak", 0)) + 1
+			Save.save()
 		get_tree().create_timer(0.4).timeout.connect(_show_lose)
 
 
@@ -2190,9 +2248,69 @@ func _restart() -> void:
 
 ## Hard and Super hard levels (every 5th and 10th, see LevelSource.beat):
 ## a banner before the board and a bonus on a win.
+const WIN_PANEL_DELAY := 0.45
+const CONTINUE_PRICE_HARD := 150
+const CONTINUE_PRICE_SUPER := 250
+## Hold-to-peek on tough boards: seconds of peeking per attempt, and the
+## price of 5 more seconds.
+const PEEK_HARD := 6.0
+const PEEK_SUPER := 4.0
+const PEEK_REFILL := 5.0
+const PEEK_REFILL_PRICE := 20
+var free_hints := 0
+var lose_ad_used := false
+var failed_this_level := false
+
 const HARD_BONUS := 25
 const SUPER_HARD_BONUS := 50
 var level_peak := ""
+var peek_chip: Button
+var _peek_shown := -2.0
+
+
+## Anti-frustration: a free hint after 2 fails on this board, an easier start
+## (free arrows already gone) after 3, and the same easier start when the
+## last 2 levels were both lost.
+func _offer_help() -> void:
+	failed_this_level = false
+	var fails := academy.fails_for(_level_key())
+	var streak := int(Save.data.get("fail_streak", 0))
+	if fails >= 3 or streak >= 2:
+		get_tree().create_timer(0.9).timeout.connect(func():
+			if play.visible and not board.locked:
+				board.magnet()
+				_toast(tr("Easier start: the free arrows are already out")))
+		Analytics.track("help_easier_start", {"level": _level_key(), "fails": fails, "streak": streak})
+	elif fails >= 2:
+		free_hints = 1
+		_toast(tr("A free hint is ready for this board"))
+		Analytics.track("help_free_hint", {"level": _level_key()})
+
+
+func _refresh_peek() -> void:
+	if not peek_chip:
+		return
+	var b := board.peek_budget
+	_peek_shown = snappedf(b, 0.1)
+	peek_chip.visible = b >= 0.0 and play.visible
+	if b < 0.0:
+		return
+	if b <= 0.05:
+		_cap(peek_chip, tr("Peek +%ds · %d") % [int(PEEK_REFILL), PEEK_REFILL_PRICE])
+		peek_chip.disabled = false
+	else:
+		_cap(peek_chip, tr("Peek %.1fs") % b)
+		peek_chip.disabled = true
+
+
+func _buy_peek() -> void:
+	if board.peek_budget > 0.05:
+		return
+	if not _pay(PEEK_REFILL_PRICE):
+		return
+	board.peek_budget = PEEK_REFILL
+	Analytics.track("peek_refill", {"level": _level_key()})
+	_refresh_peek()
 
 
 func _peak_name(peak: String) -> String:
@@ -2254,7 +2372,7 @@ func _peak_banner() -> void:
 
 
 func _on_cleared() -> void:
-	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost})
+	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost, "beat": level_peak, "undos": undos_used})
 	if mode == "training":
 		_train_cleared()
 		return
@@ -2285,6 +2403,7 @@ func _on_cleared() -> void:
 	var buttons := []
 	match mode:
 		"level":
+			Save.data["fail_streak"] = 0
 			var was_new := level_no == int(Save.data["level"])
 			Save.record_win(level_no, stars)
 			var lv := level_no
@@ -2324,7 +2443,7 @@ func _on_cleared() -> void:
 	var earned_now := earned
 	earned = 0
 	_refresh_hud()
-	get_tree().create_timer(0.9).timeout.connect(func():
+	get_tree().create_timer(WIN_PANEL_DELAY).timeout.connect(func():
 		Sfx.play("win")
 		_panel(title, msg, stars, tr("+%d coins") % earned_now, buttons))
 
@@ -2567,6 +2686,15 @@ func _open_settings() -> void:
 			Sfx.play("click", 1.0, -6.0)
 			board.queue_redraw())
 		box.add_child(cb2)
+	var stats_cb := CheckButton.new()
+	stats_cb.text = tr("Share anonymous play stats")
+	stats_cb.add_theme_font_size_override("font_size", 30)
+	stats_cb.focus_mode = Control.FOCUS_NONE
+	stats_cb.button_pressed = Analytics.allowed
+	stats_cb.toggled.connect(func(on: bool):
+		Analytics.set_allowed(on)
+		Sfx.play("click", 1.0, -6.0))
+	box.add_child(stats_cb)
 	box.add_child(_language_row())
 	# Text size: bigger everything, for tablets far away, TVs and projectors.
 	var ts := HBoxContainer.new()
@@ -2878,21 +3006,58 @@ func _open_album() -> void:
 
 func _show_lose() -> void:
 	var buttons := []
-	if can_undo and (undos_used == 0 or Save.coins() + earned >= UNDO_PRICE):
+	var peak := level_peak != "" and mode == "level"
+	var price := _continue_price()
+	# On Hard levels a blocked tap can't simply be taken back: continue,
+	# or the level is lost and starts over.
+	if not peak and can_undo and (undos_used == 0 or Save.coins() + earned >= UNDO_PRICE):
 		buttons.append([_undo_label() + tr(": take back that tap"), _undo, Color("#F59E0B")])
-	buttons.append([tr("Watch ad: +1 heart"), func(): _fake_ad(func(): _revive()), Color("#22A06B")])
-	if Save.coins() + earned >= CONTINUE_PRICE:
-		buttons.append([tr("+1 heart for %d coins") % CONTINUE_PRICE, func():
-			if Save.coins() >= CONTINUE_PRICE:
-				Save.spend(CONTINUE_PRICE)
+	if not lose_ad_used:
+		buttons.append([tr("Watch ad: +1 heart"), func():
+			lose_ad_used = true
+			_fake_ad(func(): _revive()), Color("#22A06B")])
+	if Save.coins() + earned >= price:
+		buttons.append([tr("+1 heart for %d coins") % price, func():
+			if Save.coins() >= price:
+				Save.spend(price)
 			else:
-				_spend_earned(CONTINUE_PRICE)
-			_revive(), null])
-	buttons.append([tr("Restart (free)"), _restart, null])
+				_spend_earned(price)
+			Analytics.track("continue", {"level": _level_key(), "coins": price})
+			_revive(), Color("#FF7A3D") if peak else null])
+	elif peak:
+		buttons.append([tr("Get coins to continue"), _coin_offer, Color("#E9B10A")])
+	buttons.append([tr("Try again") if peak else tr("Restart (free)"), _restart, null])
 	_add_replay_button(buttons, buttons.size(), tr("See what happened"))
 	if academy.fails_for(_level_key()) >= Academy.FAILS_FOR_HELP:
 		buttons.insert(0, [tr("Why did I lose?"), academy.explain_loss, Academy.ACCENT, "school"])
-	_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, "", buttons)
+	if peak:
+		_panel(tr("Level failed"), tr("Out of hearts on a tough board. Continue with one more heart, or try again from the start."), -1, "", buttons)
+	else:
+		_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, "", buttons)
+
+
+## Continuing costs more on tough boards.
+func _continue_price() -> int:
+	match level_peak if mode == "level" else "":
+		"hard": return CONTINUE_PRICE_HARD
+		"super_hard": return CONTINUE_PRICE_SUPER
+	return CONTINUE_PRICE
+
+
+## Coin packs without leaving the level (test purchases until billing lands).
+func _coin_offer() -> void:
+	var grant := func(n: int, item: String):
+		Save.next_reason = "purchase"
+		Save.add_coins(n)
+		Analytics.track("purchase_stub", {"item": item, "from": "continue"})
+		_refresh_hud()
+		_toast(tr("+%d test coins") % n)
+		_show_lose()
+	_panel(tr("Get coins"), tr("Test purchases: no money is charged in this build."), -1, "", [
+		[tr("500 coins · $0.99"), func(): grant.call(500, "coins500"), Color("#E9B10A")],
+		[tr("1,500 coins · $2.99"), func(): grant.call(1500, "coins1500"), Color("#E9B10A")],
+		[tr("Back"), _show_lose, null],
+	])
 
 
 func _undo_label() -> String:
