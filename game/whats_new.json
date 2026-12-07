@@ -1,11 +1,19 @@
 [
  {
-  "version": "0.10.5",
+  "version": "0.10.6",
   "date": "2026-12-07",
   "notes": [
    "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.",
    "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm.",
-   "Fixed: the win screen could get stuck without a result card, and Settings could show up tiny."
+   "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny."
+  ]
+ },
+ {
+  "version": "0.10.5",
+  "date": "2026-12-07",
+  "notes": [
+   "When a level starts, a quick note shows how many players passed it. Tap anywhere to hide it.",
+   "The numbers are estimates for now. Real numbers from all players come when the game server goes live."
   ]
  },
  {
