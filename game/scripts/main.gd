@@ -9,7 +9,8 @@ const MAGNET_PRICE := 120
 const XRAY_PRICE := 60
 
 var level_no := 1
-var mode := "level"      # "level", "daily", "challenge", "training" or "zen"
+var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
+var free_run: FreeRun    # custom free run: setup screen + run rules (free_run.gd)
 var train_step := 0
 var train_phase := 0
 var zen_mistakes := 0
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_build_shop()
 	_build_play()
 	_build_album()
+	free_run = FreeRun.new(self)
 	overlay = Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.visible = false
@@ -88,9 +90,11 @@ func _ready() -> void:
 			_start_level(clampi(int(h.substr(7)), 1, LevelSource.count()))
 		elif h == "#daily":
 			_start_daily.call_deferred()
+		elif h.begins_with(BoardCode.LINK_PREFIX):
+			(func(): BoardEditor.open_code(self, free_run, h)).call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
-	if not jump and not ("--smoke" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
+	if not jump and not ("--smoke" in args or "--shots" in args or "--shots-free" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
 	if "--render-splash" in args:
 		var r = load("res://tests/render_assets.gd").new()
@@ -100,6 +104,10 @@ func _ready() -> void:
 		var t2 = load("res://tests/shots.gd").new()
 		add_child(t2)
 		t2.run(self, args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots")
+	if "--shots-free" in args:
+		var t4 = load("res://tests/shots.gd").new()
+		add_child(t4)
+		t4.free_run(self, args[args.find("--shots-free") + 1])
 	if "--demo" in args:
 		var t3 = load("res://tests/shots.gd").new()
 		add_child(t3)
@@ -189,7 +197,10 @@ func _button(text: String, cb: Callable, size: int = 32) -> Button:
 
 
 func _show(screen: Control) -> void:
-	for s in [home, map_screen, shop, play, album]:
+	var screens := [home, map_screen, shop, play, album]
+	if free_run and free_run.screen:
+		screens.append(free_run.screen)
+	for s in screens:
 		s.visible = (s == screen)
 	overlay.visible = false
 	if screen == home:
@@ -346,6 +357,10 @@ func _pause() -> void:
 		buttons.append(["Level map", func():
 			_track_quit()
 			_open_map(), null])
+	if mode == "free":
+		buttons.append(["Change settings", func():
+			_track_quit()
+			free_run.open(), null, "custom"])
 	buttons.append(["Home", func():
 		_track_quit()
 		_show(home), null])
@@ -519,6 +534,29 @@ func _icon_button(kind: String, text: String, cb: Callable, color = null, h := 1
 	return b
 
 
+## Puts an icon beside a button's label (the label moves into the button).
+func _icon_label(b: Button, kind: String, on_accent: bool) -> void:
+	var text := b.text
+	b.text = ""
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 76)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	b.add_child(h)
+	var ink: Color = Color.WHITE if on_accent else pal["button_text"]
+	var ic := UiKit.Icon.new(kind, ink, 36)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", b.get_theme_font_size("font_size"))
+	l.add_theme_color_override("font_color", ink)
+	h.add_child(l)
+
+
 ## Screen header: back button, title, coin pill.
 func _header(title: String, back: Callable) -> Array:
 	var top := HBoxContainer.new()
@@ -569,6 +607,7 @@ var home_play: Button
 var home_play_sub: Label
 var home_daily: Button
 var home_zen: Button
+var home_free: Button
 var home_coin: Array
 var home_streak: Array
 var home_gift: Array
@@ -677,6 +716,8 @@ func _build_home() -> void:
 	modes.add_child(home_daily)
 	home_zen = _icon_button("zen", "Zen mode", _start_zen, Color("#14B8A6"), 110)
 	modes.add_child(home_zen)
+	home_free = _icon_button("custom", "Free run", func(): free_run.open(), FreeRun.ACCENT, 110)
+	modes.add_child(home_free)
 
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 14)
@@ -751,6 +792,7 @@ func _refresh_home() -> void:
 		dl.text = "Daily puzzle"
 	home_daily.disabled = first
 	home_zen.disabled = first
+	home_free.disabled = first
 	info_label.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "0.8")
 
 
@@ -1281,6 +1323,7 @@ func _level_key() -> String:
 		"challenge": return "challenge-%d" % challenge_code
 		"training": return "training-%d" % (train_step + 1)
 		"zen": return "zen-%d" % _zen_no()
+		"free": return "free"
 	return str(level_no)
 
 
@@ -1338,17 +1381,23 @@ func _start_board(l: Dictionary, title: String) -> void:
 		"level", "training": Sfx.set_mood(Sfx.mood_for_album((n - 1) / LevelSource.ALBUM_SIZE) if mode == "level" else 0)
 		"daily": Sfx.set_mood(_today_seed() % Sfx.MOODS.size())
 		"zen": Sfx.set_mood(1)
+		"free": Sfx.set_mood(2 % Sfx.MOODS.size())
 		_: Sfx.set_mood(challenge_code % Sfx.MOODS.size())
 	Analytics.track("level_start", {"level": _level_key()})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
 	title_label.text = title
-	var calm := mode == "training" or mode == "zen"
-	hearts_view.visible = not calm
-	mistakes_label.visible = mode == "zen"
+	var calm := mode == "training" or mode == "zen" or mode == "free"
+	var free_hearts := mode == "free" and free_run.has_hearts()
+	hearts_view.visible = not calm or free_hearts
+	mistakes_label.visible = mode == "zen" or (mode == "free" and not free_hearts)
 	boosters_row.visible = not calm
 	undo_btn.visible = not calm
 	coach.visible = calm
+	if mode == "free":
+		free_run.setup_play()
+	else:
+		free_run.hide_play()
 	_refresh_hud()
 	_show(play)
 	hint_btn.scale = Vector2.ONE
@@ -1357,6 +1406,9 @@ func _start_board(l: Dictionary, title: String) -> void:
 		return
 	if mode == "zen":
 		coach.text = "Zen: no hearts. A wrong tap arms the arrow: it leaves by itself later, for no coins."
+		return
+	if mode == "free":
+		_teach(l, 0)
 		return
 	if mode == "level" and n == 1 and not _trained():
 		_toast("Tap an arrow whose path is clear")
@@ -1451,10 +1503,15 @@ func _open_legend() -> void:
 func _refresh_hud() -> void:
 	coins_label.text = str(Save.coins() + earned)
 	_fit_pill(play_coin)
-	progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
-	mistakes_label.text = "Mistakes: %d" % zen_mistakes
+	progress_pill.label_override = ""
+	if mode == "free" and free_run.infinite():
+		progress_pill.label_override = free_run.progress_text()
+		progress_pill.set_progress(free_run.cleared % 10, 10)
+	else:
+		progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
+	mistakes_label.text = "Mistakes: %d" % (free_run.mistakes if mode == "free" else zen_mistakes)
 	hint_btn.text = "Hint (%d)" % Save.hints() if Save.hints() > 0 else "Hint · %d" % HINT_PRICE
-	if mode == "training":
+	if mode == "training" or mode == "free":
 		hint_btn.text = "Hint (free)"
 	magnet_btn.text = "Magnet (%d)" % Save.item("magnets") if Save.item("magnets") > 0 else "Magnet · %d" % MAGNET_PRICE
 	xray_btn.text = "X-ray (%d)" % Save.item("xrays") if Save.item("xrays") > 0 else "X-ray · %d" % XRAY_PRICE
@@ -1483,8 +1540,10 @@ func _process(delta: float) -> void:
 func _use_hint() -> void:
 	if board.locked:
 		return
-	if mode == "training":
+	if mode == "training" or mode == "free":
 		board.show_hint()
+		if mode == "free":
+			free_run.on_hint()
 		return
 	if Save.hints() > 0:
 		Save.data["hints"] = Save.hints() - 1
@@ -1515,6 +1574,11 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 	if mode == "training":
 		_train_wrong(arrow)
 		return
+	if mode == "free" and free_run.on_wrong(repeated):
+		if not repeated:
+			Sfx.play("heart", 1.2, -6.0)
+		_refresh_hud()
+		return
 	if mode == "zen":
 		if not repeated:
 			zen_mistakes += 1
@@ -1530,7 +1594,7 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 	hearts_view.lose(hearts)
 	can_undo = true
 	undo_btn.disabled = false
-	if hearts > 0:
+	if hearts > 0 and undo_btn.visible:
 		guide.tip("undo", "Mis-tap?", "Undo gives the heart back. Your first undo in each level is free.", undo_btn)
 	get_tree().create_timer(0.18).timeout.connect(func(): Sfx.play("heart", 1.0, -3.0))
 	Analytics.track("wrong_tap", {"level": _level_key()})
@@ -1540,6 +1604,9 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 		board.locked = true
 		Sfx.play("lose")
 		Analytics.track("level_lose", {"level": _level_key(), "left": board.state.remaining, "time": elapsed})
+		if mode == "free":
+			get_tree().create_timer(0.4).timeout.connect(free_run.finish.bind(true))
+			return
 		get_tree().create_timer(0.4).timeout.connect(_show_lose)
 
 
@@ -1549,6 +1616,11 @@ func _on_escaped(ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
 	undo_btn.disabled = true
 	if mode == "training":
 		_train_escaped(ids)
+		_refresh_hud()
+		return
+	if mode == "free":
+		# Free run pays no coins (Infinite would be a coin farm); it scores.
+		free_run.on_escaped(ids)
 		_refresh_hud()
 		return
 	if tutorial_steps >= 0 and mode == "level" and level_no == 1:
@@ -1603,6 +1675,7 @@ func _restart() -> void:
 		"challenge": _start_challenge(challenge_code)
 		"training": _start_training(train_step)
 		"zen": _start_zen()
+		"free": free_run.start(false)
 		_: _start_level(level_no)
 
 
@@ -1613,6 +1686,9 @@ func _on_cleared() -> void:
 		return
 	if mode == "zen":
 		_zen_cleared()
+		return
+	if mode == "free":
+		get_tree().create_timer(0.9).timeout.connect(free_run.finish)
 		return
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := 10 + (5 if hearts_lost == 0 else 0)
@@ -2102,6 +2178,8 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 		v.add_child(custom)
 	for b in buttons:
 		var btn := _button(b[0], b[1], 30)
+		if b.size() > 3:
+			_icon_label(btn, b[3], b[2] != null)
 		if b[2] is Dictionary:
 			# Theme swatch: the button shows the theme's own colours.
 			for st in ["normal", "hover", "pressed"]:
