@@ -58,6 +58,7 @@ func run(main) -> void:
 	failures += await _gestures(main)
 	failures += await _music_level()
 	failures += await _phase1(main)
+	failures += await load("res://tests/pass_rate_test.gd").new().run(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.

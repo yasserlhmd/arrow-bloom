@@ -2051,6 +2051,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 		_offer_help()
 	if level_peak != "":
 		_peak_banner()
+	if mode == "level" and (n > 1 or _trained()):
+		PassRateChip.maybe_show(self, _level_key(), l)
 	if mode == "training":
 		_train_begin()
 		return
