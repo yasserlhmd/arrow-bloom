@@ -1,111 +1,469 @@
 {
- "version": 1,
- "_about": "Every number of the Arrow Bloom economy. The game (Balance autoload) and tools/economy_sim.py both read this file. Design: docs/economy.md.",
-
- "prices": {"hint": 60, "continue": 150, "magnet": 150, "xray": 80, "undo": 40},
-
- "rewards": {
-  "win_base": 5,
-  "win_flawless": 3,
-  "cells_per_coin": 15,
-  "coin_arrow": 5,
-  "combo": 1,
-  "daily_base": 20,
-  "daily_per_streak_day": 3,
-  "daily_streak_cap": 10,
-  "gift": 20,
-  "training_first": 50,
-  "zen_full": 12,
-  "zen_per_mistake": 3,
-  "zen_min": 2,
-  "rewarded_ad": 30,
-  "academy_daily": 15
- },
-
- "streak_milestones": {"3": [50, 0], "7": [100, 1], "14": [150, 0], "30": [300, 1], "50": [400, 1], "100": [1000, 2], "365": [3000, 2]},
-
- "shop_items": [
-  {"id": "hint3", "icon": "hint", "title": "3 hints", "desc": "Each shows one arrow that can leave.", "price": 100, "grants": {"hints": 3}},
-  {"id": "hint10", "icon": "hint", "title": "10 hints", "desc": "Best value for tricky albums.", "price": 300, "grants": {"hints": 10}},
-  {"id": "magnet3", "icon": "magnet", "title": "3 magnets", "desc": "Pull out every free arrow at once.", "price": 300, "grants": {"magnets": 3}},
-  {"id": "xray3", "icon": "xray", "title": "3 X-rays", "desc": "See every path for 5 seconds.", "price": 150, "grants": {"xrays": 3}},
-  {"id": "freeze", "icon": "freeze", "title": "Streak freeze", "desc": "Covers one missed daily. Hold up to 2.", "price": 200, "grants": {"freezes": 1}}
- ],
-
- "theme_prices": {"ocean": 300, "sunset": 300, "forest": 400},
-
- "ads": {
-  "rewarded_daily_cap": 20,
-  "interstitial_first_level": 15,
-  "interstitial_every_levels": 3,
-  "interstitial_min_seconds": 180,
-  "interstitial_after_loss": false,
-  "interstitial_first_session": false
- },
-
- "price_tiers_usd": {"T1": 0.99, "T2": 1.99, "T3": 2.99, "T4": 3.99, "T5": 4.99, "T6": 9.99, "T7": 19.99, "T8": 29.99, "T9": 49.99, "T10": 99.99},
-
- "country_groups": {
-  "gulf": {"factor": 1.2, "countries": ["SA", "AE", "KW", "QA", "BH", "OM"]},
-  "us": {"factor": 1.0, "countries": ["US", "CA", "AU", "NZ", "GB", "IE", "CH", "NO", "SE", "DK"]},
-  "europe": {"factor": 1.0, "countries": ["DE", "FR", "ES", "IT", "NL", "BE", "AT", "PT", "FI", "PL", "JP", "KR"]},
-  "mid": {"factor": 0.6, "countries": ["MX", "BR", "AR", "CL", "CO", "MA", "DZ", "TN", "JO", "LB", "MY", "TH", "ZA", "RU"]},
-  "low": {"factor": 0.35, "countries": ["IN", "ID", "PK", "EG", "TR", "PH", "VN", "BD", "NG"]}
- },
- "default_group": "us",
-
- "products": [
-  {"id": "coins_s", "kind": "consumable", "tier": "T2", "title": "Bag of coins", "grants": {"coins": 500}},
-  {"id": "coins_m", "kind": "consumable", "tier": "T5", "title": "Box of coins", "grants": {"coins": 1400}},
-  {"id": "coins_l", "kind": "consumable", "tier": "T6", "title": "Chest of coins", "grants": {"coins": 3000}},
-  {"id": "coins_xl", "kind": "consumable", "tier": "T7", "title": "Vault of coins", "grants": {"coins": 6500}},
-  {"id": "coins_xxl", "kind": "consumable", "tier": "T9", "title": "Treasury of coins", "grants": {"coins": 17500}},
-  {"id": "starter", "kind": "once", "tier": "T3", "title": "Starter pack", "grants": {"coins": 1500, "hints": 5, "no_ads": true, "theme": "ocean"}, "show_after_level": 10, "window_hours": 48},
-  {"id": "remove_ads", "kind": "once", "tier": "T4", "title": "Remove ads", "grants": {"no_ads": true}},
-  {"id": "plus_month", "kind": "subscription", "tier": "T5", "period_days": 30, "trial_days": 7, "title": "Bloom Plus, monthly", "grants": {"plus": true}},
-  {"id": "plus_year", "kind": "subscription", "tier": "T8", "period_days": 365, "trial_days": 7, "title": "Bloom Plus, yearly", "grants": {"plus": true}},
-  {"id": "pass_season", "kind": "once_per_season", "tier": "T5", "title": "Season pass", "grants": {"pass_premium": true}}
- ],
- "first_purchase_bonus": 2.0,
-
- "plus": {"daily_coins": 50, "daily_hints": 1, "weekly_freezes": 1, "includes": ["no_ads", "pass_premium"]},
-
- "pass": {"days": 30, "tiers": 40, "xp_per_tier": 100, "xp": {"level_win": 10, "daily": 30, "event": 20, "academy": 15}, "buy_tiers": false},
-
- "offers": {
-  "max_per_day": 1,
-  "never_in_level": true,
-  "never_under_13": true,
-  "triggers": {
-   "stuck": {"fails": 3, "cooldown_hours": 24},
-   "milestone": {"streaks": [7, 30, 100], "cooldown_hours": 72},
-   "comeback": {"days_away": 7, "cooldown_hours": 168},
-   "birthday": {"cooldown_hours": 8760},
-   "season_end": {"days_left": 3, "cooldown_hours": 720}
-  }
- },
-
- "fairness": {
-  "competitive_boosters": false,
-  "paid_random_rewards": false,
-  "under_13_personalised_ads": false,
-  "school_edition_ads": false,
-  "take_back_coins": false
- },
-
- "model": {
-  "_about": "Planning assumptions for tools/economy_sim.py. Replace with real numbers once analytics (A7) and the server (B1) are live.",
-  "target_usd": 1000000,
-  "store_fee": 0.15,
-  "scenarios": {
-   "low":  {"dau": 15000, "arpdau_rewarded": 0.020, "arpdau_interstitial": 0.010, "arpdau_iap": 0.008, "plus_subs": 500,  "pass_buyers_month": 400,  "brand_albums": 2, "brand_fee": 6000,  "carrier_usd": 0,     "portal_usd": 8000,  "schools": 10,  "school_fee": 300, "licensing_usd": 0,     "merch_usd": 1000},
-   "mid":  {"dau": 35000, "arpdau_rewarded": 0.030, "arpdau_interstitial": 0.015, "arpdau_iap": 0.012, "plus_subs": 1500, "pass_buyers_month": 1000, "brand_albums": 6, "brand_fee": 10000, "carrier_usd": 30000, "portal_usd": 25000, "schools": 50,  "school_fee": 300, "licensing_usd": 40000, "merch_usd": 5000},
-   "high": {"dau": 70000, "arpdau_rewarded": 0.040, "arpdau_interstitial": 0.018, "arpdau_iap": 0.020, "plus_subs": 4000, "pass_buyers_month": 2500, "brand_albums": 10, "brand_fee": 15000, "carrier_usd": 80000, "portal_usd": 50000, "schools": 150, "school_fee": 300, "licensing_usd": 100000, "merch_usd": 15000}
+  "version": 1,
+  "_about": "Every number of the Arrow Bloom economy. The game (Balance autoload) and tools/economy_sim.py both read this file. Design: docs/economy.md.",
+  "prices": {
+    "hint": 60,
+    "continue": 150,
+    "magnet": 150,
+    "xray": 80,
+    "undo": 40
   },
-  "players": {
-   "casual":  {"share": 0.6, "levels_per_day": 4, "daily_puzzle": 0.5, "gift": 0.6, "ads_per_day": 1.0, "flawless": 0.45, "avg_cells": 70, "coin_arrows": 0.4, "combos": 1.0, "hints_used_per_day": 0.8},
-   "regular": {"share": 0.3, "levels_per_day": 10, "daily_puzzle": 0.9, "gift": 0.9, "ads_per_day": 2.5, "flawless": 0.5, "avg_cells": 110, "coin_arrows": 0.6, "combos": 2.0, "hints_used_per_day": 1.5},
-   "fan":     {"share": 0.1, "levels_per_day": 25, "daily_puzzle": 1.0, "gift": 1.0, "ads_per_day": 4.0, "flawless": 0.55, "avg_cells": 150, "coin_arrows": 0.8, "combos": 3.0, "hints_used_per_day": 3.0}
+  "rewards": {
+    "win_base": 5,
+    "win_flawless": 3,
+    "cells_per_coin": 15,
+    "coin_arrow": 5,
+    "combo": 1,
+    "daily_base": 20,
+    "daily_per_streak_day": 3,
+    "daily_streak_cap": 10,
+    "gift": 20,
+    "training_first": 50,
+    "zen_full": 12,
+    "zen_per_mistake": 3,
+    "zen_min": 2,
+    "rewarded_ad": 30,
+    "academy_daily": 15,
+    "hard_bonus": 25,
+    "super_hard_bonus": 50
+  },
+  "streak_milestones": {
+    "3": [
+      50,
+      0
+    ],
+    "7": [
+      100,
+      1
+    ],
+    "14": [
+      150,
+      0
+    ],
+    "30": [
+      300,
+      1
+    ],
+    "50": [
+      400,
+      1
+    ],
+    "100": [
+      1000,
+      2
+    ],
+    "365": [
+      3000,
+      2
+    ]
+  },
+  "shop_items": [
+    {
+      "id": "hint3",
+      "icon": "hint",
+      "title": "3 hints",
+      "desc": "Each shows one arrow that can leave.",
+      "price": 100,
+      "grants": {
+        "hints": 3
+      }
+    },
+    {
+      "id": "hint10",
+      "icon": "hint",
+      "title": "10 hints",
+      "desc": "Best value for tricky albums.",
+      "price": 300,
+      "grants": {
+        "hints": 10
+      }
+    },
+    {
+      "id": "magnet3",
+      "icon": "magnet",
+      "title": "3 magnets",
+      "desc": "Pull out every free arrow at once.",
+      "price": 300,
+      "grants": {
+        "magnets": 3
+      }
+    },
+    {
+      "id": "xray3",
+      "icon": "xray",
+      "title": "3 X-rays",
+      "desc": "See every path for 5 seconds.",
+      "price": 150,
+      "grants": {
+        "xrays": 3
+      }
+    },
+    {
+      "id": "freeze",
+      "icon": "freeze",
+      "title": "Streak freeze",
+      "desc": "Covers one missed daily. Hold up to 2.",
+      "price": 200,
+      "grants": {
+        "freezes": 1
+      }
+    }
+  ],
+  "theme_prices": {
+    "ocean": 300,
+    "sunset": 300,
+    "forest": 400
+  },
+  "ads": {
+    "rewarded_daily_cap": 20,
+    "interstitial_first_level": 15,
+    "interstitial_every_levels": 3,
+    "interstitial_min_seconds": 180,
+    "interstitial_after_loss": false,
+    "interstitial_first_session": false
+  },
+  "price_tiers_usd": {
+    "T1": 0.99,
+    "T2": 1.99,
+    "T3": 2.99,
+    "T4": 3.99,
+    "T5": 4.99,
+    "T6": 9.99,
+    "T7": 19.99,
+    "T8": 29.99,
+    "T9": 49.99,
+    "T10": 99.99
+  },
+  "country_groups": {
+    "gulf": {
+      "factor": 1.2,
+      "countries": [
+        "SA",
+        "AE",
+        "KW",
+        "QA",
+        "BH",
+        "OM"
+      ]
+    },
+    "us": {
+      "factor": 1.0,
+      "countries": [
+        "US",
+        "CA",
+        "AU",
+        "NZ",
+        "GB",
+        "IE",
+        "CH",
+        "NO",
+        "SE",
+        "DK"
+      ]
+    },
+    "europe": {
+      "factor": 1.0,
+      "countries": [
+        "DE",
+        "FR",
+        "ES",
+        "IT",
+        "NL",
+        "BE",
+        "AT",
+        "PT",
+        "FI",
+        "PL",
+        "JP",
+        "KR"
+      ]
+    },
+    "mid": {
+      "factor": 0.6,
+      "countries": [
+        "MX",
+        "BR",
+        "AR",
+        "CL",
+        "CO",
+        "MA",
+        "DZ",
+        "TN",
+        "JO",
+        "LB",
+        "MY",
+        "TH",
+        "ZA",
+        "RU"
+      ]
+    },
+    "low": {
+      "factor": 0.35,
+      "countries": [
+        "IN",
+        "ID",
+        "PK",
+        "EG",
+        "TR",
+        "PH",
+        "VN",
+        "BD",
+        "NG"
+      ]
+    }
+  },
+  "default_group": "us",
+  "products": [
+    {
+      "id": "coins_s",
+      "kind": "consumable",
+      "tier": "T2",
+      "title": "Bag of coins",
+      "grants": {
+        "coins": 500
+      }
+    },
+    {
+      "id": "coins_m",
+      "kind": "consumable",
+      "tier": "T5",
+      "title": "Box of coins",
+      "grants": {
+        "coins": 1400
+      }
+    },
+    {
+      "id": "coins_l",
+      "kind": "consumable",
+      "tier": "T6",
+      "title": "Chest of coins",
+      "grants": {
+        "coins": 3000
+      }
+    },
+    {
+      "id": "coins_xl",
+      "kind": "consumable",
+      "tier": "T7",
+      "title": "Vault of coins",
+      "grants": {
+        "coins": 6500
+      }
+    },
+    {
+      "id": "coins_xxl",
+      "kind": "consumable",
+      "tier": "T9",
+      "title": "Treasury of coins",
+      "grants": {
+        "coins": 17500
+      }
+    },
+    {
+      "id": "starter",
+      "kind": "once",
+      "tier": "T3",
+      "title": "Starter pack",
+      "grants": {
+        "coins": 1500,
+        "hints": 5,
+        "no_ads": true,
+        "theme": "ocean"
+      },
+      "show_after_level": 10,
+      "window_hours": 48
+    },
+    {
+      "id": "remove_ads",
+      "kind": "once",
+      "tier": "T4",
+      "title": "Remove ads",
+      "grants": {
+        "no_ads": true
+      }
+    },
+    {
+      "id": "plus_month",
+      "kind": "subscription",
+      "tier": "T5",
+      "period_days": 30,
+      "trial_days": 7,
+      "title": "Bloom Plus, monthly",
+      "grants": {
+        "plus": true
+      }
+    },
+    {
+      "id": "plus_year",
+      "kind": "subscription",
+      "tier": "T8",
+      "period_days": 365,
+      "trial_days": 7,
+      "title": "Bloom Plus, yearly",
+      "grants": {
+        "plus": true
+      }
+    },
+    {
+      "id": "pass_season",
+      "kind": "once_per_season",
+      "tier": "T5",
+      "title": "Season pass",
+      "grants": {
+        "pass_premium": true
+      }
+    }
+  ],
+  "first_purchase_bonus": 2.0,
+  "plus": {
+    "daily_coins": 50,
+    "daily_hints": 1,
+    "weekly_freezes": 1,
+    "includes": [
+      "no_ads",
+      "pass_premium"
+    ]
+  },
+  "pass": {
+    "days": 30,
+    "tiers": 40,
+    "xp_per_tier": 100,
+    "xp": {
+      "level_win": 10,
+      "daily": 30,
+      "event": 20,
+      "academy": 15
+    },
+    "buy_tiers": false
+  },
+  "offers": {
+    "max_per_day": 1,
+    "never_in_level": true,
+    "never_under_13": true,
+    "triggers": {
+      "stuck": {
+        "fails": 3,
+        "cooldown_hours": 24
+      },
+      "milestone": {
+        "streaks": [
+          7,
+          30,
+          100
+        ],
+        "cooldown_hours": 72
+      },
+      "comeback": {
+        "days_away": 7,
+        "cooldown_hours": 168
+      },
+      "birthday": {
+        "cooldown_hours": 8760
+      },
+      "season_end": {
+        "days_left": 3,
+        "cooldown_hours": 720
+      }
+    }
+  },
+  "fairness": {
+    "competitive_boosters": false,
+    "paid_random_rewards": false,
+    "under_13_personalised_ads": false,
+    "school_edition_ads": false,
+    "take_back_coins": false
+  },
+  "model": {
+    "_about": "Planning assumptions for tools/economy_sim.py. Replace with real numbers once analytics (A7) and the server (B1) are live.",
+    "target_usd": 1000000,
+    "store_fee": 0.15,
+    "scenarios": {
+      "low": {
+        "dau": 15000,
+        "arpdau_rewarded": 0.02,
+        "arpdau_interstitial": 0.01,
+        "arpdau_iap": 0.008,
+        "plus_subs": 500,
+        "pass_buyers_month": 400,
+        "brand_albums": 2,
+        "brand_fee": 6000,
+        "carrier_usd": 0,
+        "portal_usd": 8000,
+        "schools": 10,
+        "school_fee": 300,
+        "licensing_usd": 0,
+        "merch_usd": 1000
+      },
+      "mid": {
+        "dau": 35000,
+        "arpdau_rewarded": 0.03,
+        "arpdau_interstitial": 0.015,
+        "arpdau_iap": 0.012,
+        "plus_subs": 1500,
+        "pass_buyers_month": 1000,
+        "brand_albums": 6,
+        "brand_fee": 10000,
+        "carrier_usd": 30000,
+        "portal_usd": 25000,
+        "schools": 50,
+        "school_fee": 300,
+        "licensing_usd": 40000,
+        "merch_usd": 5000
+      },
+      "high": {
+        "dau": 70000,
+        "arpdau_rewarded": 0.04,
+        "arpdau_interstitial": 0.018,
+        "arpdau_iap": 0.02,
+        "plus_subs": 4000,
+        "pass_buyers_month": 2500,
+        "brand_albums": 10,
+        "brand_fee": 15000,
+        "carrier_usd": 80000,
+        "portal_usd": 50000,
+        "schools": 150,
+        "school_fee": 300,
+        "licensing_usd": 100000,
+        "merch_usd": 15000
+      }
+    },
+    "players": {
+      "casual": {
+        "share": 0.6,
+        "levels_per_day": 4,
+        "daily_puzzle": 0.5,
+        "gift": 0.6,
+        "ads_per_day": 1.0,
+        "flawless": 0.45,
+        "avg_cells": 70,
+        "coin_arrows": 0.4,
+        "combos": 1.0,
+        "hints_used_per_day": 0.8
+      },
+      "regular": {
+        "share": 0.3,
+        "levels_per_day": 10,
+        "daily_puzzle": 0.9,
+        "gift": 0.9,
+        "ads_per_day": 2.5,
+        "flawless": 0.5,
+        "avg_cells": 110,
+        "coin_arrows": 0.6,
+        "combos": 2.0,
+        "hints_used_per_day": 1.5
+      },
+      "fan": {
+        "share": 0.1,
+        "levels_per_day": 25,
+        "daily_puzzle": 1.0,
+        "gift": 1.0,
+        "ads_per_day": 4.0,
+        "flawless": 0.55,
+        "avg_cells": 150,
+        "coin_arrows": 0.8,
+        "combos": 3.0,
+        "hints_used_per_day": 3.0
+      }
+    }
   }
- }
 }

@@ -28,6 +28,12 @@ pub struct GenParams {
     pub coins: usize,
     pub two_way: usize,
     pub locks: usize,
+    /// Share of snakes that aim for a long body (60..100% of max_len); the
+    /// rest stay short (min_len..max_len/3). 0 keeps the old uniform pick.
+    pub long_share: f32,
+    /// 0..1: how strongly a growing snake keeps turning the same way, which
+    /// coils long bodies into hooks and spirals.
+    pub curl: f32,
 }
 
 impl Default for GenParams {
@@ -43,6 +49,8 @@ impl Default for GenParams {
             coins: 0,
             two_way: 0,
             locks: 0,
+            long_share: 0.0,
+            curl: 0.0,
         }
     }
 }
@@ -147,12 +155,32 @@ pub fn generate(p: &GenParams) -> Level {
     let mut heads: Vec<usize> = (0..arrows.len()).collect();
     rng.shuffle(&mut heads);
     let mut dead = vec![false; arrows.len()];
+    // Length goal per snake. Long ones grow first so they find room.
+    let lo = p.min_len.max(1);
+    let hi_len = p.max_len.max(1);
+    let mut targets: Vec<usize> = vec![1; arrows.len()];
+    for &k in &heads {
+        targets[k] = if p.long_share <= 0.0 {
+            rng.range(lo, hi_len)
+        } else if rng.f32() < p.long_share {
+            rng.range(((hi_len as f32 * 0.6) as usize).max(lo), hi_len)
+        } else {
+            rng.range(lo, (hi_len / 3).max(lo))
+        };
+    }
+    if p.long_share > 0.0 {
+        heads.sort_by_key(|&k| std::cmp::Reverse(targets[k]));
+    }
+    let mut spin: Vec<i32> = vec![1; arrows.len()];
+    for v in spin.iter_mut() {
+        *v = if rng.f32() < 0.5 { 1 } else { -1 };
+    }
 
     for &hi in &heads {
         if dead[hi] || arrows[hi].cells.len() > 1 {
             continue;
         }
-        let target = rng.range(p.min_len.max(1), p.max_len.max(1));
+        let target = targets[hi];
         let d = arrows[hi].dir;
         let (dx, dy) = d.delta();
         let head = arrows[hi].head();
@@ -172,6 +200,18 @@ pub fn generate(p: &GenParams) -> Level {
             let cands: Vec<(i32, i32)> = if arrows[hi].cells.len() == 1 {
                 // Neck sits straight behind the head, so the head reads clearly.
                 vec![(head[0] - dx, head[1] - dy)]
+            } else if p.curl > 0.0 && rng.f32() < p.curl {
+                // Keep turning the snake's own way, else go straight, else
+                // the other way: long bodies coil into hooks and spirals.
+                let prev = arrows[hi].cells[1];
+                let (ddx, ddy) = (tail[0] - prev[0], tail[1] - prev[1]);
+                let s = spin[hi];
+                let (tx, ty) = (-ddy * s, ddx * s);
+                vec![
+                    (tail[0] + tx, tail[1] + ty),
+                    (tail[0] + ddx, tail[1] + ddy),
+                    (tail[0] - tx, tail[1] - ty),
+                ]
             } else {
                 let mut c = vec![
                     (tail[0], tail[1] - 1),
@@ -267,7 +307,7 @@ pub fn generate(p: &GenParams) -> Level {
     if p.locks > 0 {
         if let Some(wave) = crate::solver::waves(&crate::Level {
             id: 0, name: String::new(), shape: String::new(), seed: 0, width: w, height: h,
-            mask: Vec::new(), arrows: arrows.clone(), difficulty: 0.0, stats: Default::default(),
+            mask: Vec::new(), arrows: arrows.clone(), difficulty: 0.0, stats: Default::default(), tags: Vec::new(),
         }) {
             let mut cands: Vec<usize> = (0..arrows.len())
                 .filter(|&i| wave[i] >= 1 && arrows[i].kind == Kind::Normal && !arrows[i].two_way)
@@ -311,7 +351,7 @@ pub fn generate(p: &GenParams) -> Level {
         mask: p.mask.clone(),
         arrows,
         difficulty: 0.0,
-        stats: Default::default(),
+        stats: Default::default(), tags: Vec::new(),
     };
     let active_count = active.iter().filter(|&&a| a).count();
     level.stats = difficulty::stats(&level, active_count);

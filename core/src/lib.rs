@@ -121,6 +121,11 @@ pub struct Level {
     pub arrows: Vec<Arrow>,
     pub difficulty: f32,
     pub stats: Stats,
+    /// Patterns and pacing marks the board was built with: "spiral",
+    /// "interlock", "bottleneck", "long_blocker", "picture", "hard",
+    /// "super_hard". The game uses them for banners and Academy lessons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 impl Level {

@@ -1,10 +1,18 @@
 [
  {
-  "version": "0.9.1",
+  "version": "0.10.1",
   "date": "2026-12-07",
   "notes": [
    "Rebalanced coins and prices: rewards fit what you spend, so every hint matters.",
    "Shop prices now follow your country."
+  ]
+ },
+ {
+  "version": "0.10.0",
+  "date": "2026-12-07",
+  "notes": [
+   "Levels now grow as you play: bigger boards, long winding snakes and spirals.",
+   "Every 5th level is Hard and every 10th is Super hard, with bonus coins. An easy level comes right after."
   ]
  },
  {
