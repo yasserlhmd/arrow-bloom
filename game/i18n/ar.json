@@ -956,5 +956,22 @@
  "Bonus for a tough board: +%d coins.": "مكافأة اللوحة الصعبة: +%d عملة.",
  "Take your time. Win for +%d bonus coins.": "خذ وقتك. اربح لتحصل على +%d عملة إضافية.",
  "Levels now grow as you play: bigger boards, long winding snakes and spirals.": "المراحل تكبر كلما لعبت: لوحات أكبر وثعابين طويلة متعرجة ولوالب.",
- "Every 5th level is Hard and every 10th is Super hard, with bonus coins. An easy level comes right after.": "كل مرحلة خامسة صعبة وكل عاشرة صعبة جدًا، مع عملات إضافية. وبعدها مباشرة مرحلة سهلة."
+ "Every 5th level is Hard and every 10th is Super hard, with bonus coins. An easy level comes right after.": "كل مرحلة خامسة صعبة وكل عاشرة صعبة جدًا، مع عملات إضافية. وبعدها مباشرة مرحلة سهلة.",
+ "Get coins to continue": "احصل على عملات للمتابعة",
+ "Level failed": "لم تنجح في المستوى",
+ "Out of hearts on a tough board. Continue with one more heart, or try again from the start.": "نفدت القلوب في لوحة صعبة. تابع بقلب إضافي، أو أعد المحاولة من البداية.",
+ "Get coins": "احصل على عملات",
+ "Test purchases: no money is charged in this build.": "شراء تجريبي: لا تُخصم أي أموال في هذه النسخة.",
+ "500 coins · $0.99": "500 عملة · 0.99$",
+ "1,500 coins · $2.99": "1,500 عملة · 2.99$",
+ "+%d test coins": "+%d عملة تجريبية",
+ "Easier start: the free arrows are already out": "بداية أسهل: الأسهم الحرة خرجت بالفعل",
+ "A free hint is ready for this board": "تلميح مجاني جاهز لهذه اللوحة",
+ "Peek +%ds · %d": "نظرة +%d ث · %d",
+ "Peek %.1fs": "نظرة %.1f ث",
+ "Out of peek time. Tap the peek button for %d more seconds.": "انتهى وقت النظرة. اضغط زر النظرة لتحصل على %d ثوانٍ إضافية.",
+ "Share anonymous play stats": "مشاركة إحصاءات لعب مجهولة الهوية",
+ "Stuck on a level? After 2 tries you get a free hint, after 3 an easier start.": "عالق في مرحلة؟ بعد محاولتين تحصل على تلميح مجاني، وبعد ثلاث على بداية أسهل.",
+ "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.": "المراحل الصعبة: وقت النظرة محدود، ونفاد القلوب خسارة حقيقية. أكمل بالعملات أو ابدأ من جديد.",
+ "Faster win screen and tidier messages.": "شاشة فوز أسرع ورسائل أرتب."
 }
