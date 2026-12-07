@@ -34,6 +34,15 @@ def win_coins(pt, rng):
     return c
 
 
+def peak_bonus(level):
+    """New curve: every 10th level is Super hard, every other 5th is Hard."""
+    if level % 10 == 0:
+        return R.get("super_hard_bonus", 0)
+    if level % 5 == 0:
+        return R.get("hard_bonus", 0)
+    return 0
+
+
 def milestone_coins(streak):
     m = B["streak_milestones"].get(str(streak))
     return m[0] if m else 0
@@ -41,12 +50,21 @@ def milestone_coins(streak):
 
 def sim_player(pt, days=60, seed=1):
     rng = random.Random(seed)
-    coins, streak, earned, spent = 0, 0, 0, 0
+    coins, streak, earned, spent, level = 0, 0, 0, 0, 1
     ad_cap = B["ads"]["rewarded_daily_cap"]
     for d in range(days):
         day = 0
+        sink = 0
         for _ in range(pt["levels_per_day"]):
-            day += win_coins(pt, rng)
+            day += win_coins(pt, rng) + peak_bonus(level)
+            # Tough boards: some fails end in a paid continue (the rest retry or watch the free ad).
+            if level % 10 == 0 and rng.random() < pt.get("continue_super", 0):
+                sink += P.get("continue_super_hard", P["continue"])
+            elif level % 5 == 0 and rng.random() < pt.get("continue_hard", 0):
+                sink += P.get("continue_hard", P["continue"])
+            level += 1
+        if rng.random() < pt.get("boosters_per_day", 0):
+            sink += P["magnet"]
         if rng.random() < pt["daily_puzzle"]:
             streak += 1
             day += R["daily_base"] + R["daily_per_streak_day"] * min(streak, R["daily_streak_cap"])
@@ -58,10 +76,13 @@ def sim_player(pt, days=60, seed=1):
         day += min(ad_cap, int(pt["ads_per_day"] + rng.random())) * R["rewarded_ad"]
         coins += day
         earned += day
+        if coins >= sink:
+            coins -= sink; spent += sink
         want = int(pt["hints_used_per_day"] + rng.random())
         while want > 0 and coins >= P["hint"]:
             coins -= P["hint"]; spent += P["hint"]; want -= 1
-    return {"earned_per_day": earned / days, "hints_affordable_per_day": earned / days / P["hint"], "end_coins": coins}
+    return {"earned_per_day": earned / days, "hints_affordable_per_day": earned / days / P["hint"], "end_coins": coins,
+            "coins_per_level": (earned / days) / max(1, pt["levels_per_day"])}
 
 
 def free_players():
@@ -112,6 +133,15 @@ def check_rules(players, scen):
     need(tiers[year["tier"]] < 12 * tiers[month["tier"]] * 0.6, "yearly Plus should cost under 60% of 12 months")
     need(tiers[next(p for p in prods if p["id"] == "remove_ads")["tier"]] < tiers[month["tier"]], "Remove Ads must cost less than a month of Plus")
     vals = list(tiers.values()); need(vals == sorted(vals), "price tiers must rise")
+    # coin prices: bundles cheaper per item than singles, but not by more than 30%
+    per = {"hint3": ("hint", 3), "hint10": ("hint", 10), "magnet3": ("magnet", 3), "xray3": ("xray", 3)}
+    for it in B["shop_items"]:
+        if it["id"] in per:
+            single, n = per[it["id"]]
+            unit = it["price"] / n
+            need(0.7 * P[single] <= unit < P[single], f"{it['id']} costs {unit:.0f} each vs {P[single]} single: keep bundles 0-30% off")
+    need(P["continue"] <= P.get("continue_hard", P["continue"]) <= P.get("continue_super_hard", P["continue"]), "continues cost more on tougher boards")
+    need(P.get("continue_hard", 0) > R.get("hard_bonus", 0) * 3, "a Hard continue must cost well over the Hard bonus (no coin loop)")
     a = B["ads"]
     need(a["interstitial_first_level"] >= 10, "no short ads before level 10")
     need(a["interstitial_every_levels"] >= 3, "short ads at most every 3 levels")
@@ -133,6 +163,7 @@ def check_rules(players, scen):
     need(1.0 <= cas <= 3.0, f"casual free player affords {cas:.2f} hints a day; target 1 to 3")
     fan = players["fan"]["hints_affordable_per_day"]
     need(fan <= 20, f"fans earn {fan:.1f} hints a day: coins inflate")
+    need(players["casual"]["end_coins"] <= 4000, f"casual free player sits on {players['casual']['end_coins']:.0f} coins after 60 days: prices too low")
     need(scen["low"] <= scen["mid"] <= scen["high"], "scenarios must rise low < mid < high")
     t = B["model"]["target_usd"]
     need(0.8 * t <= scen["mid"] <= 1.3 * t, f"mid scenario ${scen['mid']:,.0f} is far from the ${t:,.0f} target")
@@ -147,6 +178,12 @@ def main():
          "## Free players, 60 days, no purchases", "", "| Player type | Coins earned a day | Hints affordable a day | Coins left after 60 days |", "| --- | --- | --- | --- |"]
     for n, r in players.items():
         L.append(f"| {n} | {r['earned_per_day']:.0f} | {r['hints_affordable_per_day']:.1f} | {r['end_coins']:.0f} |")
+    lvl = players["casual"]["coins_per_level"]
+    L += ["", "## What things cost, in levels of play", "", f"A casual player earns about {lvl:.0f} coins a level (wins, Hard bonuses, daily puzzle, gift and videos counted in).", "",
+          "| Item | Coins | Levels of play |", "| --- | --- | --- |"]
+    rows = [(k, v) for k, v in P.items()] + [(i["id"], i["price"]) for i in B["shop_items"]] + [("theme " + k, v) for k, v in B["theme_prices"].items()]
+    for k, v in rows:
+        L.append(f"| {k} | {v} | {v / lvl:.1f} |")
     L += ["", "## Revenue model, US$ a year", "", "| Stream | Low | Mid | High |", "| --- | --- | --- | --- |"]
     for s in streams["mid"]:
         L.append(f"| {s} | {streams['low'][s]:,.0f} | {streams['mid'][s]:,.0f} | {streams['high'][s]:,.0f} |")

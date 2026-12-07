@@ -57,6 +57,8 @@ func run(main) -> void:
 	failures += await _editor(main)
 	failures += await _hall(main)
 	failures += await _gestures(main)
+	failures += await _music_level()
+	failures += await _phase1(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -191,12 +193,13 @@ func _round8(main) -> int:
 	Save.data["coins"] = 1000
 	main._open_shop()
 	main._buy("magnet3")
-	if Save.item("magnets") < 3 or Save.coins() != 700:
+	var after_shop := 1000 - int(Balance.shop_item("magnet3")["price"])
+	if Save.item("magnets") < 3 or Save.coins() != after_shop:
 		f += 1
 		print("FAIL shop magnet ", Save.item("magnets"), " ", Save.coins())
 	Save.data["gift_day"] = ""
 	main._claim_gift()
-	if Save.coins() != 700 + main.GIFT_COINS:
+	if Save.coins() != after_shop + main.GIFT_COINS:
 		f += 1
 		print("FAIL gift")
 	main._start_level(30)
@@ -670,6 +673,48 @@ func _hall(main) -> int:
 
 ## Synthetic touches and clicks on the board: taps, pinch, drag, double-tap,
 ## long-press peek, the fit button, and drag-scrolling lists.
+## Music must be clearly audible next to the effects on a phone speaker
+## (v0.9.0 and earlier mixed it about 30 dB under them: it sounded missing).
+func _music_level() -> int:
+	var f := 0
+	var peak_of := func(w: AudioStreamWAV) -> float:
+		var d := w.data
+		var pk := 0
+		for i in range(0, d.size(), 2):
+			pk = maxi(pk, absi(d.decode_s16(i)))
+		return float(pk) / 32767.0
+	var t0 := Time.get_ticks_msec()
+	Sfx._start_music_render(0)
+	Sfx.render_now()
+	var ms := Time.get_ticks_msec() - t0
+	var wav: AudioStreamWAV = Sfx._music_cache.get(0)
+	if wav == null:
+		print("FAIL music did not render")
+		return 1
+	var music_db := linear_to_db(peak_of.call(wav)) + Sfx.MUSIC_DB + linear_to_db(Sfx.music_volume)
+	var pop_db := linear_to_db(peak_of.call(Sfx._streams["pop"])) + linear_to_db(Sfx.sound_volume)
+	var gap := pop_db - music_db
+	print("music peak %.1f dB, tap note %.1f dB, gap %.1f dB, render %d ms" % [music_db, pop_db, gap, ms])
+	if gap > 14.0 or gap < 2.0:
+		f += 1
+		print("FAIL music level: %.1f dB under the effects (want 2 to 14)" % gap)
+	if wav.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+		f += 1
+		print("FAIL music does not loop")
+	# Ducking under a win comes back to full level.
+	Sfx._music.stream = wav
+	Sfx._music.volume_db = Sfx.MUSIC_DB
+	Sfx._music.play()
+	Sfx.duck(0.01)
+	Sfx.duck(0.01)
+	await get_tree().create_timer(1.6).timeout
+	if absf(Sfx._music.volume_db - Sfx.MUSIC_DB) > 0.1:
+		f += 1
+		print("FAIL music stuck quiet after a duck: ", Sfx._music.volume_db)
+	Sfx._music.stop()
+	return f
+
+
 func _gestures(main) -> int:
 	var f := 0
 	main._start_level(40)
@@ -682,6 +727,14 @@ func _gestures(main) -> int:
 		return b._center(Vector2(s.arrows[i]["cells"][-1]))
 	var mouse := func(p: Vector2, down: bool):
 		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		b._gui_input(e)
+	# The mouse events the engine makes from the first finger.
+	var emu := func(p: Vector2, down: bool):
+		var e := InputEventMouseButton.new()
+		e.device = InputEvent.DEVICE_ID_EMULATION
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = down
 		e.position = p
@@ -717,13 +770,13 @@ func _gestures(main) -> int:
 	# 2. A pinch that starts on an arrow zooms and never launches it.
 	h = s.best_hint()
 	p = at.call(h)
+	emu.call(p, true)
 	touch.call(0, p, true)
-	mouse.call(p, true)
 	touch.call(1, p + Vector2(80, 0), true)
 	drag.call(1, p + Vector2(200, 0), Vector2(120, 0))
 	touch.call(1, p + Vector2(200, 0), false)
+	emu.call(p, false)
 	touch.call(0, p, false)
-	mouse.call(p, false)
 	if s.removed[h] or b.zoom <= 1.01:
 		f += 1
 		print("FAIL gesture: pinch removed=", s.removed[h], " zoom=", b.zoom)
@@ -814,4 +867,108 @@ func _gestures(main) -> int:
 		f += 1
 		print("FAIL gesture lesson phase ", main.train_phase)
 	print("gestures ok" if f == 0 else "gestures FAILED")
+	return f
+
+
+func _overlay_text(main) -> String:
+	var t := ""
+	for c in main.overlay.find_children("*", "", true, false):
+		if c is Button or c is Label:
+			t += str(c.text) + "|"
+	return t
+
+
+## Phase 1: Hard levels, real fail + continue, peek budget, help rules,
+## toast clearing, analytics stays local without an endpoint.
+func _phase1(main) -> int:
+	var f := 0
+	Save.data["coins"] = 1000
+	Save.data["fail_streak"] = 0
+	main._start_level(45)
+	await get_tree().process_frame
+	if main.level_peak != "hard" or main.board.peek_budget != main.PEEK_HARD or not main.peek_chip.visible:
+		f += 1
+		print("FAIL phase1 hard setup peak=", main.level_peak, " budget=", main.board.peek_budget)
+	# Lose on a Hard level: no undo, higher continue price, try again.
+	main.hearts = 1
+	main.can_undo = true
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	var blocked := -1
+	for i in s.arrows.size():
+		if not s.removed[i] and not s.is_free(i) and not s.is_locked(i):
+			blocked = i
+			break
+	b._tap(blocked)
+	await get_tree().create_timer(0.6).timeout
+	var t := _overlay_text(main)
+	if not t.contains("Level failed") or t.contains("take back") or not t.contains(str(main.CONTINUE_PRICE_HARD)) or not t.contains("Try again"):
+		f += 1
+		print("FAIL phase1 hard lose panel: ", t)
+	if int(Save.data.get("fail_streak", 0)) != 1:
+		f += 1
+		print("FAIL phase1 fail streak ", Save.data.get("fail_streak"))
+	# Not enough coins: the coin offer appears and its test pack grants coins.
+	Save.data["coins"] = 0
+	main._show_lose()
+	t = _overlay_text(main)
+	if not t.contains("Get coins to continue"):
+		f += 1
+		print("FAIL phase1 no-coin lose panel: ", t)
+	main._coin_offer()
+	if not _overlay_text(main).contains("500 coins"):
+		f += 1
+		print("FAIL phase1 coin offer")
+	# Continue with coins revives.
+	Save.data["coins"] = 1000
+	main._show_lose()
+	main._revive()
+	if main.hearts != 1 or b.locked:
+		f += 1
+		print("FAIL phase1 revive")
+	# Peek budget drains while peeking and refills for coins.
+	b.peek_budget = 0.3
+	b.peek = s.best_hint()
+	b._process(0.5)
+	if b.peek != -1 or b.peek_budget > 0.0:
+		f += 1
+		print("FAIL phase1 peek budget ", b.peek, " ", b.peek_budget)
+	var c0 := Save.coins()
+	main._buy_peek()
+	if b.peek_budget != main.PEEK_REFILL or Save.coins() != c0 - main.PEEK_REFILL_PRICE:
+		f += 1
+		print("FAIL phase1 peek refill ", b.peek_budget, " ", Save.coins())
+	# Normal level: unlimited peek, soft lose panel with undo.
+	main._start_level(43)
+	await get_tree().process_frame
+	if main.level_peak != "" or main.board.peek_budget != -1.0 or main.peek_chip.visible:
+		f += 1
+		print("FAIL phase1 normal level peek")
+	# Two levels lost in a row: next level starts easier (free arrows out).
+	Save.data["fail_streak"] = 2
+	main._start_level(44)
+	var before: int = main.board.state.remaining
+	await get_tree().create_timer(1.3).timeout
+	if main.board.state.remaining >= before:
+		f += 1
+		print("FAIL phase1 easier start ", before, " -> ", main.board.state.remaining)
+	Save.data["fail_streak"] = 0
+	# Two fails on one board: a free hint.
+	main.academy._p()["fails"]["46"] = 2
+	main._start_level(46)
+	await get_tree().process_frame
+	if main.free_hints != 1:
+		f += 1
+		print("FAIL phase1 free hint")
+	# Toasts don't follow you to another screen.
+	main._toast("hello")
+	main._show(main.home)
+	if main.toast.modulate.a > 0.01:
+		f += 1
+		print("FAIL phase1 toast stayed")
+	# No endpoint: nothing queued to send.
+	if Analytics.enabled() or not Analytics.outbox.is_empty():
+		f += 1
+		print("FAIL phase1 analytics would send")
+	print("phase1 ok" if f == 0 else "phase1 FAILED")
 	return f

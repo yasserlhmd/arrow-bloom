@@ -63,18 +63,50 @@ var intro := 9.0        # seconds since the level appeared (drives the pop-in)
 var _off := Vector2.ZERO
 var _gen := 0           # bumps after each load, so late timers skip old boards
 
-# Zoom and pan (pinch, wheel, trackpad). Taps fire on release so a pinch or a
-# drag never counts as a tap.
+# Zoom and pan (pinch, drag, double-tap, wheel, trackpad). Taps fire on
+# release, so a pinch or a drag never counts as a tap.
+#
+# How touch gestures stay smooth:
+# - Anchored, not added up: when a finger goes down or up, the board point
+#   under the fingers' centre and the finger spread are remembered. Every move
+#   puts that same board point back under the centre, at
+#   zoom = start zoom x spread / start spread. Nothing accumulates from event
+#   to event, so there is no drift, and a finger joining or leaving re-anchors
+#   where things are: no jump.
+# - Only real touches drive touch gestures. The mouse events the engine makes
+#   from the first finger are ignored, so a finger is never counted twice.
+# - Past a limit (zoomed out below fit, in past MAX_ZOOM, dragged past an
+#   edge) the board follows with resistance and springs back on release.
+# - A flick keeps the board gliding and slowing down.
+# - Double-tap, the fit button and the wheel animate. A finger landing stops
+#   any animation or glide, so they never fight the fingers.
+# - Tap slop and double-tap reach are in millimetres on the real screen, so
+#   they feel the same folded, unfolded or on a tablet.
 const MAX_ZOOM := 3.0
+const RUBBER := 0.35          # share of a finger's move past an edge the board follows
+const ZOOM_RUBBER := 0.2      # the same for zooming past the limits (in log scale)
+const FLING_MIN := 150.0      # units/s: slower lifts just stop
+const FLING_FRICTION := 4.0   # 1/s: higher stops a flick sooner
+const SPRING := 18.0          # 1/s: how fast the board settles back in bounds
+const MOUSE_FINGER := 100     # finger index used for a real mouse
 var zoom := 1.0
 var pan := Vector2.ZERO
 var base_cell := 40.0
-var _touches := {}       # finger index -> position
-var _pinch_d := 0.0
-var _pinch_mid := Vector2.ZERO
+var _touches := {}            # finger index -> position (board units)
+var _zoom_raw := 1.0          # zoom before limit resistance
+var _pan_raw := Vector2.ZERO  # pan before limit resistance
+var _anchor_q := Vector2.ZERO # board point (cells) under the fingers' centre
+var _anchor_d := 0.0          # finger spread when anchored
+var _anchor_zoom := 1.0
+var _panning := false         # the fingers move the board (pinch, or drag while zoomed)
+var _focus := Vector2.ZERO    # last centre of the fingers: spring-back pivot
+var _track: Array = []        # [usec, centre] samples for the flick speed
+var _vel := Vector2.ZERO      # glide after a flick, units/s
+var _settling := false        # gliding or springing back after release
+var _anim := {}               # running zoom animation
 var _press_pos := Vector2.ZERO
 var _pressing := false
-var _gesture := false    # this press turned into a pinch or a drag
+var _gesture := false         # this press turned into a pinch or a drag
 var _last_empty_tap := -10.0
 var _last_empty_pos := Vector2.ZERO
 var _press_t := 0.0
@@ -87,6 +119,9 @@ var _peek_t := 0.0
 var _press_arrow := -1
 signal zoomed(z: float)
 signal peeked(i: int)
+## Seconds of peeking left this attempt (tough boards); -1 = unlimited.
+var peek_budget := -1.0
+signal peek_empty
 
 
 var pal := Palette.get_theme("light")
@@ -129,6 +164,12 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	intro = 9.0 if Sfx.reduced_motion else 0.0
 	zoom = 1.0
 	pan = Vector2.ZERO
+	_zoom_raw = 1.0
+	_pan_raw = Vector2.ZERO
+	_anim = {}
+	_vel = Vector2.ZERO
+	_settling = false
+	_panning = false
 	peek = -1
 	_touches.clear()
 	_pressing = false
@@ -240,30 +281,294 @@ func _layout() -> void:
 	base_cell = minf(minf(avail.x / state.w, avail.y / state.h), cap)
 	cell = base_cell * zoom
 	var grid := Vector2(state.w, state.h) * cell
-	var slack := ((grid - avail) / 2.0).max(Vector2.ZERO)
-	pan = pan.clamp(-slack, slack)
+	# While fingers are down or the board is settling, it may sit past the
+	# limits (resistance and spring-back); otherwise keep it inside.
+	if _touches.is_empty() and not _settling:
+		var slack := ((grid - avail) / 2.0).max(Vector2.ZERO)
+		pan = pan.clamp(-slack, slack)
 	origin = (size - grid) / 2.0 + pan
 
 
-## Zoom by factor, keeping the board point under `at` still.
+## Zoom by factor, keeping the board point under `at` still (trackpad pinch,
+## tests). Clamped to the limits at once.
 func zoom_at(at: Vector2, factor: float) -> void:
+	_anim = {}
 	_layout()
 	var q := (at - origin) / cell
 	zoom = clampf(zoom * factor, 1.0, MAX_ZOOM)
-	var c := base_cell * zoom
-	var grid := Vector2(state.w, state.h) * c
-	pan = at - q * c - (size - grid) / 2.0
+	pan = _pan_for(at, q, zoom)
 	_layout()
 	zoomed.emit(zoom)
 	queue_redraw()
 
 
+## Animated zoom back to fit (the fit button, double-tap while zoomed).
 func reset_zoom() -> void:
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(self, "zoom", 1.0, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(self, "pan", Vector2.ZERO, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_method(func(_v): queue_redraw(), 0.0, 1.0, 0.25)
+	_start_anim(size / 2.0, 1.0, true)
 	zoomed.emit(1.0)
+
+
+## Animated zoom to `target` around point `at` (double-tap, wheel).
+func zoom_smooth(at: Vector2, target: float) -> void:
+	_start_anim(at, clampf(target, 1.0, MAX_ZOOM), false)
+
+
+func _start_anim(at: Vector2, target: float, to_center: bool) -> void:
+	_layout()
+	_vel = Vector2.ZERO
+	_settling = false
+	_anim = {"at": at, "q": (at - origin) / cell, "from": zoom, "to": target,
+		"pan0": pan, "center": to_center, "t": 0.0, "dur": 0.25 if to_center else 0.22}
+	set_process(true)
+
+
+## Pan that puts board point q (in cells) under screen point p at zoom z.
+func _pan_for(p: Vector2, q: Vector2, z: float) -> Vector2:
+	var c := base_cell * z
+	return p - q * c - (size - Vector2(state.w, state.h) * c) / 2.0
+
+
+## How far the board may be panned from centre at zoom z.
+func _slack(z: float) -> Vector2:
+	var avail := size - Vector2(16.0, 24.0)
+	return ((Vector2(state.w, state.h) * base_cell * z - avail) / 2.0).max(Vector2.ZERO)
+
+
+## Limit resistance: inside [lo, hi] values pass; past them only RUBBER of the
+## overshoot shows. _unrubber is the exact inverse, used to re-anchor.
+static func _rubber(v: float, lo: float, hi: float, r := RUBBER) -> float:
+	if v < lo:
+		return lo - (lo - v) * r
+	if v > hi:
+		return hi + (v - hi) * r
+	return v
+
+
+static func _unrubber(v: float, lo: float, hi: float, r := RUBBER) -> float:
+	if v < lo:
+		return lo - (lo - v) / r
+	if v > hi:
+		return hi + (v - hi) / r
+	return v
+
+
+func _rubber_zoom(z: float) -> float:
+	return exp(_rubber(log(maxf(z, 0.05)), 0.0, log(MAX_ZOOM), ZOOM_RUBBER))
+
+
+func _rubber_pan(p: Vector2, z: float) -> Vector2:
+	var s := _slack(z)
+	return Vector2(_rubber(p.x, -s.x, s.x), _rubber(p.y, -s.y, s.y))
+
+
+## Board units per millimetre of real screen.
+func _mm(v: float) -> float:
+	var dpi := float(DisplayServer.screen_get_dpi())
+	if dpi < 50.0:
+		dpi = 160.0
+	var px_per_unit := 1.0
+	if is_inside_tree():
+		px_per_unit = (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().x
+		if px_per_unit < 0.25 or px_per_unit > 8.0:
+			px_per_unit = 1.0   # no real window (headless tests)
+	return v * dpi / 25.4 / px_per_unit
+
+
+## Finger movement (in board units) that still counts as a tap.
+func _slop() -> float:
+	return clampf(_mm(2.0), TAP_SLOP, 40.0)
+
+
+## Centre and spread of the fingers down (spread 0 for one finger).
+func _centre() -> Array:
+	var ps: Array = _touches.values()
+	if ps.size() >= 2:
+		var a: Vector2 = ps[0]
+		var b: Vector2 = ps[1]
+		return [(a + b) / 2.0, a.distance_to(b)]
+	return [ps[0] if ps.size() == 1 else Vector2.ZERO, 0.0]
+
+
+## Remember the board point under the fingers, the spread and the zoom, so
+## following moves are measured from here.
+func _reanchor() -> void:
+	_track.clear()
+	if _touches.is_empty():
+		return
+	var cs := _centre()
+	var c: Vector2 = cs[0]
+	var cl := base_cell * zoom
+	var raw_origin := (size - Vector2(state.w, state.h) * cl) / 2.0 + _pan_raw
+	_anchor_q = (c - raw_origin) / cl
+	_anchor_d = cs[1]
+	_anchor_zoom = _zoom_raw
+	_focus = c
+
+
+## Moves the board to follow the fingers from the anchor.
+func _follow() -> void:
+	var cs := _centre()
+	var c: Vector2 = cs[0]
+	var d: float = cs[1]
+	if _anchor_d > 1.0 and d > 1.0:
+		_zoom_raw = _anchor_zoom * d / _anchor_d
+	var z := _rubber_zoom(_zoom_raw)
+	_pan_raw = _pan_for(c, _anchor_q, z)
+	var changed := not is_equal_approx(z, zoom)
+	zoom = z
+	pan = _rubber_pan(_pan_raw, z)
+	_focus = c
+	var now := Time.get_ticks_usec()
+	_track.append([now, c])
+	while _track.size() > 2 and now - int(_track[0][0]) > 100000:
+		_track.pop_front()
+	if changed:
+		zoomed.emit(zoom)
+	queue_redraw()
+
+
+## Speed of the fingers over the last tenth of a second (zero if they stopped).
+func _fling_speed() -> Vector2:
+	if _track.size() < 2:
+		return Vector2.ZERO
+	var now := Time.get_ticks_usec()
+	var last: Array = _track[-1]
+	if now - int(last[0]) > 60000:
+		return Vector2.ZERO   # held still before lifting
+	var first: Array = _track[0]
+	var dt := float(int(last[0]) - int(first[0])) / 1e6
+	if dt < 0.012:
+		return Vector2.ZERO
+	return (last[1] - first[1]) / dt
+
+
+func _finger_down(idx: int, p: Vector2) -> void:
+	var first := _touches.is_empty()
+	if first:
+		# Catch the board where it is, mid-animation or mid-glide.
+		_anim = {}
+		_vel = Vector2.ZERO
+		_settling = false
+		_layout()
+		_zoom_raw = exp(_unrubber(log(zoom), 0.0, log(MAX_ZOOM), ZOOM_RUBBER))
+		var s := _slack(zoom)
+		_pan_raw = Vector2(_unrubber(pan.x, -s.x, s.x), _unrubber(pan.y, -s.y, s.y))
+		_panning = false
+		touched.emit()
+		_pressing = true
+		_press_pos = p
+		_press_t = _time
+		_gesture = false
+		_press_arrow = -1 if locked else _pick(p)
+	_touches[idx] = p
+	if _touches.size() >= 2:
+		_cancel_press()
+		_panning = true
+	_reanchor()
+
+
+func _finger_move(idx: int, p: Vector2) -> void:
+	if not _touches.has(idx):
+		return
+	_touches[idx] = p
+	if _touches.size() == 1 and not _panning:
+		var off := p - _press_pos
+		if off.length() >= _slop():
+			_end_peek()
+			_press_arrow = -1
+			if zoom > 1.001 or _gesture:
+				# Start panning from the edge of the slop circle, so the
+				# board picks up smoothly instead of jumping by the slop.
+				_gesture = true
+				_panning = true
+				_touches[idx] = _press_pos + off.normalized() * _slop()
+				_reanchor()
+				_touches[idx] = p
+				_follow()
+		return
+	if _panning:
+		_follow()
+
+
+func _finger_up(idx: int, p: Vector2, canceled := false) -> void:
+	if not _touches.has(idx):
+		return
+	_touches.erase(idx)
+	if not _touches.is_empty():
+		_reanchor()
+		return
+	var fling := _fling_speed() if _panning else Vector2.ZERO
+	_panning = false
+	if _pressing:
+		_pressing = false
+		var was_peek := peek >= 0
+		_end_peek()
+		# A long hold is a peek (or a refused one), never a tap.
+		var held := _time - _press_t >= PEEK_HOLD and _press_arrow >= 0
+		if not canceled and not _gesture and not was_peek and not held and p.distance_to(_press_pos) < _slop():
+			_release_tap(_press_pos)
+	_vel = fling if fling.length() > FLING_MIN and zoom > 1.001 else Vector2.ZERO
+	# A double-tap just started a zoom animation: that keeps the board in
+	# bounds itself. Otherwise glide and settle.
+	_settling = _anim.is_empty()
+	set_process(true)
+
+
+## Drops every finger without a tap (the board was hidden, the app lost focus
+## or the system took the touch).
+func cancel_touches() -> void:
+	for idx in _touches.keys():
+		_finger_up(idx, _press_pos, true)
+	_touches.clear()
+
+
+## After release: glide, then spring back inside the limits. Also runs the
+## zoom animations. Called every frame from _process.
+func _tick_view(delta: float) -> void:
+	if not _anim.is_empty():
+		_anim["t"] += delta
+		var u := clampf(_anim["t"] / _anim["dur"], 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - u, 3.0)
+		zoom = lerpf(_anim["from"], _anim["to"], e)
+		if _anim["center"]:
+			pan = (_anim["pan0"] as Vector2).lerp(Vector2.ZERO, e)
+		else:
+			_layout()
+			pan = _pan_for(_anim["at"], _anim["q"], zoom)
+		_layout()
+		zoomed.emit(zoom)
+		queue_redraw()
+		if u >= 1.0:
+			_anim = {}
+		return
+	if not _settling or not _touches.is_empty():
+		return
+	var k := 1.0 - exp(-SPRING * delta)
+	# Zoom back inside the limits around the last finger centre.
+	var zt := clampf(zoom, 1.0, MAX_ZOOM)
+	if not is_equal_approx(zt, zoom):
+		var cl := base_cell * zoom
+		var q := (_focus - ((size - Vector2(state.w, state.h) * cl) / 2.0 + pan)) / cl
+		zoom = zt if absf(zt - zoom) < 0.002 else lerpf(zoom, zt, k)
+		pan = _pan_for(_focus, q, zoom)
+		zoomed.emit(zoom)
+	# Glide, slowing down; much faster past an edge.
+	var s := _slack(zoom)
+	pan += _vel * delta
+	var out := Vector2(absf(pan.x) > s.x, absf(pan.y) > s.y)
+	_vel *= exp(-FLING_FRICTION * delta)
+	if out.x:
+		_vel.x *= exp(-25.0 * delta)
+	if out.y:
+		_vel.y *= exp(-25.0 * delta)
+	if _vel.length() < 20.0:
+		_vel = Vector2.ZERO
+	# Spring back inside the edges.
+	var pt := pan.clamp(-s, s)
+	pan = pan.lerp(pt, k) if pan.distance_to(pt) > 0.5 else pt
+	queue_redraw()
+	if _vel == Vector2.ZERO and pan == pt and is_equal_approx(zoom, zt):
+		_settling = false
 
 
 func _center(c: Vector2) -> Vector2:
@@ -272,9 +577,16 @@ func _center(c: Vector2) -> Vector2:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_tick_view(delta)
 	_tick_press()
 	if peek >= 0:
 		_peek_t += delta
+		if peek_budget >= 0.0:
+			peek_budget = maxf(0.0, peek_budget - delta)
+			if peek_budget <= 0.0:
+				_gesture = true
+				_end_peek()
+				peek_empty.emit()
 	var dirty := peek >= 0
 	for i in anims.keys():
 		var a: Dictionary = anims[i]
@@ -361,36 +673,15 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	# Two-finger pinch: zoom around the fingers' midpoint and pan with it.
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			_touches[event.index] = event.position
+			_finger_down(event.index, event.position)
 		else:
-			_touches.erase(event.index)
-		if _touches.size() >= 2:
-			_cancel_press()
-			var ps: Array = _touches.values()
-			_pinch_d = ps[0].distance_to(ps[1])
-			_pinch_mid = (ps[0] + ps[1]) / 2.0
+			_finger_up(event.index, event.position, event.canceled)
 		accept_event()
 		return
 	if event is InputEventScreenDrag:
-		_touches[event.index] = event.position
-		if _touches.size() >= 2:
-			var ps: Array = _touches.values()
-			var d: float = ps[0].distance_to(ps[1])
-			var mid: Vector2 = (ps[0] + ps[1]) / 2.0
-			if _pinch_d > 1.0:
-				zoom_at(mid, d / _pinch_d)
-			pan += mid - _pinch_mid
-			_pinch_d = d
-			_pinch_mid = mid
-			queue_redraw()
-		elif event.index != 0 and _gesture and zoom > 1.01:
-			# The first finger lifted after a pinch: the one still down keeps
-			# panning (finger 0 already pans through the mouse events).
-			pan += event.relative
-			queue_redraw()
+		_finger_move(event.index, event.position)
 		accept_event()
 		return
 	if event is InputEventMagnifyGesture:
@@ -399,48 +690,40 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		return
 	if event is InputEventPanGesture:
-		if zoom > 1.01:
+		if zoom > 1.001:
+			_anim = {}
 			pan -= event.delta * 12.0
 			queue_redraw()
 		accept_event()
 		return
+	# Mouse events made from a finger are ignored: the touch events above
+	# already handle that finger. A real mouse acts as one more finger.
+	if event is InputEventMouse and (event.device == InputEvent.DEVICE_ID_EMULATION or (not _touches.is_empty() and not _touches.has(MOUSE_FINGER))):
+		accept_event()
+		return
 	if event is InputEventMouseButton:
 		if event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			zoom_at(event.position, 1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)
+			var f := 1.15 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15
+			var target: float = (_anim["to"] if not _anim.is_empty() and not _anim["center"] else zoom) * f
+			zoom_smooth(event.position, target)
 			accept_event()
 			return
 		if event.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if event.pressed:
-			touched.emit()
-			_pressing = true
-			_press_pos = event.position
-			_press_t = _time
-			_gesture = _touches.size() >= 2
-			_press_arrow = -1 if _gesture or locked else _pick(event.position)
-		elif _pressing:
-			_pressing = false
-			var was_peek := peek >= 0
-			_end_peek()
-			if not _gesture and not was_peek and event.position.distance_to(_press_pos) < TAP_SLOP:
-				_release_tap(_press_pos)
+			_finger_down(MOUSE_FINGER, event.position)
+		else:
+			_finger_up(MOUSE_FINGER, event.position)
 		accept_event()
 		return
-	# One-finger (or mouse) drag pans a zoomed board.
-	if event is InputEventMouseMotion and _pressing and _touches.size() < 2:
-		if event.position.distance_to(_press_pos) >= TAP_SLOP:
-			_end_peek()
-			_press_arrow = -1
-			if zoom > 1.01:
-				_gesture = true
-		if _gesture and zoom > 1.01:
-			pan += event.relative
-			queue_redraw()
+	if event is InputEventMouseMotion and _touches.has(MOUSE_FINGER):
+		_finger_move(MOUSE_FINGER, event.position)
 		accept_event()
 
 
-## Finger movement (in board pixels) that still counts as a tap.
-const TAP_SLOP := 18.0
+## Minimum finger movement (in board units) that is no longer a tap. The real
+## slop also covers 2 mm of screen, see _slop().
+const TAP_SLOP := 14.0
 
 
 ## A second finger or a pinch turns the current press into a gesture: it
@@ -468,6 +751,11 @@ func _tick_press() -> void:
 		return
 	if _time - _press_t < PEEK_HOLD:
 		return
+	if peek_budget >= 0.0 and peek_budget <= 0.05:
+		_gesture = true
+		_press_arrow = -1
+		peek_empty.emit()
+		return
 	if state.removed[_press_arrow] or anims.has(_press_arrow):
 		_press_arrow = -1
 		return
@@ -488,7 +776,7 @@ func _release_tap(p: Vector2) -> void:
 		_last_empty_tap = -10.0
 		return
 	# Double-tap an empty spot: zoom in there, or back out to fit.
-	if _time - _last_empty_tap < 0.35 and p.distance_to(_last_empty_pos) < 60.0:
+	if _time - _last_empty_tap < 0.35 and p.distance_to(_last_empty_pos) < maxf(60.0, _mm(9.0)):
 		_last_empty_tap = -10.0
 		if zoom > 1.01:
 			reset_zoom()
@@ -497,19 +785,6 @@ func _release_tap(p: Vector2) -> void:
 		return
 	_last_empty_tap = _time
 	_last_empty_pos = p
-
-
-## Animated zoom to `target` around point `at` (double-tap).
-func zoom_smooth(at: Vector2, target: float) -> void:
-	_zoom_anchor = at
-	var tw := create_tween()
-	tw.tween_method(_zoom_step, zoom, clampf(target, 1.0, MAX_ZOOM), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-
-var _zoom_anchor := Vector2.ZERO
-
-func _zoom_step(z: float) -> void:
-	zoom_at(_zoom_anchor, z / zoom)
 
 
 ## Tapped cell, or the nearest arrow cell within reach (generous hit area).
@@ -714,6 +989,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_layout()
 		queue_redraw()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		cancel_touches()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_touches()
 
 
 func _draw() -> void:

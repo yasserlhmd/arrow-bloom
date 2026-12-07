@@ -45,3 +45,22 @@ python3 tools/economy_sim.py --check    # fail on a broken rule (CI)
 The revenue model runs low, mid and high scenarios for all streams. Mid reaches about $1M a year at 35,000 daily players. Replace the assumptions in `model` with real numbers once analytics (A7) and the server (B1) are live.
 
 The social-proof line ("N players solved this today") needs real player counts, so it moves to A7 with B1.
+
+## Price review (December 2026, after the new difficulty curve)
+
+One level pays about 14 coins, plus 20 on Hard and 40 on Super hard levels, so about 20 coins a level on average. Prices in levels of play:
+
+| Item | Coins | Levels | Why |
+| --- | --- | --- | --- |
+| Hint | 60 | 3 | The main sink. A casual free player can afford about 2 a day. |
+| 3 / 10 hints | 150 / 450 | 7 / 22 | Bundles are 17 to 25% off, so a single hint is still worth buying. |
+| Continue | 100 | 5 | Normal levels. |
+| Continue, Hard / Super hard | 150 / 225 | 7 / 11 | Always well above the Hard bonus, so failing and continuing is never a coin loop. One free ad continue per level stays. |
+| Peek +5 s | 20 | 1 | Small top-up. |
+| Magnet / 3 magnets | 150 / 375 | 7 / 19 | Strongest booster. |
+| X-ray / 3 X-rays | 80 / 200 | 4 / 10 | |
+| Undo | 40 | 2 | |
+| Streak freeze | 150 | 7 | Cheaper than losing the 7-day milestone. |
+| Themes | 600 to 900 | 30 to 45 | Cosmetic goals for regular players. |
+
+The simulation (tools/economy_sim.py) now plays Hard bonuses and paid continues too. It fails CI if a casual free player ends 60 days on more than 4,000 coins, if bundles are more than 30% off, or if a Hard continue costs less than three Hard bonuses.
