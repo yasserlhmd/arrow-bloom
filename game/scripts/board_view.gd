@@ -118,6 +118,11 @@ var _press_t := 0.0
 # Long-press "peek": hold an arrow to see the line it will travel. Letting
 # go after a peek never launches it.
 const PEEK_HOLD := 0.45
+## Settings (Controls): hold delay, peek on/off, double-tap zoom, tap slop scale.
+static var peek_hold := PEEK_HOLD
+static var peek_on := true
+static var double_tap_zoom := true
+static var slop_scale := 1.0
 var peek := -1           # arrow being peeked, or -1
 var peek_end := 0        # which end of a two-way arrow
 var _peek_t := 0.0
@@ -383,7 +388,7 @@ func _mm(v: float) -> float:
 
 ## Finger movement (in board units) that still counts as a tap.
 func _slop() -> float:
-	return clampf(_mm(2.0), TAP_SLOP, 40.0)
+	return clampf(_mm(2.0), TAP_SLOP, 40.0) * slop_scale
 
 
 ## Centre and spread of the fingers down (spread 0 for one finger).
@@ -511,7 +516,7 @@ func _finger_up(idx: int, p: Vector2, canceled := false) -> void:
 		var was_peek := peek >= 0
 		_end_peek()
 		# A long hold is a peek (or a refused one), never a tap.
-		var held := _time - _press_t >= PEEK_HOLD and _press_arrow >= 0
+		var held := peek_on and _time - _press_t >= peek_hold and _press_arrow >= 0
 		if not canceled and not _gesture and not was_peek and not held and p.distance_to(_press_pos) < _slop():
 			_release_tap(_press_pos)
 	_vel = fling if fling.length() > FLING_MIN and zoom > 1.001 else Vector2.ZERO
@@ -761,9 +766,9 @@ func _end_peek() -> void:
 
 ## Called every frame: a still finger on an arrow turns into a peek.
 func _tick_press() -> void:
-	if not _pressing or _gesture or _press_arrow < 0 or peek >= 0 or locked:
+	if not _pressing or _gesture or _press_arrow < 0 or peek >= 0 or locked or not peek_on:
 		return
-	if _time - _press_t < PEEK_HOLD:
+	if _time - _press_t < peek_hold:
 		return
 	if peek_budget >= 0.0 and peek_budget <= 0.05:
 		_gesture = true
@@ -790,7 +795,7 @@ func _release_tap(p: Vector2) -> void:
 		_last_empty_tap = -10.0
 		return
 	# Double-tap an empty spot: zoom in there, or back out to fit.
-	if _time - _last_empty_tap < 0.35 and p.distance_to(_last_empty_pos) < maxf(60.0, _mm(9.0)):
+	if double_tap_zoom and _time - _last_empty_tap < 0.35 and p.distance_to(_last_empty_pos) < maxf(60.0, _mm(9.0)):
 		_last_empty_tap = -10.0
 		if zoom > 1.01:
 			reset_zoom()

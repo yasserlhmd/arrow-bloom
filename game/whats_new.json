@@ -9,6 +9,22 @@
   ]
  },
  {
+  "version": "0.10.5",
+  "date": "2026-12-07",
+  "notes": [
+   "When a level starts, a quick note shows how many players passed it. Tap anywhere to hide it.",
+   "The numbers are estimates for now. Real numbers from all players come when the game server goes live."
+  ]
+ },
+ {
+  "version": "0.10.4",
+  "date": "2026-12-07",
+  "notes": [
+   "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
+   "Turn bloom seeds off any time in Pause or Settings."
+  ]
+ },
+ {
   "version": "0.10.3",
   "date": "2026-12-07",
   "notes": [
