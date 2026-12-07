@@ -10,6 +10,7 @@ extends RefCounted
 ##
 ## The online part talks to the `Backend` autoload (game/scripts/net/), or to
 ## any object set as `backend` with `online` and `hall_rpc(id, dict)` (tests).
+## Backend API: `online`, `await call_rpc(id, dict)` -> Dictionary ({error} on failure).
 
 const TABS := [["Trending", "flame"], ["Hall of Fame", "star"], ["New", "plus"], ["Classics", "album"]]
 const CLASSIC_DAYS := 14
@@ -53,10 +54,10 @@ func _rpc(id: String, payload: Dictionary) -> Dictionary:
 	if b == null:
 		return {"error": "offline"}
 	var r
-	if b.has_method("hall_rpc"):
+	if b.has_method("hall_rpc"):   # test doubles
 		r = await b.hall_rpc(id, payload)
 	else:
-		r = await b.call("rpc", id, payload)
+		r = await b.call("call_rpc", id, payload)
 	return r if r is Dictionary else {"error": "bad reply"}
 
 
