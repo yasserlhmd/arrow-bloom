@@ -96,7 +96,8 @@ impl<'a> Board<'a> {
         (0..self.level.arrows.len()).filter(|&i| self.is_free(i)).collect()
     }
 
-    fn remove(&mut self, i: usize) {
+    /// Take an arrow off the board without the move rules (undo, replays).
+    pub fn remove(&mut self, i: usize) {
         if self.removed[i] {
             return;
         }

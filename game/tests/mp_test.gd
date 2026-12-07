@@ -26,6 +26,11 @@ func _arg(args: Array, k: String, def: String) -> String:
 func run(m, args: Array) -> void:
 	main = m
 	await get_tree().process_frame
+	if "--homeshot" in args:
+		await get_tree().create_timer(1.0).timeout
+		await _snap(_arg(args, "--homeshot", "/tmp/home.png"))
+		get_tree().quit()
+		return
 	_rules()
 	var broker := _arg(args, "--broker", "")
 	var role := _arg(args, "--role", "")
