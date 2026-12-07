@@ -129,7 +129,7 @@ fn level_from(w: i32, h: i32, mask: Vec<String>, arrows: Vec<Arrow>, seed: u64) 
         mask,
         arrows,
         difficulty: 0.0,
-        stats: Default::default(),
+        stats: Default::default(), tags: Vec::new(),
     };
     level.stats = difficulty::stats(&level, (w * h) as usize);
     let bot = crate::bots::simulate(&level, 0.5, 20, seed);
@@ -166,6 +166,7 @@ fn one_board(p: &CustomParams, seed: u64) -> Level {
             coins: share(p.coin, 9),
             two_way: share(p.two_way, 6),
             locks: share(p.lock, 10),
+            ..Default::default()
         };
         let l = generate(&gp);
         let enough = l.arrows.len() >= p.arrows;
@@ -440,7 +441,7 @@ fn spawn_one(
             mask: Vec::new(),
             arrows: trial,
             difficulty: 0.0,
-            stats: Default::default(),
+            stats: Default::default(), tags: Vec::new(),
         };
         let Some(wv) = waves(&tmp) else { continue };
         let wave = wv[compact.len()];
@@ -478,7 +479,7 @@ mod tests {
             mask: Vec::new(),
             arrows,
             difficulty: 0.0,
-            stats: Default::default(),
+            stats: Default::default(), tags: Vec::new(),
         }
     }
 
