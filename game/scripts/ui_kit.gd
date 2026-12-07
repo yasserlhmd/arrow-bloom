@@ -448,7 +448,8 @@ class BloomLogo extends Control:
 const BLOOM_COLS := ["ink", "#FF7A3D", "#22A06B", "#E9B10A"]
 
 
-static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Color, clock := 0.0) -> void:
+## alpha fades the whole mark (the board's clear bloom fades out after it opens).
+static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Color, clock := 0.0, alpha := 1.0) -> void:
 	var breathe := 1.0 + 0.03 * sin(clock * 2.2)
 	for i in 8:
 		var delay := i * 0.06
@@ -460,7 +461,7 @@ static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Colo
 		var d := Vector2(cos(a), sin(a))
 		var cs: String = BLOOM_COLS[i % 4]
 		var col := ink if cs == "ink" else Color(cs)
-		col.a = k
+		col.a = k * alpha
 		var inner := r * 0.26 * e
 		var outer := r * (0.26 + 0.52 * e) * breathe
 		var wdt := r * 0.13
@@ -470,8 +471,8 @@ static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Colo
 		var tip := c + d * (outer + r * 0.2)
 		ci.draw_colored_polygon(PackedVector2Array([tip, c + d * (outer - r * 0.02) + perp * r * 0.15, c + d * (outer - r * 0.02) - perp * r * 0.15]), col)
 	var ck := clampf(t / 0.35, 0.0, 1.0)
-	ci.draw_circle(c, r * 0.17 * ck, Color("#FF7A3D"))
-	ci.draw_circle(c, r * 0.08 * ck, Color("#FFD24A"))
+	ci.draw_circle(c, r * 0.17 * ck, Color("#FF7A3D", alpha))
+	ci.draw_circle(c, r * 0.08 * ck, Color("#FFD24A", alpha))
 
 
 ## Rounded "arrows left" capsule shown in the header, away from the board, so

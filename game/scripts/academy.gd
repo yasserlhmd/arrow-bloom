@@ -321,6 +321,16 @@ func open() -> void:
 	main._fit_pill.call_deferred(_coin)
 
 
+## "Words to know": the glossary page (words.gd). back = where Back goes.
+func open_words(back: Callable, focus := "") -> void:
+	_demo_gen += 1
+	var v := _frame(tr("Words to know"), back)
+	var intro: Label = main._label(tr("Every word in the game, with what it means."), 22)
+	intro.modulate.a = 0.75
+	v.add_child(intro)
+	v.add_child(Words.build_list(Color(main.pal["ink"]), main.is_layout_rtl(), focus))
+
+
 func _frame(title: String, back: Callable) -> VBoxContainer:
 	if screen and is_instance_valid(screen):
 		screen.queue_free()
@@ -381,13 +391,17 @@ func _build_hub() -> Control:
 	body.add_child(rank)
 	var daily: Button
 	if daily_ready():
-		daily = main._button(tr("Daily drill: 5 questions, +%d coins") % DAILY_COINS, func(): start_session("daily", ""), 28)
+		daily = main._button(tr("Daily quiz: 5 questions, +%d coins") % DAILY_COINS, func(): start_session("daily", ""), 28)
 		main._accent_button(daily, UiKit.GREEN)
 		main._icon_label(daily, "daily", true)
 	else:
-		daily = main._button(tr("Daily drill done. Come back tomorrow."), func(): pass, 24)
+		daily = main._button(tr("Daily quiz done. Come back tomorrow."), func(): pass, 24)
 		daily.disabled = true
 	body.add_child(daily)
+	var words: Button = main._button(tr("Words to know"), func(): open_words(open), 26)
+	main._icon_label(words, "hint", false)
+	words.name = "WordsButton"
+	body.add_child(words)
 
 	for ch in CHAPTERS.size():
 		var head: Label = main._label(tr(CHAPTERS[ch]), 30)
@@ -681,7 +695,7 @@ func start_session(kind: String, id: String) -> void:
 	_qi = 0
 	_right = 0
 	_total_ms = 0
-	var title := tr("Daily drill") if kind == "daily" else (tr("Mastery check") if kind == "mastery" else tr("Practice")) + ": " + tr(by_id[id]["name"])
+	var title := tr("Daily quiz") if kind == "daily" else (tr("Mastery check") if kind == "mastery" else tr("Practice")) + ": " + tr(by_id[id]["name"])
 	var v := _frame(title, open)
 	_progress = main._label("", 22)
 	_progress.modulate.a = 0.6
@@ -819,7 +833,7 @@ func _prompt_for(q: Dictionary) -> String:
 				t += " " + tr("(%d to find)") % q["set"].size()
 		"play":
 			if q.get("mode", "") == "target":
-				t = tr("Get the star arrow out with no bounces, using only the arrows you need.")
+				t = tr("Get the target arrow out with no bounces, using only the arrows you need.")
 			else:
 				t = tr("Clear the whole board. You have %d hearts.") % int(q.get("hearts", 3))
 	return t
@@ -992,7 +1006,7 @@ func _explain(picked: int) -> String:
 				for i in q["need"]:
 					overlay.marks[i] = GOLD_MEDAL
 				overlay.queue_redraw()
-				return tr("Work backwards from the star: only the marked arrows had to leave before it.")
+				return tr("Work backwards from the target: only the marked arrows had to leave before it.")
 			return tr("Out of hearts. Before each tap, walk the line from the triangle to the edge.")
 	return ""
 
@@ -1045,7 +1059,7 @@ func _finish_session() -> void:
 			Save.next_key = "academy_daily_" + Save._date()
 			Save.add_coins(DAILY_COINS)
 			extra = tr("+%d coins") % DAILY_COINS
-			body = tr("See you tomorrow for the next drill.")
+			body = tr("See you tomorrow for the next quiz.")
 	Save.save()
 	buttons.append([tr("Back to Academy"), open, null, "school"])
 	main._panel(title, body, -1, extra, buttons)

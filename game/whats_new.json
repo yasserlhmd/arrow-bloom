@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.10.6",
+  "date": "2026-12-07",
+  "notes": [
+   "Every cleared board now blooms: arrows leave little petals behind, and the last one opens a flower.",
+   "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
+   "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ]
+ },
+ {
   "version": "0.10.3",
   "date": "2026-12-07",
   "notes": [
