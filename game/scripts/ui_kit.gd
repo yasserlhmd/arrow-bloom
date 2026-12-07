@@ -461,7 +461,7 @@ class ProgressPill extends Control:
 			draw_style_box(f, Rect2(r.position, Vector2(maxf(h, r.size.x * _shown), h)))
 		if font:
 			var left := total - done
-			var txt := "%d of %d won" % [done, total] if won_style else "%d arrow%s left" % [left, "" if left == 1 else "s"]
+			var txt := tr("%d of %d won") % [done, total] if won_style else tr("Arrows left: %d") % left
 			if label_override != "":
 				txt = label_override
 			var fs := int(h * 0.5)

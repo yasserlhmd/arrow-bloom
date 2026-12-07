@@ -150,7 +150,7 @@ func _ready() -> void:
 	title.add_theme_constant_override("separation", 10)
 	title.add_child(ReplayStage.Icon.new("replay", pal["ink"], 40))
 	var tl := Label.new()
-	tl.text = "Replay" if viewer else "Your replay"
+	tl.text = tr("Replay") if viewer else tr("Your replay")
 	tl.add_theme_font_size_override("font_size", 38)
 	title.add_child(tl)
 	top.add_child(title)
@@ -175,11 +175,11 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
-	var watch := _btn("replay", "Watch", func(): _restart_preview(), null, 24)
+	var watch := _btn("replay", tr("Watch"), func(): _restart_preview(), null, 24)
 	watch.custom_minimum_size = Vector2(150, 68)
 	row.add_child(watch)
-	chips["full"] = _btn("clock", "Whole level", func(): _set_length(false), null, 24)
-	chips["last"] = _btn("bolt", "Last %d s" % int(LAST_SECONDS), func(): _set_length(true), null, 24)
+	chips["full"] = _btn("clock", tr("Whole level"), func(): _set_length(false), null, 24)
+	chips["last"] = _btn("bolt", tr("Last %d s") % int(LAST_SECONDS), func(): _set_length(true), null, 24)
 	for k in chips:
 		chips[k].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chips[k].custom_minimum_size.y = 68
@@ -191,7 +191,7 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 10)
 	head.add_child(ReplayStage.Icon.new("xray", pal["ink"], 30))
 	var hl := Label.new()
-	hl.text = "Show in the clip"
+	hl.text = tr("Show in the clip")
 	hl.add_theme_font_size_override("font_size", 26)
 	head.add_child(hl)
 	v.add_child(head)
@@ -201,12 +201,12 @@ func _ready() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
 	for t in [
-		[ReplayStage.SHOW_TAPS, "tap", "Taps"],
-		[ReplayStage.SHOW_MISTAKES, "heart", "Mistakes"],
-		[ReplayStage.SHOW_TIMER, "clock", "Timer"],
-		[ReplayStage.SHOW_HINTS, "hint", "Hints"],
-		[ReplayStage.SOUND, "sound", "Sound"],
-		[ReplayStage.SKIP_PAUSES, "skip", "Skip pauses"],
+		[ReplayStage.SHOW_TAPS, "tap", tr("Taps")],
+		[ReplayStage.SHOW_MISTAKES, "heart", tr("Mistakes")],
+		[ReplayStage.SHOW_TIMER, "clock", tr("Timer")],
+		[ReplayStage.SHOW_HINTS, "hint", tr("Hints")],
+		[ReplayStage.SOUND, "sound", tr("Sound")],
+		[ReplayStage.SKIP_PAUSES, "skip", tr("Skip pauses")],
 	]:
 		var bit: int = t[0]
 		var b := _btn(t[1], t[2], func(): _toggle(bit), null, 24)
@@ -288,25 +288,25 @@ func _build_actions() -> void:
 	for c in actions.get_children():
 		c.queue_free()
 	if busy != "":
-		var stop := _btn("pause", "Stop", _cancel, null)
+		var stop := _btn("pause", tr("Stop"), _cancel, null)
 		actions.add_child(stop)
 		return
 	var web := web_video_ok()
 	if made == "video":
-		actions.add_child(_btn("share", "Share video", _share_video, UiKit.CORAL))
-		actions.add_child(_btn("download", "Save video", _save_video, null))
+		actions.add_child(_btn("share", tr("Share video"), _share_video, UiKit.CORAL))
+		actions.add_child(_btn("download", tr("Save video"), _save_video, null))
 	elif made == "gif":
-		actions.add_child(_btn("share", "Open GIF to share", _open_gif, UiKit.CORAL))
+		actions.add_child(_btn("share", tr("Open GIF to share"), _open_gif, UiKit.CORAL))
 	elif web:
-		actions.add_child(_btn("video", "Make video", _make_video, UiKit.CORAL))
+		actions.add_child(_btn("video", tr("Make video"), _make_video, UiKit.CORAL))
 	elif gif_ok():
-		actions.add_child(_btn("gif", "Make GIF", _make_gif, UiKit.CORAL))
+		actions.add_child(_btn("gif", tr("Make GIF"), _make_gif, UiKit.CORAL))
 	if rep.can_link():
-		actions.add_child(_btn("link", "Copy replay link", _copy_link, null))
+		actions.add_child(_btn("link", tr("Copy replay link"), _copy_link, null))
 	if viewer:
-		actions.add_child(_btn("play", "Play this board", _play_board, UiKit.GREEN))
+		actions.add_child(_btn("play", tr("Play this board"), _play_board, UiKit.GREEN))
 	if not web and not gif_ok() and not rep.can_link():
-		status.text = "Clips need the full game build."
+		status.text = tr("Clips need the full game build.")
 
 
 # ---------------------------------------------------------------- settings
@@ -349,7 +349,7 @@ func _restart_preview() -> void:
 	stage.play()
 	if busy == "":
 		var secs := int(ceil(stage.clip_length()))
-		status.text = "%s · %d:%02d" % ["Last moments" if last_only else "Whole level", secs / 60, secs % 60]
+		status.text = tr("%s · %d:%02d") % ["Last moments" if last_only else tr("Whole level"), secs / 60, secs % 60]
 
 
 # ---------------------------------------------------------------- recording
@@ -368,7 +368,7 @@ func _make_video() -> void:
 		rect.position.x, rect.position.y, rect.size.x, rect.size.y, gw,
 		int(ReplayStage.SIZE.x), int(ReplayStage.SIZE.y), "true" if (opts & ReplayStage.SOUND) else "false"]
 	JavaScriptBridge.eval(call, true)
-	status.text = "Recording… keep this screen open"
+	status.text = tr("Recording… keep this screen open")
 
 
 func _make_gif() -> void:
@@ -378,7 +378,7 @@ func _make_gif() -> void:
 	_gif_t = 1.0 / GIF_FPS
 	_refresh()
 	_restart_preview()
-	status.text = "Making GIF… keep this screen open"
+	status.text = tr("Making GIF… keep this screen open")
 
 
 func _process(delta: float) -> void:
@@ -394,7 +394,7 @@ func _process(delta: float) -> void:
 	if busy != "":
 		var secs := int(stage.t)
 		var total := int(ceil(stage.clip_length()))
-		status.text = "%s %d:%02d / %d:%02d" % ["Recording" if busy == "video" else "Making GIF", secs / 60, secs % 60, total / 60, total % 60]
+		status.text = tr("%s %d:%02d / %d:%02d") % ["Recording" if busy == "video" else tr("Making GIF"), secs / 60, secs % 60, total / 60, total % 60]
 	if busy == "" and made == "" and _poll > 0.0:
 		_poll -= delta
 		if _poll <= 0.0:
@@ -406,7 +406,7 @@ func _on_finished() -> void:
 		await get_tree().create_timer(0.3).timeout
 		JavaScriptBridge.eval("window.abRec.stop()", true)
 		busy = ""
-		status.text = "Finishing video…"
+		status.text = tr("Finishing video…")
 		_poll = 0.3
 		_refresh()
 	elif busy == "gif":
@@ -423,11 +423,11 @@ func _check_video() -> void:
 		return
 	var kb := int(JavaScriptBridge.eval("window.abRec.size()", true)) / 1024
 	if kb <= 0:
-		status.text = "This browser couldn't record. Try the replay link instead."
+		status.text = tr("This browser couldn't record. Try the replay link instead.")
 		_refresh()
 		return
 	made = "video"
-	status.text = "Video ready (%s, %d KB)" % [str(JavaScriptBridge.eval("window.abRec.ext()", true)).to_upper(), kb]
+	status.text = tr("Video ready (%s, %d KB)") % [str(JavaScriptBridge.eval("window.abRec.ext()", true)).to_upper(), kb]
 	Analytics.track("clip_made", {"kind": "video", "last": last_only})
 	_refresh()
 
@@ -454,11 +454,11 @@ func _file_name() -> String:
 
 
 func _share_text() -> String:
-	var t := "My Arrow Bloom replay: %s." % rep.title
+	var t := tr("My Arrow Bloom replay: %s.") % rep.title
 	if rep.can_link():
-		t += " Watch it here: " + _link()
+		t += tr(" Watch it here: ") + _link()
 	else:
-		t += " Play free: " + main.SHARE_URL
+		t += tr(" Play free: ") + main.SHARE_URL
 	return t
 
 
@@ -470,12 +470,12 @@ func _share_video() -> void:
 
 func _save_video() -> void:
 	JavaScriptBridge.eval("window.abRec.download(%s)" % JSON.stringify(_file_name()), true)
-	main._toast("Video saved to downloads")
+	main._toast(tr("Video saved to downloads"))
 
 
 func _save_gif(bytes: PackedByteArray) -> void:
 	if bytes.is_empty():
-		status.text = "Couldn't make the GIF."
+		status.text = tr("Couldn't make the GIF.")
 		return
 	var name := "%s-%d.gif" % [_file_name(), int(Time.get_unix_time_from_system())]
 	var dirs: Array = []
@@ -491,11 +491,11 @@ func _save_gif(bytes: PackedByteArray) -> void:
 			f.close()
 			gif_path = d.path_join(name)
 			made = "gif"
-			var where := "Pictures › Arrow Bloom" if d != "user://clips" else "the game's folder"
-			status.text = "GIF saved to %s (%d KB)" % [where, bytes.size() / 1024]
+			var where := tr("Pictures › Arrow Bloom") if d != "user://clips" else tr("the game's folder")
+			status.text = tr("GIF saved to %s (%d KB)") % [where, bytes.size() / 1024]
 			Analytics.track("clip_made", {"kind": "gif", "last": last_only})
 			return
-	status.text = "Couldn't save the GIF."
+	status.text = tr("Couldn't save the GIF.")
 
 
 func _open_gif() -> void:
@@ -503,7 +503,7 @@ func _open_gif() -> void:
 		return
 	var p := ProjectSettings.globalize_path(gif_path)
 	if OS.shell_open(p) != OK:
-		main._toast("Find it in your Pictures")
+		main._toast(tr("Find it in your Pictures"))
 
 
 # ---------------------------------------------------------------- links
@@ -517,7 +517,7 @@ func _link() -> String:
 func _copy_link() -> void:
 	DisplayServer.clipboard_set(_share_text())
 	Analytics.track("clip_shared", {"kind": "link"})
-	main._toast("Replay link copied. Paste it anywhere")
+	main._toast(tr("Replay link copied. Paste it anywhere"))
 
 
 func _play_board() -> void:
@@ -529,16 +529,16 @@ func _play_board() -> void:
 			if n <= int(Save.data.get("level", 1)):
 				main._start_level(n)
 			else:
-				main._toast("That level unlocks as you play: level %d" % n)
+				main._toast(tr("That level unlocks as you play: level %d") % n)
 		"challenge":
 			main._start_challenge(int(src["code"]))
 		"daily":
 			if int(src["seed"]) == main._today_seed():
 				main._start_daily()
 			else:
-				main._toast("That daily puzzle has passed. Try today's!")
+				main._toast(tr("That daily puzzle has passed. Try today's!"))
 		_:
-			main._toast("Try Zen mode from the home screen")
+			main._toast(tr("Try Zen mode from the home screen"))
 
 
 func close() -> void:

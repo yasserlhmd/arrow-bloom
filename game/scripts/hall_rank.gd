@@ -183,7 +183,7 @@ static func badges(items: Array) -> Dictionary:
 	var out := {}
 	for by in per:
 		if by in top:
-			out[by] = "Top creator"
+			out[by] = TranslationServer.translate("Top creator")
 		elif per[by]["fame"] > 0 or per[by]["players"] >= 50:
-			out[by] = "Creator"
+			out[by] = TranslationServer.translate("Creator")
 	return out

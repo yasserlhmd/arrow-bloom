@@ -127,7 +127,7 @@ func _open(q: Dictionary) -> void:
 	v.add_child(body)
 	var b := Button.new()
 	var last: bool = _queue.is_empty() or not _queue[0]["force"]
-	b.text = "Got it" if not q["force"] else ("Done" if last else "Next")
+	b.text = tr("Got it") if not q["force"] else (tr("Done") if last else tr("Next"))
 	b.add_theme_font_size_override("font_size", 24)
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -222,25 +222,25 @@ static func legend_rows(board: BoardView) -> Array:
 			kinds["coin"] = true
 		if a["key"] >= 0:
 			kinds["lock"] = true
-	var rows := [["arrow", "Arrow", "Tap it. If nothing is in its way, it slides off the board."],
-		["blocked", "Blocked", "If another arrow is in the way, it bounces back and you lose a heart."]]
+	var rows := [["arrow", TranslationServer.translate("Arrow"), TranslationServer.translate("Tap it. If nothing is in its way, it slides off the board.")],
+		["blocked", TranslationServer.translate("Blocked"), TranslationServer.translate("If another arrow is in the way, it bounces back and you lose a heart.")]]
 	if kinds.has("two_way"):
-		rows.append(["two_way", "Two-way arrow", "Has a head at both ends. Tap the end you want it to leave from."])
+		rows.append(["two_way", TranslationServer.translate("Two-way arrow"), TranslationServer.translate("Has a head at both ends. Tap the end you want it to leave from.")])
 	if kinds.has("chain"):
-		rows.append(["chain", "Chain arrow", "Takes the arrows touching it along when it leaves."])
+		rows.append(["chain", TranslationServer.translate("Chain arrow"), TranslationServer.translate("Takes the arrows touching it along when it leaves.")])
 	if kinds.has("coin"):
-		rows.append(["coin", "Coin arrow", "Pays 5 bonus coins when it leaves."])
+		rows.append(["coin", TranslationServer.translate("Coin arrow"), TranslationServer.translate("Pays 5 bonus coins when it leaves.")])
 	if kinds.has("lock"):
-		rows.append(["lock", "Locked arrow", "Can't move until its key arrow has left."])
-		rows.append(["key", "Key arrow", "Clear it to open the matching lock."])
-	rows.append(["heart", "Hearts", "Three per level. Tapping the same blocked arrow again is free."])
-	rows.append(["undo", "Undo", "Takes back your last blocked tap and returns the heart."])
-	rows.append(["hint", "Hint", "Shows a free arrow. One free hint a day."])
-	rows.append(["magnet", "Magnet", "Pulls out every free arrow at once."])
-	rows.append(["xray", "X-ray", "Shows each arrow's path for 5 seconds: green is clear, red is blocked."])
-	rows.append(["hold", "Hold to peek", "Hold your finger on an arrow to see the line it will travel. Letting go doesn't move it."])
-	rows.append(["zoom", "Zoom", "Pinch (or mouse wheel) to zoom. Double-tap an empty spot to zoom in there, double-tap again or tap the corners button to fit."])
-	rows.append(["pan", "Move around", "When zoomed, drag with one finger to move the board. A drag never counts as a tap."])
+		rows.append(["lock", TranslationServer.translate("Locked arrow"), TranslationServer.translate("Can't move until its key arrow has left.")])
+		rows.append(["key", TranslationServer.translate("Key arrow"), TranslationServer.translate("Clear it to open the matching lock.")])
+	rows.append(["heart", TranslationServer.translate("Hearts"), TranslationServer.translate("Three per level. Tapping the same blocked arrow again is free.")])
+	rows.append(["undo", TranslationServer.translate("Undo"), TranslationServer.translate("Takes back your last blocked tap and returns the heart.")])
+	rows.append(["hint", TranslationServer.translate("Hint"), TranslationServer.translate("Shows a free arrow. One free hint a day.")])
+	rows.append(["magnet", TranslationServer.translate("Magnet"), TranslationServer.translate("Pulls out every free arrow at once.")])
+	rows.append(["xray", TranslationServer.translate("X-ray"), TranslationServer.translate("Shows each arrow's path for 5 seconds: green is clear, red is blocked.")])
+	rows.append(["hold", TranslationServer.translate("Hold to peek"), TranslationServer.translate("Hold your finger on an arrow to see the line it will travel. Letting go doesn't move it.")])
+	rows.append(["zoom", TranslationServer.translate("Zoom"), TranslationServer.translate("Pinch (or mouse wheel) to zoom. Double-tap an empty spot to zoom in there, double-tap again or tap the corners button to fit.")])
+	rows.append(["pan", TranslationServer.translate("Move around"), TranslationServer.translate("When zoomed, drag with one finger to move the board. A drag never counts as a tap.")])
 	return rows
 
 

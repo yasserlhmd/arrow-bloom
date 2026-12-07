@@ -13,6 +13,17 @@ const THEMES := {
 }
 
 
+## Colour-blind safe colours (Okabe-Ito), used by the board when the setting is on.
+const CB_COLORS := {
+	"hint": Color("#0072B2"), "error": Color("#D55E00"), "lock": Color("#CC79A7"),
+	"two_way": Color("#56B4E9"), "chain": Color("#E69F00"), "coin": Color("#C9A800"),
+}
+## Width multiplier for the "Larger arrows" setting.
+const ARROW_SCALE := 1.3
+static var colorblind := false
+static var big_arrows := false
+
+
 static func get_theme(name: String) -> Dictionary:
 	var t: Dictionary = THEMES.get(name, THEMES["light"]).duplicate()
 	for k in t:

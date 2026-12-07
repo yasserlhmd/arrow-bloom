@@ -147,7 +147,7 @@ static func decode(text: String) -> Dictionary:
 	return make_level(w, h, arrows)
 
 
-static func make_level(w: int, h: int, arrows: Array, name := "Custom board") -> Dictionary:
+static func make_level(w: int, h: int, arrows: Array, name := TranslationServer.translate("Custom board")) -> Dictionary:
 	var row := "#".repeat(w)
 	var mask := []
 	for y in h:

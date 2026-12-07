@@ -153,8 +153,8 @@ func _draw() -> void:
 		sb.set_corner_radius_all(46)
 		draw_style_box(sb, r)
 		if font:
-			var title: String = LevelSource.ALBUMS[a % LevelSource.ALBUMS.size()]
-			var sub := "Album %d  ·  %d/%d" % [a + 1, won, LevelSource.ALBUM_SIZE]
+			var title: String = tr(LevelSource.ALBUMS[a % LevelSource.ALBUMS.size()])
+			var sub := tr("Album %d  ·  %d/%d") % [a + 1, won, LevelSource.ALBUM_SIZE]
 			var tc := Color(ink, 0.5) if locked_album else panel
 			_text(title, Vector2(size.x / 2, y - 4), 34, tc)
 			_text(sub, Vector2(size.x / 2, y + 30), 20, Color(tc, 0.75))
@@ -196,7 +196,7 @@ func _draw() -> void:
 			sb.set_corner_radius_all(22)
 			draw_style_box(sb, tag)
 			draw_colored_polygon(PackedVector2Array([m + Vector2(-12, 19), m + Vector2(12, 19), m + Vector2(0, 33)]), Color("#22A06B"))
-			_text("PLAY", m + Vector2(0, 8), 24, Color.WHITE)
+			_text(tr("PLAY"), m + Vector2(0, 8), 24, Color.WHITE)
 		else:
 			draw_circle(p, r * 0.88, Color(ink, 0.1))
 			draw_circle(p, r * 0.88 - 5, Color(dot, 1.0))

@@ -202,22 +202,22 @@ static func accuracy(s: Dictionary) -> int:
 static func stats_text() -> String:
 	var s := stats()
 	if int(s["matches"]) == 0 and int(s["rounds"]) == 0:
-		return "No matches played yet."
+		return TranslationServer.translate("No matches played yet.")
 	var win_rate := 0 if int(s["matches"]) == 0 else roundi(100.0 * int(s["wins"]) / int(s["matches"]))
 	var lines := [
-		"Matches: %d  ·  Wins: %d (%d%%)" % [s["matches"], s["wins"], win_rate],
-		"Top 3 finishes: %d" % s["podiums"],
-		"Rounds won: %d of %d" % [s["round_wins"], s["rounds"]],
-		"Best round score: %d" % s["best_round"],
-		"Accuracy: %d%%" % accuracy(s),
+		TranslationServer.translate("Matches: %d  ·  Wins: %d (%d%%)") % [s["matches"], s["wins"], win_rate],
+		TranslationServer.translate("Top 3 finishes: %d") % s["podiums"],
+		TranslationServer.translate("Rounds won: %d of %d") % [s["round_wins"], s["rounds"]],
+		TranslationServer.translate("Best round score: %d") % s["best_round"],
+		TranslationServer.translate("Accuracy: %d%%") % accuracy(s),
 	]
 	if int(s["best_time"]) > 0:
-		lines.append("Fastest clear: %.1f s" % (int(s["best_time"]) / 1000.0))
+		lines.append(TranslationServer.translate("Fastest clear: %.1f s") % (int(s["best_time"]) / 1000.0))
 	var per = s.get("modes", {})
 	if per is Dictionary and not per.is_empty():
 		var parts := []
 		for m in MODE_ORDER:
 			if per.has(m):
-				parts.append("%s %d" % [MODES[m]["title"], per[m]])
-		lines.append("Played: " + ", ".join(parts))
+				parts.append(TranslationServer.translate("%s %d") % [MODES[m]["title"], per[m]])
+		lines.append(TranslationServer.translate("Played: ") + ", ".join(parts))
 	return "\n".join(lines)
