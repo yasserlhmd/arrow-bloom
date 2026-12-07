@@ -919,7 +919,7 @@ func _refresh_home() -> void:
 	greet.text = "Welcome!" if first else _greeting()
 	greet_sub.text = "A calm puzzle about arrows. Let's learn in a minute." if first else "Ready for level %d?" % n
 	if first:
-		status_title.text = "Training  ·  3 short boards"
+		status_title.text = "Training  ·  %d short boards" % Training.count()
 		status_bar.set_progress(0, Training.count())
 		status_sub.text = "Then your journey through the albums begins"
 		home_play_sub.text = "Start training"
