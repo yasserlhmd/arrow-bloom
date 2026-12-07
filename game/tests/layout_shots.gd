@@ -150,4 +150,6 @@ func _play_only(main, args: PackedStringArray) -> void:
 	var p := b.size / 2
 	b.floaters.append({"text": tr("Combo x%d") % 4, "p": p, "life": 0.7})
 	await _snap(main, "06-play", 0.05)
+	main._leave_play(func(): main._show(main.home))
+	await _snap(main, "06b-leave-confirm", 0.6)
 	get_tree().quit()

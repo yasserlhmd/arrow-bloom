@@ -124,6 +124,7 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
+	_hook_web_back()
 	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args):
 		_splash()
 	if "--input-test" in args:
@@ -535,31 +536,77 @@ func _pause() -> void:
 			_restart(), null],
 	]
 	if mode == "level":
-		buttons.append([tr("Level map"), func():
-			_track_quit()
-			_open_map(), null])
+		buttons.append([tr("Level map"), func(): _leave_play(_open_map), null])
 	if mode == "free":
 		buttons.append([tr("Change settings"), func():
-			_track_quit()
-			free_run.open(), null, "custom"])
-	buttons.append(["Home", func():
-		_track_quit()
-		_show(home), null])
+			_leave_play(free_run.open), null, "custom"])
+	buttons.append(["Home", func(): _leave_play(func(): _show(home)), null, "home"])
 	buttons.insert(buttons.size() - 1, [tr("Send feedback"), func(): tester.open_feedback(), null, "feedback"])
 	if not mode in ["training", "free"] and board.replay and not board.replay.is_empty():
 		buttons.insert(1, [tr("Clip this moment"), func(): ReplayStudio.open(self, board.replay, true), null, "restart"])
 	_panel(tr("Paused"), "", -1, "", buttons, box)
 
 
-## Android back button / browser back gesture: close, pause or go up a level.
+## Leave the board for `then` (home, map...). If arrows were already cleared
+## and the board isn't finished, ask first, since that progress is lost.
+func _leave_play(then: Callable) -> void:
+	if _board_at_stake():
+		_panel(tr("Leave this board?"), tr("Your progress on this board will be lost."), -1, "", [
+			[tr("Keep playing"), func(): overlay.visible = false, UiKit.CORAL],
+			[tr("Leave"), func():
+				_track_quit()
+				overlay.visible = false
+				then.call(), null, "home"],
+		])
+		return
+	_track_quit()
+	overlay.visible = false
+	then.call()
+
+
+func _board_at_stake() -> bool:
+	if not play.visible or board.locked or board.state == null:
+		return false
+	var s: PuzzleState = board.state
+	return s.remaining > 0 and s.remaining < s.arrows.size()
+
+
+## Android back button.
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
+	if get_node_or_null("ReplayStudio"):
+		return  # the clip screen closes itself
+	_go_back()
+
+
+## Browser back button / back gesture on the web: the page keeps one extra
+## history entry, so "back" lands here first instead of leaving the game.
+var _web_back_cb = null
+
+
+func _hook_web_back() -> void:
+	if not OS.has_feature("web") or OS.has_feature("editor"):
+		return
+	JavaScriptBridge.eval("history.pushState({arrowBloom: 1}, '');", true)
+	_web_back_cb = JavaScriptBridge.create_callback(func(_args):
+		if home.visible and not overlay.visible and not get_node_or_null("Splash"):
+			JavaScriptBridge.eval("history.back();", true)  # really leave
+			return
+		JavaScriptBridge.eval("history.pushState({arrowBloom: 1}, '');", true)
+		var rs := get_node_or_null("ReplayStudio")
+		if rs:
+			rs.close()
+		else:
+			_go_back())
+	JavaScriptBridge.get_interface("window").addEventListener("popstate", _web_back_cb)
+
+
+## Back: close, pause or go up a level. Home quits (on Android).
+func _go_back() -> void:
 	if online_screen:
 		online_screen.back()
 		return
-	if get_node_or_null("ReplayStudio"):
-		return  # the clip screen closes itself
 	if guide and guide.busy():
 		guide.clear()
 	elif overlay.visible:
@@ -570,7 +617,7 @@ func _notification(what: int) -> void:
 		_pause()
 	elif not home.visible:
 		_show(home)
-	else:
+	elif not OS.has_feature("web"):
 		get_tree().quit()
 
 
@@ -1549,6 +1596,18 @@ func _build_play() -> void:
 	btns.add_theme_constant_override("separation", 10)
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(btns)
+	# A house button that is always there, so the way out never hides
+	# behind the pause menu.
+	var home_btn := _button("", func(): _leave_play(func(): _show(home)), 26)
+	home_btn.name = "PlayHome"
+	home_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	home_btn.custom_minimum_size = Vector2(60, 56)
+	home_btn.tooltip_text = tr("Home")
+	var hi := UiKit.Icon.new("home", pal["button_text"], 30)
+	hi.size = Vector2(30, 30)
+	home_btn.add_child(hi)
+	UiKit.center_in_parent(hi)
+	btns.add_child(home_btn)
 	var menu_btn := _button("", _pause, 26)
 	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_btn.custom_minimum_size = Vector2(60, 56)

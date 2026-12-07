@@ -187,6 +187,22 @@ func _round8(main) -> int:
 		if s.remaining != 0:
 			f += 1
 			print("FAIL training board ", step + 1, " not solvable")
+	# A way out on every board: the Home button asks first once arrows are
+	# cleared, then goes home.
+	main._start_zen()
+	if not main.play.find_child("PlayHome", true, false):
+		f += 1
+		print("FAIL no Home button on the play screen")
+	var hb0: BoardView = main.board
+	var h0 := hb0.state.best_hint()
+	if h0 >= 0:
+		hb0.anims.erase(h0)
+		hb0._tap(h0)
+	main._leave_play(func(): main._show(main.home))
+	if not main.overlay.visible or main.home.visible:
+		f += 1
+		print("FAIL leaving a started board should ask first")
+	main.overlay.visible = false
 	# Zen: a wrong tap arms the arrow; it leaves by itself once clear.
 	main._start_zen()
 	var zb: BoardView = main.board
