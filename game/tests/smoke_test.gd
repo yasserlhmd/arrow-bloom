@@ -48,6 +48,7 @@ func run(main) -> void:
 		if not nm.begins_with(LevelSource.album_of(n)):
 			failures += 1
 			print("FAIL album name level ", n, ": ", nm)
+	failures += await _round7(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -56,3 +57,56 @@ func run(main) -> void:
 	print("analytics levels tracked: ", Analytics.levels.size())
 	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " +daily +20 challenges", " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## Undo, zoom, legend, tour and streak freezes (round 7).
+func _round7(main) -> int:
+	var f := 0
+	main._start_level(30)
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	for i in s.arrows.size():
+		if not s.removed[i] and not s.is_free(i) and not s.is_locked(i):
+			b._tap(i)
+			break
+	if main.hearts != main.MAX_HEARTS - 1 or not main.can_undo:
+		f += 1
+		print("FAIL undo setup hearts=", main.hearts)
+	main._undo()
+	if main.hearts != main.MAX_HEARTS or main.can_undo:
+		f += 1
+		print("FAIL undo hearts=", main.hearts)
+	b.zoom_at(b.size / 2, 2.0)
+	if absf(b.zoom - minf(2.0, BoardView.MAX_ZOOM)) > 0.01:
+		f += 1
+		print("FAIL zoom ", b.zoom)
+	b.zoom_at(b.size / 2, 100.0)
+	if b.zoom > BoardView.MAX_ZOOM + 0.001:
+		f += 1
+		print("FAIL zoom clamp ", b.zoom)
+	main._open_legend()
+	main.overlay.visible = false
+	main._play_tour()
+	main.guide.clear()
+	# Streak: a missed day is covered by a freeze, and day 7 is a milestone.
+	var saved: Dictionary = Save.data.duplicate(true)
+	var today := Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system())
+	Save.data["daily_done"] = [Time.get_date_string_from_unix_time(today - 2 * 86400)]
+	Save.data["streak"] = 6
+	Save.data["freezes"] = 1
+	if Save.current_streak() != 6:
+		f += 1
+		print("FAIL freeze keeps streak ", Save.current_streak())
+	var r: Dictionary = Save.record_daily_full()
+	if r["streak"] != 7 or r["used_freezes"] != 1 or r["milestone"] != 7 or Save.freezes() != 1:
+		f += 1
+		print("FAIL streak record ", r, " freezes ", Save.freezes())
+	Save.data["daily_done"] = [Time.get_date_string_from_unix_time(today - 3 * 86400)]
+	Save.data["streak"] = 9
+	Save.data["freezes"] = 1
+	if Save.current_streak() != 0:
+		f += 1
+		print("FAIL two missed days with one freeze should break ", Save.current_streak())
+	Save.data = saved
+	Save.save()
+	return f
