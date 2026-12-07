@@ -5,18 +5,24 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      promote:
+        description: "Promote: make the current beta build the stable one (the main link)"
+        type: boolean
+        default: false
 
 env:
   GODOT_VERSION: 4.7.1
   GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.ref }}${{ inputs.promote && '-promote' || '' }}
+  cancel-in-progress: ${{ !inputs.promote }}
 
 jobs:
   test:
     name: Rust tests + Godot smoke test
+    if: ${{ !inputs.promote }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -47,10 +53,16 @@ jobs:
         run: |
           timeout 600 godot --headless --path game -- --mptest | tee mp.log
           grep -q "MPTEST role= failures=0" mp.log
+      - name: Friend-testing features (feedback, what's new)
+        run: |
+          timeout 300 godot --headless --path game -- --tester-test | tee tester.log
+          grep -q "TESTER failures=0" tester.log
       - name: Puzzle Hall server module (Lua, mock Nakama)
         run: |
           pip install -q lupa
           python3 server/tests/test_hall.py /tmp/hall_codes.json
+      - name: Feedback server module (Lua, mock Nakama)
+        run: python3 server/tests/test_feedback.py
 
   web:
     name: Web build
@@ -80,28 +92,86 @@ jobs:
           godot --headless --path game --export-release "Web" ../build/web/index.html
           cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
           python3 tools/split_wasm.py build/web
-          touch build/web/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
+          python3 tools/pwa/prepare.py build/web "${GITHUB_SHA::7}"
+      - uses: actions/upload-artifact@v4
         with:
+          name: web-build
           path: build/web
 
+  # One Pages site, two builds:
+  #   /arrow-bloom/       stable: changes only when someone runs this workflow
+  #                       with "promote" ticked (Actions > Build > Run workflow)
+  #   /arrow-bloom/beta/  beta: every push to main
+  # Each build is kept as web.zip on a pre-release (web-stable, web-beta) so
+  # the other channel can be put back without rebuilding old code.
   deploy-pages:
-    name: Publish to GitHub Pages
+    name: Publish to GitHub Pages (stable + beta)
     needs: web
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    if: ${{ always() && github.ref == 'refs/heads/main' && !github.event.repository.private && (needs.web.result == 'success' || inputs.promote) }}
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/pwa
+      - name: Get this build (beta)
+        if: ${{ !inputs.promote }}
+        uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: beta
+      - name: Keep the beta build
+        if: ${{ !inputs.promote }}
+        run: |
+          (cd beta && zip -qr ../web.zip .)
+          gh release view web-beta >/dev/null 2>&1 || gh release create web-beta --prerelease --target "$GITHUB_SHA" \
+            --title "Web beta build" --notes "The build behind /arrow-bloom/beta/. Updated on every push to main."
+          gh release upload web-beta web.zip --clobber
+          gh release edit web-beta --notes "The build behind /arrow-bloom/beta/, from ${GITHUB_SHA::7}. Updated on every push to main."
+      - name: Promote beta to stable
+        if: ${{ inputs.promote }}
+        run: |
+          gh release download web-beta -p web.zip
+          mkdir beta && (cd beta && unzip -q ../web.zip)
+          gh release view web-stable >/dev/null 2>&1 || gh release create web-stable --prerelease --target "$GITHUB_SHA" \
+            --title "Web stable build" --notes "The build behind the main /arrow-bloom/ link."
+          gh release upload web-stable web.zip --clobber
+          gh release edit web-stable --notes "The build behind the main /arrow-bloom/ link. Promoted $(date -u +%F) from the beta build."
+      - name: Get the stable build
+        run: |
+          rm -f web.zip
+          if gh release download web-stable -p web.zip; then
+            mkdir stable && (cd stable && unzip -q ../web.zip)
+          else
+            # First run: today's build becomes the first stable one.
+            cp -r beta stable
+            (cd stable && zip -qr ../web.zip .)
+            gh release create web-stable --prerelease --target "$GITHUB_SHA" \
+              --title "Web stable build" --notes "The build behind the main /arrow-bloom/ link."
+            gh release upload web-stable web.zip --clobber
+          fi
+      - name: Put the site together
+        run: |
+          pip install -q pillow
+          python3 tools/pwa/site.py stable beta site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v4
 
   android:
     name: Android APK
+    if: ${{ !inputs.promote }}
     needs: test
     runs-on: ubuntu-latest
     permissions:

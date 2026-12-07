@@ -1,0 +1,21 @@
+[
+ {
+  "version": "0.8.4",
+  "date": "2026-12-07",
+  "notes": [
+   "Add Arrow Bloom to your home screen: it opens faster and plays offline.",
+   "New versions download by themselves. Tap the green bar to update.",
+   "Send feedback from the pause menu or More, with a star rating for the level.",
+   "Want new things first? Try the beta at /arrow-bloom/beta."
+  ]
+ },
+ {
+  "version": "0.8.3",
+  "date": "2026-12-07",
+  "notes": [
+   "A bigger board and a slimmer top bar.",
+   "Hold an arrow to peek at its path. Double-tap to zoom in.",
+   "Smoother scrolling and pinch-zoom on phones."
+  ]
+ }
+]
