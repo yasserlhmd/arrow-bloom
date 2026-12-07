@@ -790,7 +790,7 @@ func _icon_button(kind: String, text: String, cb: Callable, color = null, h := 1
 	var ic := UiKit.Icon.new(kind, pal["button_text"] if color == null else Color.WHITE, 46)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	var l := Label.new()
+	var l := UiKit.FitLabel.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 24)
@@ -1707,6 +1707,8 @@ func _layout_home() -> void:
 	home_body.add_theme_constant_override("separation", 60 if w else 20)
 	home_right.size_flags_vertical = Control.SIZE_FILL if w else Control.SIZE_SHRINK_END
 	home_right.size_flags_stretch_ratio = 1.35 if w else 1.0   # room for the mode buttons
+	home_v.offset_left = 56.0 if w else 34.0    # more breathing room at the screen edges
+	home_v.offset_right = -home_v.offset_left
 	var vs := Layout.size
 	# Side by side the home needs about half the height, so draw it larger
 	# to fill a wide screen instead of leaving it empty. If it doesn't fit
@@ -1754,7 +1756,7 @@ func _tool(kind: String, cap: String, cb: Callable, color = null) -> Button:
 	var ic := UiKit.Icon.new(kind, ink, 38)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	var l := Label.new()
+	var l := UiKit.FitLabel.new()
 	l.name = "Cap"
 	l.text = cap
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
