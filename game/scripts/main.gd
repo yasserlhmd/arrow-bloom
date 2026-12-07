@@ -1886,7 +1886,11 @@ func _start_board(l: Dictionary, title: String) -> void:
 	if mode != "training" and mode != "free":
 		academy.on_board(l, board.state)
 	_replay_meta(title)
-	title_label.text = title
+	level_peak = ""
+	if mode == "level":
+		var tg: Array = l.get("tags", [])
+		level_peak = "super_hard" if tg.has("super_hard") else ("hard" if tg.has("hard") else "")
+	title_label.text = title + ("" if level_peak == "" else "  ·  " + _peak_name(level_peak))
 	var calm := mode == "training" or mode == "zen" or mode == "free"
 	var free_hearts := mode == "free" and free_run.has_hearts()
 	hearts_view.visible = not calm or free_hearts
@@ -1905,6 +1909,8 @@ func _start_board(l: Dictionary, title: String) -> void:
 	_refresh_hud()
 	_show(play)
 	hint_btn.scale = Vector2.ONE
+	if level_peak != "":
+		_peak_banner()
 	if mode == "training":
 		_train_begin()
 		return
@@ -2186,6 +2192,71 @@ func _restart() -> void:
 		_: _start_level(level_no)
 
 
+## Hard and Super hard levels (every 5th and 10th, see LevelSource.beat):
+## a banner before the board and a bonus on a win.
+const HARD_BONUS := 25
+const SUPER_HARD_BONUS := 50
+var level_peak := ""
+
+
+func _peak_name(peak: String) -> String:
+	return tr("Super hard") if peak == "super_hard" else tr("Hard")
+
+
+func _peak_bonus() -> int:
+	match level_peak:
+		"hard": return HARD_BONUS
+		"super_hard": return SUPER_HARD_BONUS
+	return 0
+
+
+func _peak_banner() -> void:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#E5484D") if level_peak == "super_hard" else Color("#FF7A3D")
+	sb.set_corner_radius_all(28)
+	sb.set_content_margin_all(22)
+	sb.shadow_color = Color(0, 0, 0, 0.25)
+	sb.shadow_size = 12
+	card.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+	var icons := HBoxContainer.new()
+	icons.alignment = BoxContainer.ALIGNMENT_CENTER
+	icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in (2 if level_peak == "super_hard" else 1):
+		var fl := UiKit.Icon.new("flame", Color.WHITE, 56)
+		fl.custom_minimum_size = Vector2(56, 56)
+		icons.add_child(fl)
+	v.add_child(icons)
+	var t := _label(tr("Super hard level") if level_peak == "super_hard" else tr("Hard level"), 44)
+	t.autowrap_mode = TextServer.AUTOWRAP_OFF
+	t.add_theme_color_override("font_color", Color.WHITE)
+	v.add_child(t)
+	var sub := _label(tr("Take your time. Win for +%d bonus coins.") % _peak_bonus(), 24)
+	sub.custom_minimum_size.x = minf(500.0, size.x - 100.0)
+	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	v.add_child(sub)
+	card.custom_minimum_size.x = minf(560.0, size.x - 60.0)
+	play.add_child(card)
+	card.size = card.get_combined_minimum_size()
+	card.position = (size - card.size) / 2.0
+	card.pivot_offset = card.size / 2.0
+	card.scale = Vector2(0.7, 0.7)
+	card.modulate.a = 0.0
+	Sfx.play("tick", 0.8, -4.0)
+	var tw := create_tween()
+	tw.tween_property(card, "modulate:a", 1.0, 0.18)
+	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.5)
+	tw.tween_property(card, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(card.queue_free)
+
+
 func _on_cleared() -> void:
 	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost})
 	if mode == "training":
@@ -2199,6 +2270,8 @@ func _on_cleared() -> void:
 		return
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := 10 + (5 if hearts_lost == 0 else 0)
+	var peak_bonus := _peak_bonus()
+	bonus += peak_bonus
 	var shape: String = board.level.get("shape", "rect")
 	var picture := shape != "rect"
 	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
@@ -2206,6 +2279,9 @@ func _on_cleared() -> void:
 		Save.data["pictures"][shape] = true
 	var title := tr("Level %d complete") % level_no
 	var msg := tr("Board cleared")
+	if peak_bonus > 0:
+		title = tr("Super hard level beaten!") if level_peak == "super_hard" else tr("Hard level beaten!")
+		msg = tr("Bonus for a tough board: +%d coins.") % peak_bonus
 	if picture:
 		msg = tr("You revealed the %s!") % _shape_title(shape)
 		if new_picture:

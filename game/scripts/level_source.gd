@@ -62,8 +62,28 @@ static func _parse(json) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
+## Pacing mark of a main-path level, mirroring beat() in core/src/pack.rs:
+## "hard" at 5 of every 10 (from 15), "super_hard" at 10 (from 30; 20 is
+## hard), "breather" right after a hard one, else "".
+static func beat(n: int) -> String:
+	var pos := (n - 1) % 10 + 1
+	if pos == 5 and n >= 15:
+		return "hard"
+	if pos == 6 and n >= 15:
+		return "breather"
+	if pos == 10 and n >= 30:
+		return "super_hard"
+	if pos == 10 and n >= 20:
+		return "hard"
+	return ""
+
+
 static func get_level(n: int) -> Dictionary:
 	_init_source()
+	# The pre-built pack is the same board the core would make, and big
+	# late boards take a moment to generate on a phone, so use it first.
+	if n >= 1 and n <= _pack.size():
+		return _pack[n - 1]
 	if _core:
 		var l := _parse(_core.call("make_level", n))
 		if not l.is_empty():

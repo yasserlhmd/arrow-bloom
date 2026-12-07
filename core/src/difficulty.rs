@@ -61,3 +61,86 @@ pub fn score(s: &Stats) -> f32 {
     let bots = s.bot_hearts * 6.0 + s.bot_fail * 15.0;
     size + depth + scarcity + tight + bots
 }
+
+
+/// Number of direction changes along a snake's body.
+pub fn turns(cells: &[[i32; 2]]) -> usize {
+    let mut t = 0;
+    for i in 2..cells.len() {
+        let a = (cells[i - 1][0] - cells[i - 2][0], cells[i - 1][1] - cells[i - 2][1]);
+        let b = (cells[i][0] - cells[i - 1][0], cells[i][1] - cells[i - 1][1]);
+        if a != b {
+            t += 1;
+        }
+    }
+    t
+}
+
+/// Longest run of turns in the same rotation (a coil when 3 or more).
+fn coil(cells: &[[i32; 2]]) -> usize {
+    let (mut best, mut run, mut last) = (0usize, 0usize, 0i32);
+    for i in 2..cells.len() {
+        let a = (cells[i - 1][0] - cells[i - 2][0], cells[i - 1][1] - cells[i - 2][1]);
+        let b = (cells[i][0] - cells[i - 1][0], cells[i][1] - cells[i - 1][1]);
+        if a == b {
+            continue;
+        }
+        let cross = a.0 * b.1 - a.1 * b.0;
+        run = if cross == last { run + 1 } else { 1 };
+        last = cross;
+        best = best.max(run);
+    }
+    best
+}
+
+/// Patterns found on a board (see Level::tags). Each tag is a measured
+/// property, so a lesson unlocked by it matches what is on screen.
+pub fn tags(level: &Level) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let arrows = &level.arrows;
+    let n = arrows.len();
+    if n == 0 {
+        return out;
+    }
+    if level.shape != "rect" && !level.shape.is_empty() {
+        out.push("picture".into());
+    }
+    if arrows.iter().any(|a| a.cells.len() >= 8 && coil(&a.cells) >= 3) {
+        out.push("spiral".into());
+    }
+    let b = Board::new(level);
+    // Who blocks whom at the start.
+    let mut blocked_by: Vec<Option<usize>> = vec![None; n];
+    for i in 0..n {
+        blocked_by[i] = b.blocker(i).map(|(k, _)| k);
+    }
+    let side = level.width.max(level.height) as usize;
+    let long_blocker = (0..n).any(|k| {
+        arrows[k].cells.len() >= side.max(10) && blocked_by.iter().filter(|&&x| x == Some(k)).count() >= 3
+    });
+    if long_blocker {
+        out.push("long_blocker".into());
+    }
+    // Interlock: a bent snake blocked by another bent snake that it hugs
+    // along at least 3 cells, so their order has to be read carefully.
+    let interlock = (0..n).any(|i| {
+        let Some(k) = blocked_by[i] else { return false };
+        if arrows[i].cells.len() < 3 || arrows[k].cells.len() < 3 || turns(&arrows[i].cells) == 0 || turns(&arrows[k].cells) == 0 {
+            return false;
+        }
+        let touch = arrows[i]
+            .cells
+            .iter()
+            .filter(|c| arrows[k].cells.iter().any(|d| (c[0] - d[0]).abs() + (c[1] - d[1]).abs() == 1))
+            .count();
+        touch >= 3
+    });
+    if interlock {
+        out.push("interlock".into());
+    }
+    let free = level.stats.initial_free;
+    if n >= 20 && (free as f32) <= (n as f32 * 0.08).max(3.0) {
+        out.push("bottleneck".into());
+    }
+    out
+}
