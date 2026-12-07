@@ -12,7 +12,7 @@
   "peek_refill": 20
  },
  "rewards": {
-  "win_base": 5,
+  "win_base": 3,
   "win_flawless": 3,
   "cells_per_coin": 15,
   "coin_arrow": 5,
@@ -445,7 +445,8 @@
     "hints_used_per_day": 0.8,
     "continue_hard": 0.25,
     "continue_super": 0.4,
-    "boosters_per_day": 0.15
+    "boosters_per_day": 0.15,
+    "perf_score": 0.45
    },
    "regular": {
     "share": 0.3,
@@ -460,7 +461,8 @@
     "hints_used_per_day": 1.5,
     "continue_hard": 0.3,
     "continue_super": 0.5,
-    "boosters_per_day": 0.3
+    "boosters_per_day": 0.3,
+    "perf_score": 0.6
    },
    "fan": {
     "share": 0.1,
@@ -475,7 +477,8 @@
     "hints_used_per_day": 3.0,
     "continue_hard": 0.3,
     "continue_super": 0.5,
-    "boosters_per_day": 0.6
+    "boosters_per_day": 0.6,
+    "perf_score": 0.7
    }
   }
  },
@@ -486,5 +489,17 @@
   "freeze": "150 = about 3 days of daily puzzle coins; cheaper than losing a 7-day streak milestone.",
   "themes": "600-900 = a cosmetic goal for regular players (about 2-4 days of their coins).",
   "peek_refill": "20 = about one level."
+ },
+ "perf": {
+  "_about": "End-of-level performance bonus (game/scripts/perf.gd). Score out of 100: speed, clean, solo, combos.",
+  "max_coins": 8,
+  "par_base_seconds": 10,
+  "par_seconds_per_arrow": 2.5,
+  "par_peak_factor": 1.5,
+  "w_speed": 40,
+  "w_clean": 35,
+  "w_solo": 15,
+  "w_combo": 10,
+  "aid_cost": 5
  }
 }

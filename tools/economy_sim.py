@@ -57,6 +57,9 @@ def sim_player(pt, days=60, seed=1):
         sink = 0
         for _ in range(pt["levels_per_day"]):
             day += win_coins(pt, rng) + peak_bonus(level)
+            # Performance bonus (perf.gd): score around the player's typical level, 0-100.
+            perf = min(1.0, max(0.0, rng.gauss(pt.get("perf_score", 0.5), 0.15)))
+            day += round(perf * B.get("perf", {}).get("max_coins", 0))
             # Tough boards: some fails end in a paid continue (the rest retry or watch the free ad).
             if level % 10 == 0 and rng.random() < pt.get("continue_super", 0):
                 sink += P.get("continue_super_hard", P["continue"])

@@ -1046,8 +1046,17 @@ func _draw() -> void:
 		var fp: Vector2 = f["p"]
 		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
 		f["p"] = fp
-		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(1, 1, 1, c.a))
-		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+		# A solid coral pill with white text reads on light and dark boards alike.
+		var asc := font.get_ascent(fs)
+		var pad := Vector2(fs * 0.45, fs * 0.18)
+		var pill := Rect2(f["p"] - Vector2(tsz.x / 2, asc) - pad, tsz + pad * 2)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(c, c.a * 0.95)
+		sb.set_corner_radius_all(int(pill.size.y / 2))
+		sb.shadow_color = Color(0, 0, 0, 0.25 * c.a)
+		sb.shadow_size = 6
+		draw_style_box(sb, pill)
+		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, c.a))
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
 		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
 	draw_set_transform(Vector2.ZERO)

@@ -38,4 +38,25 @@ func run(main, dir: String) -> void:
 	Profile.open(main)
 	await get_tree().create_timer(0.5).timeout
 	await _snap(dir + "/p6-profile-ar.png")
+	I18n.set_lang("en")
+	main.overlay.visible = false
+	Save.data["magnets"] = 0
+	Save.data["xrays"] = 2
+	Save.data["hints"] = 4
+	main._start_level(19)
+	await get_tree().create_timer(0.8).timeout
+	main.board.floaters.append({"text": main.tr("Combo x%d") % 5, "p": main.board.size / 2, "life": 0.8})
+	main.board.queue_redraw()
+	await get_tree().create_timer(0.05).timeout
+	await _snap(dir + "/p7-play.png")
+	main._use_magnet()
+	await get_tree().create_timer(0.5).timeout
+	await _snap(dir + "/p8-quickshop.png")
+	main.overlay.visible = false
+	main.elapsed = 48.0
+	main.combos_hit = 3
+	main.aids_used = 1
+	main._on_cleared()
+	await get_tree().create_timer(1.4).timeout
+	await _snap(dir + "/p9-win.png")
 	get_tree().quit()

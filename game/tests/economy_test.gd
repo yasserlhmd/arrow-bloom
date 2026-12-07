@@ -53,6 +53,23 @@ func run(main) -> int:
 	main.level_no = 16
 	Ads.reset_clock()
 	f += check(not main._interstitial_due(17), "short ads only every 3 levels")
+	# Performance bonus: fast + clean + no help is best; slow players still earn.
+	var best := Perf.score({"arrows": 20, "seconds": 30, "mistakes": 0, "aids": 0, "combos": 5})
+	f += check(best["total"] == 100 and best["coins"] == Balance.i("perf.max_coins"), "best play scores 100 (%s)" % best)
+	var slow := Perf.score({"arrows": 20, "seconds": 600, "mistakes": 0, "aids": 0, "combos": 0})
+	f += check(slow["speed"] == 0 and slow["coins"] >= Balance.i("perf.max_coins") / 2, "slow but clean still earns half (%s)" % slow)
+	var helped := Perf.score({"arrows": 20, "seconds": 30, "mistakes": 2, "aids": 3, "combos": 0})
+	f += check(helped["total"] < best["total"] and helped["solo"] == 0, "mistakes and help lower the score")
+	var hard := Perf.score({"arrows": 20, "seconds": 80, "mistakes": 0, "aids": 0, "combos": 0, "peak": "hard"})
+	var normal := Perf.score({"arrows": 20, "seconds": 80, "mistakes": 0, "aids": 0, "combos": 0})
+	f += check(hard["speed"] > normal["speed"], "Hard boards get more par time")
+	# Quick shop: at 0 magnets, tapping Magnet opens the shop panel instead of paying.
+	main._start_level(30)
+	Save.data["magnets"] = 0
+	Save.data["coins"] = 1000
+	main._use_magnet()
+	f += check(main.overlay.visible and Save.coins() == 1000, "magnet at 0 opens the quick shop, no coins taken")
+	main.overlay.visible = false
 	main.overlay.visible = false
 	Save.data = saved
 	Save.save()
