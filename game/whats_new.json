@@ -1,10 +1,28 @@
 [
  {
-  "version": "0.10.2",
+  "version": "0.10.4",
   "date": "2026-12-07",
   "notes": [
    "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
    "Turn surprise drops off any time in Pause or Settings."
+  ]
+ },
+ {
+  "version": "0.10.3",
+  "date": "2026-12-07",
+  "notes": [
+   "Level map: drag and flick it up and down freely. A drag never opens a level.",
+   "New buttons on the map: jump back to your level, and an overview of every album with your stars.",
+   "Pinch the map to zoom out to the overview, then tap an album to fly into it."
+  ]
+ },
+ {
+  "version": "0.10.2",
+  "date": "2026-12-07",
+  "notes": [
+   "Music is back: it was playing far too quietly to hear on a phone.",
+   "Smoother pinch-zoom: the board stays under your fingers, never jumps, and glides after a flick.",
+   "Zooming or dragging past the edge now stretches and springs back."
   ]
  },
  {
