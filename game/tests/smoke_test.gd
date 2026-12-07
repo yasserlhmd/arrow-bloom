@@ -226,6 +226,15 @@ func _round8(main) -> int:
 		f += 1
 		print("FAIL mute button")
 	main._toggle_mute()
+	# The splash runs its whole timeline (sounds included) without errors.
+	main._splash()
+	var art = main.get_child(main.get_child_count() - 1).get_child(1)
+	art._process(0.0)
+	for step in 40:
+		art._process(0.1)
+	if not art._fired.has("end"):
+		f += 1
+		print("FAIL splash timeline")
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
