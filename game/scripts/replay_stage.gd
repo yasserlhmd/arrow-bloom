@@ -212,7 +212,7 @@ func _draw() -> void:
 		draw_icon(self, "clock", Vector2(cx - tw / 2 - 20, y), 15.0, ink)
 		draw_string(f, Vector2(cx - tw / 2 + 2, y + 10), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, ink)
 	if board and board.state.arrows.size() > 0:
-		var left := "%d left" % board.state.remaining
+		var left := tr("%d left") % board.state.remaining
 		var lw := f.get_string_size(left, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 		var pill := Rect2(Vector2(SIZE.x - 30 - lw - 28, y - 20), Vector2(lw + 28, 40))
 		draw_style_box(_pill_box(ink), pill)
@@ -220,11 +220,11 @@ func _draw() -> void:
 	# Footer: small bloom mark, the game's name and where to play.
 	var fy := SIZE.y - 46
 	var name_w := f.get_string_size("Arrow Bloom", HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
-	var tag := "free puzzle"
+	var tag := tr("free puzzle")
 	var tag_w := f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	var x0 := (SIZE.x - (34 + name_w + 12 + tag_w)) / 2
 	UiKit.draw_bloom(self, Vector2(x0 + 15, fy), 15.0, 1.0, ink)
-	draw_string(f, Vector2(x0 + 34, fy + 9), "Arrow Bloom", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink)
+	draw_string(f, Vector2(x0 + 34, fy + 9), tr("Arrow Bloom"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink)
 	draw_string(f, Vector2(x0 + 34 + name_w + 12, fy + 8), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(ink, 0.55))
 
 

@@ -165,7 +165,7 @@ func join_lan(lan: LanLink, host_id: String, r: String) -> void:
 	phase = "party"
 	_joined = false
 	_reset_match()
-	status.emit("Joining…")
+	status.emit(tr("Joining…"))
 	_send({"t": "hi", "id": my_id, "n": Online.my_name()})
 	party_changed.emit()
 
@@ -181,7 +181,7 @@ func join_party(r: String, from_host: String) -> void:
 	_joined = false
 	_reset_match()
 	Online.join_room(room)
-	status.emit("Joining…")
+	status.emit(tr("Joining…"))
 	_send({"t": "hi", "id": my_id, "n": Online.my_name()})
 	party_changed.emit()
 
@@ -242,7 +242,7 @@ func find_quick() -> void:
 	first_other_t = -1.0
 	phase = "seeking"
 	Online.watch_lobby(true)
-	status.emit("Looking for players…")
+	status.emit(tr("Looking for players…"))
 
 
 func _handle_lobby(msg: Dictionary) -> void:
@@ -275,7 +275,7 @@ func _seek_step(delta: float) -> void:
 	if ids.size() > 1 and first_other_t < 0.0:
 		first_other_t = search_t
 	var found := ids.size() - 1
-	status.emit("Looking for players…" if found == 0 else "Found %d player%s…" % [found, "" if found == 1 else "s"])
+	status.emit(tr("Looking for players…") if found == 0 else tr("Players found: %d…") % found)
 	if ids[0] != my_id or ids.size() < 2:
 		return
 	if ids.size() >= RaceRules.SEATS or search_t - first_other_t >= PAIR_WAIT:
@@ -327,7 +327,7 @@ func _handle(msg: Dictionary) -> void:
 			bots_on = bool(msg.get("bots", false))
 			if not ms.has(my_id):
 				if _joined:
-					left_party.emit("The party closed.")
+					left_party.emit(tr("The party closed."))
 				return
 			if not _joined:
 				_joined = true

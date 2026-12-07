@@ -105,7 +105,7 @@ func params() -> Dictionary:
 
 
 func title() -> String:
-	return "Free run · %s%s" % ["∞ " if infinite() else "", DIFFICULTIES[int(settings["difficulty"])][0]]
+	return tr("Free run · %s%s") % ["∞ " if infinite() else "", tr(DIFFICULTIES[int(settings["difficulty"])][0])]
 
 
 # ---------------------------------------------------------------- setup screen
@@ -134,7 +134,7 @@ func _build() -> Control:
 	v.offset_bottom = -30
 	v.add_theme_constant_override("separation", 16)
 	root.add_child(v)
-	var hdr: Array = main._header("Free run", func(): main._show(main.home))
+	var hdr: Array = main._header(tr("Free run"), func(): main._show(main.home))
 	v.add_child(hdr[0])
 	hdr[1][1].text = str(Save.coins())
 	_coin = hdr[1]
@@ -148,16 +148,16 @@ func _build() -> Control:
 	body.add_theme_constant_override("separation", 14)
 	scroll.add_child(body)
 
-	_section(body, "grid", "Board")
-	body.add_child(_stepper("width", "width", "Width", MIN_SIDE, MAX_SIDE))
-	body.add_child(_stepper("height", "height", "Height", MIN_SIDE, MAX_SIDE))
-	body.add_child(_stepper("arrows", "arrow", "Arrows", 2, 999))
+	_section(body, "grid", tr("Board"))
+	body.add_child(_stepper("width", "width", tr("Width"), MIN_SIDE, MAX_SIDE))
+	body.add_child(_stepper("height", "height", tr("Height"), MIN_SIDE, MAX_SIDE))
+	body.add_child(_stepper("arrows", "arrow", tr("Arrows"), 2, 999))
 
-	_section(body, "length", "Arrow length")
+	_section(body, "length", tr("Arrow length"))
 	body.add_child(_segmented("length", LENGTHS))
 
-	_section(body, "custom", "Arrow types")
-	var note: Label = main._label("Plain arrows are always in. Add any of these:", 22)
+	_section(body, "custom", tr("Arrow types"))
+	var note: Label = main._label(tr("Plain arrows are always in. Add any of these:"), 22)
 	note.modulate.a = 0.7
 	body.add_child(note)
 	var types := GridContainer.new()
@@ -168,14 +168,14 @@ func _build() -> Control:
 		types.add_child(_toggle(t[0], t[2], t[1], t[3]))
 	body.add_child(types)
 
-	_section(body, "target", "Difficulty")
+	_section(body, "target", tr("Difficulty"))
 	body.add_child(_segmented("difficulty", DIFFICULTIES))
 
-	_section(body, "infinite", "Mode")
+	_section(body, "infinite", tr("Mode"))
 	body.add_child(_segmented("infinite", [["Finite", "flag"], ["Infinite", "infinite"]]))
 
-	_section(body, "heart", "Lives")
-	body.add_child(_segmented("hearts", [["No limit", "infinite"], ["3 hearts", "heart"]]))
+	_section(body, "heart", tr("Lives"))
+	body.add_child(_segmented("hearts", [[tr("No limit"), "infinite"], [tr("3 hearts"), "heart"]]))
 
 	_summary = main._label("", 22)
 	_summary.modulate.a = 0.75
@@ -184,16 +184,16 @@ func _build() -> Control:
 	var own := HBoxContainer.new()
 	own.add_theme_constant_override("separation", 14)
 	v.add_child(own)
-	own.add_child(icon_button("pencil", "Design", open_editor, null, 22))
-	own.add_child(icon_button("inbox", "Friend's", func(): BoardEditor.ask_code(main, self), null, 22))
-	own.add_child(icon_button("star", "Hall", func(): hall.open(), null, 22))
+	own.add_child(icon_button("pencil", tr("Design"), open_editor, null, 22))
+	own.add_child(icon_button("inbox", tr("Friend's"), func(): BoardEditor.ask_code(main, self), null, 22))
+	own.add_child(icon_button("star", tr("Hall"), func(): hall.open(), null, 22))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	var dice := icon_button("dice", "Surprise me", _surprise, null, 26)
+	var dice := icon_button("dice", tr("Surprise me"), _surprise, null, 26)
 	dice.custom_minimum_size = Vector2(0, 96)
 	row.add_child(dice)
-	var go := icon_button("play", "Start", func(): start(true), UiKit.CORAL, 34)
+	var go := icon_button("play", tr("Start"), func(): start(true), UiKit.CORAL, 34)
 	go.custom_minimum_size = Vector2(0, 96)
 	go.size_flags_stretch_ratio = 1.6
 	row.add_child(go)
@@ -281,6 +281,7 @@ func _stepper(key: String, icon: String, text: String, lo: int, hi: int) -> Cont
 		var bi := UiKit.Icon.new("minus" if d < 0 else "plus", main.pal["button_text"], 30)
 		bi.position = Vector2(23, 17)
 		b.add_child(bi)
+		UiKit.center_in_parent(bi)
 		if d < 0:
 			row.add_child(b)
 			var val: Label = main._label("", 30)
@@ -337,13 +338,13 @@ func _refresh() -> void:
 		for t in TYPES:
 			if settings[t[0]]:
 				kinds.append(t[1].to_lower())
-		var lives := "3 hearts" if has_hearts() else "no hearts to lose"
+		var lives := tr("3 hearts") if has_hearts() else tr("no hearts to lose")
 		if infinite():
-			_summary.text = "Infinite: every arrow you clear is replaced by a new one that starts blocked, so there is always a puzzle. %s. Best run: %d arrows." % [lives.capitalize(), best()]
+			_summary.text = tr("Infinite: every arrow you clear is replaced by a new one that starts blocked, so there is always a puzzle. %s. Best run: %d arrows.") % [lives.capitalize(), best()]
 		else:
-			_summary.text = "Finite: clear all %d arrows to win. %s." % [int(settings["arrows"]), lives.capitalize()]
+			_summary.text = tr("Finite: clear all %d arrows to win. %s.") % [int(settings["arrows"]), lives.capitalize()]
 		if not kinds.is_empty():
-			_summary.text += " Special arrows: %s." % ", ".join(kinds)
+			_summary.text += tr(" Special arrows: %s.") % ", ".join(kinds)
 	save_settings()
 
 
@@ -395,14 +396,14 @@ func start(new_seed := true) -> void:
 	hall_id = ""
 	from_editor = false
 	if not available():
-		main._toast("Free run needs the live puzzle engine, which isn't loaded here")
+		main._toast(tr("Free run needs the live puzzle engine, which isn't loaded here"))
 		return
 	if new_seed:
 		run_seed = randi() % 2000000000 + 1
 	save_settings()
 	var l := LevelSource.custom_board(params())
 	if l.is_empty() or l.get("arrows", []).is_empty():
-		main._toast("Couldn't build that board. Try other settings")
+		main._toast(tr("Couldn't build that board. Try other settings"))
 		return
 	cleared = 0
 	mistakes = 0
@@ -415,15 +416,15 @@ func start(new_seed := true) -> void:
 ## Called by main._start_board: free run's own HUD bits.
 func setup_play() -> void:
 	if not finish_btn:
-		finish_btn = icon_button("flag", "Finish", finish, Color("#14B8A6"), 22)
+		finish_btn = icon_button("flag", tr("Finish"), finish, Color("#14B8A6"), 22)
 		finish_btn.custom_minimum_size.y = 0
 		main.restart_btn.get_parent().add_child(finish_btn)
 	finish_btn.visible = infinite()
 	if not fixed.is_empty():
-		main.coach.text = "Your board: clear every arrow to prove it can be beaten." if from_editor else "A board made by a friend. Clear every arrow."
+		main.coach.text = tr("Your board: clear every arrow to prove it can be beaten.") if from_editor else tr("A board made by a friend. Clear every arrow.")
 		return
-	main.coach.text = ("Infinite: each arrow you clear brings a new blocked one. Tap Finish to end the run." if infinite()
-		else "Free run: clear the board. Hints are free here.")
+	main.coach.text = (tr("Infinite: each arrow you clear brings a new blocked one. Tap Finish to end the run.") if infinite()
+		else tr("Free run: clear the board. Hints are free here."))
 
 
 func hide_play() -> void:
@@ -432,7 +433,7 @@ func hide_play() -> void:
 
 
 func progress_text() -> String:
-	return "Cleared %d" % cleared
+	return tr("Cleared %d") % cleared
 
 
 ## A blocked tap. Returns true when free run has handled it (no hearts).
@@ -470,7 +471,7 @@ func _refill(count: int) -> void:
 		b.spawn(a, SPAWN_DELAY)
 	owed = count - got.size()
 	if got.size() < count and s.remaining == 0:
-		main._toast("No room for new arrows: board cleared!")
+		main._toast(tr("No room for new arrows: board cleared!"))
 
 
 ## JSON numbers come back as floats; the core wants whole numbers.
@@ -499,14 +500,14 @@ func finish(out_of_hearts := false) -> void:
 		saved["best"] = cleared
 		Save.data["free_run"] = saved
 		save_settings()
-	var title_text := "Out of hearts" if out_of_hearts else ("Run finished" if infinite() else "Board cleared")
+	var title_text := tr("Out of hearts") if out_of_hearts else (tr("Run finished") if infinite() else tr("Board cleared"))
 	var stars := -1
 	if not infinite() and not out_of_hearts:
 		stars = 3 if mistakes == 0 else (2 if mistakes <= 2 else 1)
-	var msg := "%d arrows cleared  ·  %d mistake%s  ·  %d hint%s" % [cleared, mistakes, "" if mistakes == 1 else "s", hints, "" if hints == 1 else "s"]
+	var msg := tr("Arrows cleared: %d  ·  mistakes: %d  ·  hints: %d") % [cleared, mistakes, hints]
 	var extra := ""
 	if infinite():
-		extra = "New best run!" if new_best else "Best run: %d" % best()
+		extra = tr("New best run!") if new_best else tr("Best run: %d") % best()
 	Analytics.track("free_run_end", {"cleared": cleared, "mistakes": mistakes, "infinite": infinite(), "time": main.elapsed})
 	if not out_of_hearts and not infinite():
 		Sfx.play("win")
@@ -515,7 +516,7 @@ func finish(out_of_hearts := false) -> void:
 		if from_editor and won and editor:
 			editor.beaten(fixed)
 		var again := func(): start(false)
-		var buttons := [["Play again", again, UiKit.CORAL, "restart"]]
+		var buttons := [[tr("Play again"), again, UiKit.CORAL, "restart"]]
 		if hall_id != "":
 			var id := hall_id
 			if won and not _won_sent:
@@ -524,7 +525,7 @@ func finish(out_of_hearts := false) -> void:
 			var mine: Dictionary = hall.by_id.get(id, {}).get("mine", {}) if hall.by_id.get(id, {}).get("mine", null) is Dictionary else {}
 			var liked := bool(mine.get("l", false))
 			buttons = [
-				["Unlike" if liked else "Like this board", func():
+				[tr("Unlike") if liked else tr("Like this board"), func():
 					hall.record(id, {"liked": not liked})
 					if hall.by_id.has(id):
 						var m2 = hall.by_id[id].get("mine", null)
@@ -532,31 +533,31 @@ func finish(out_of_hearts := false) -> void:
 							m2 = {}
 						m2["l"] = not liked
 						hall.by_id[id]["mine"] = m2
-					main._toast("Thanks! Likes help good boards rise" if not liked else "Like removed")
+					main._toast(tr("Thanks! Likes help good boards rise") if not liked else tr("Like removed"))
 					main.overlay.visible = false
 					finish(out_of_hearts), UiKit.CORAL, "heart"],
-				["Share it", func():
+				[tr("Share it"), func():
 					hall.record(id, {"shared": true})
-					var text := "Try this Arrow Bloom board: %s%s%s" % [main.SHARE_URL, BoardCode.LINK_PREFIX, BoardCode.encode(fixed)]
+					var text := tr("Try this Arrow Bloom board: %s%s%s") % [main.SHARE_URL, BoardCode.LINK_PREFIX, BoardCode.encode(fixed)]
 					DisplayServer.clipboard_set(text)
-					main._toast("Link copied. Send it to a friend"), null, "share"],
-				["Play again", again, null, "restart"],
-				["Back to the Hall", func(): hall.open(), null, "star"],
+					main._toast(tr("Link copied. Send it to a friend")), null, "share"],
+				[tr("Play again"), again, null, "restart"],
+				[tr("Back to the Hall"), func(): hall.open(), null, "star"],
 				["Report", func():
 					hall.record(id, {"reported": true})
-					main._toast("Reported. We'll take a look"), null, "erase"],
+					main._toast(tr("Reported. We'll take a look")), null, "erase"],
 			]
 		if from_editor:
-			buttons.insert(0, ["Back to editor", open_editor, UiKit.CORAL if won else null, "pencil"])
+			buttons.insert(0, [tr("Back to editor"), open_editor, UiKit.CORAL if won else null, "pencil"])
 			buttons[1][2] = null
 			if won:
-				msg += "\nYou beat your own board, so you can share it now."
+				msg += tr("\nYou beat your own board, so you can share it now.")
 		buttons.append(["Home", func(): main._show(main.home), null, "home"])
 		main._panel(title_text, msg, stars, extra, buttons)
 		return
 	main._panel(title_text, msg, stars, extra, [
-		["Play again", func(): start(true), UiKit.CORAL, "restart"],
-		["Change settings", open, null, "custom"],
+		[tr("Play again"), func(): start(true), UiKit.CORAL, "restart"],
+		[tr("Change settings"), open, null, "custom"],
 		["Home", func(): main._show(main.home), null, "home"],
 	])
 

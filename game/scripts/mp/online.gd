@@ -72,7 +72,7 @@ func my_id() -> String:
 func my_name() -> String:
 	var n := str(Save.data.get("mp_name", ""))
 	if n == "":
-		n = "Player %d" % (randi() % 900 + 100)
+		n = tr("Player %d") % (randi() % 900 + 100)
 		Save.data["mp_name"] = n
 		Save.save()
 	return n
@@ -89,7 +89,7 @@ static func clean_name(n) -> String:
 	var s := str(n).strip_edges().replace("\n", " ")
 	if s.length() > 14:
 		s = s.substr(0, 14)
-	return s if s != "" else "Player"
+	return s if s != "" else TranslationServer.translate("Player")
 
 
 # ---------------------------------------------------------------- connection
@@ -271,7 +271,7 @@ func add_friend(id: String, n: String) -> void:
 
 
 func accept(id: String) -> void:
-	var n: String = requests.get(id, "Player")
+	var n: String = requests.get(id, tr("Player"))
 	requests.erase(id)
 	_make_friend(id, n)
 	send_to(id, {"t": "acc"})

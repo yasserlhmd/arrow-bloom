@@ -675,7 +675,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	combo += 1
 	combo_timer = 1.4
 	if combo >= 3:
-		floaters.append({"text": "Combo x%d" % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
+		floaters.append({"text": tr("Combo x%d") % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
 		combo_reached.emit(combo)
 	Sfx.escape(combo - 1, cells, chain)
 	Sfx.buzz(8 + mini(cells, 8) * 2, 0.2 + minf(cells, 8.0) * 0.04)
@@ -780,7 +780,7 @@ func _draw_hand(target: Vector2) -> void:
 	var w := cell * 0.22
 	# ring at the tap point
 	var ring := fmod(_time * 1.2, 1.0)
-	draw_arc(target, cell * (0.3 + ring * 0.4), 0, TAU, 24, Color(HINT_COLOR, 1.0 - ring), 4.0)
+	draw_arc(target, cell * (0.3 + ring * 0.4), 0, TAU, 24, Color(_col("hint"), 1.0 - ring), 4.0)
 	# finger
 	draw_line(tip, tip + Vector2(0, cell * 0.55), line, w + 6, true)
 	draw_line(tip, tip + Vector2(0, cell * 0.55), skin, w, true)
@@ -829,14 +829,36 @@ func _draw_xray() -> void:
 			continue
 		var a: Dictionary = state.arrows[i]
 		var b := state.blocker(i)
-		var col := Color(HINT_COLOR, 0.55 * fade) if b.is_empty() else Color(ERROR_COLOR, 0.45 * fade)
+		var col := Color(_col("hint"), 0.55 * fade) if b.is_empty() else Color(_col("error"), 0.45 * fade)
 		var d := Vector2(a["dir"])
 		var start := _center(Vector2(a["cells"][-1]))
 		var steps: int = (b[1] + 1) if not b.is_empty() else state.exit_distance(i) + 1
 		var k := 1
 		while k <= steps:
-			draw_circle(start + d * cell * k, cell * 0.11, col)
+			var at := start + d * cell * k
+			if Palette.colorblind and not b.is_empty():
+				var r := cell * 0.1
+				draw_line(at - Vector2(r, r), at + Vector2(r, r), col, cell * 0.05)
+				draw_line(at - Vector2(r, -r), at + Vector2(r, -r), col, cell * 0.05)
+			else:
+				draw_circle(at, cell * 0.11, col)
 			k += 1
+
+
+## Board colours, swapped for the colour-blind safe set (Okabe-Ito) when that
+## setting is on. Special arrows also keep their white markers, so colour is
+## never the only cue.
+func _col(key: String) -> Color:
+	if Palette.colorblind:
+		return Palette.CB_COLORS[key]
+	match key:
+		"hint": return HINT_COLOR
+		"error": return ERROR_COLOR
+		"lock": return LOCK_COLOR
+		"two_way": return TWO_WAY_COLOR
+		"chain": return CHAIN_COLOR
+		"coin": return COIN_COLOR
+	return ink
 
 
 func _arrow_color(i: int) -> Color:
@@ -845,19 +867,19 @@ func _arrow_color(i: int) -> Color:
 	if level.get("shape", "rect") != "rect":
 		c = accent.lerp(ink, 0.25)
 	if state.arrows[i]["two_way"]:
-		c = TWO_WAY_COLOR
+		c = _col("two_way")
 	if kind == "Chain":
-		c = CHAIN_COLOR
+		c = _col("chain")
 	elif kind == "Coin":
-		c = COIN_COLOR
+		c = _col("coin")
 	if flashes.has(i):
-		c = c.lerp(ERROR_COLOR, clampf(flashes[i] / 0.45, 0.0, 1.0))
+		c = c.lerp(_col("error"), clampf(flashes[i] / 0.45, 0.0, 1.0))
 	if anims.has(i) and anims[i].get("spin", false):
-		c = c.lerp(CHAIN_COLOR, 0.7)
+		c = c.lerp(_col("chain"), 0.7)
 	if armed.has(i):
 		c = c.lerp(UiKit.ARMED, 0.8 + 0.2 * sin(_time * 8.0))
 	if i == hint_arrow:
-		c = c.lerp(HINT_COLOR, 0.55 + 0.45 * sin(hint_time * 6.0))
+		c = c.lerp(_col("hint"), 0.55 + 0.45 * sin(hint_time * 6.0))
 	return c
 
 
@@ -950,7 +972,7 @@ func _draw_arrow(i: int) -> void:
 	if locked_now:
 		col = col.lerp(dot, 0.45)
 	col.a *= alpha
-	var width := cell * (0.32 if pal.get("thick", false) else 0.26) * scale
+	var width := cell * (0.32 if pal.get("thick", false) else 0.26) * scale * (Palette.ARROW_SCALE if Palette.big_arrows else 1.0)
 	if alpha <= 0.01 or width <= 0.5:
 		if restore:
 			draw_set_transform(_off)
@@ -1003,12 +1025,12 @@ func _draw_arrow(i: int) -> void:
 		var wob := 0.0
 		if lock_shake.has(i):
 			wob = sin(lock_shake[i] * 60.0) * cell * 0.06
-		var lc := LOCK_COLOR
+		var lc := _col("lock")
 		lc.a = alpha
 		draw_circle(mid + Vector2(wob, 0), cell * 0.32, Color(1, 1, 1, alpha * 0.95))
 		_draw_lock(mid + Vector2(wob, 0), lc, not locked_now)
 	if _is_key(i):
-		var kc := LOCK_COLOR
+		var kc := _col("lock")
 		kc.a = alpha
 		draw_circle(mid, cell * 0.3, Color(1, 1, 1, alpha * 0.95))
 		_draw_key(mid, kc)

@@ -68,7 +68,7 @@ static func version() -> String:
 
 ## Shown on the home screen and attached to feedback.
 static func version_text() -> String:
-	var t := "Version %s" % version()
+	var t := TranslationServer.translate("Version %s") % version()
 	var ch := channel()
 	if ch == "beta":
 		t += " beta"
@@ -96,12 +96,12 @@ func install() -> void:
 	if bool(_js("P.install()", false)):
 		return
 	if bool(_js("P.isIOS", false)):
-		main._panel("Add to Home Screen", "In Safari, tap the Share button (the square with an arrow), then \"Add to Home Screen\".\n\nOpened from WhatsApp or another app? Open the link in Safari first.", -1, "", [
-			["Got it", func(): main.overlay.visible = false, UiKit.CORAL],
+		main._panel(tr("Add to Home Screen"), tr("In Safari, tap the Share button (the square with an arrow), then \"Add to Home Screen\".\n\nOpened from WhatsApp or another app? Open the link in Safari first."), -1, "", [
+			[tr("Got it"), func(): main.overlay.visible = false, UiKit.CORAL],
 		])
 	else:
-		main._panel("Add to Home screen", "Open your browser's menu and pick \"Install app\" or \"Add to Home screen\".", -1, "", [
-			["Got it", func(): main.overlay.visible = false, UiKit.CORAL],
+		main._panel(tr("Add to Home screen"), tr("Open your browser's menu and pick \"Install app\" or \"Add to Home screen\"."), -1, "", [
+			[tr("Got it"), func(): main.overlay.visible = false, UiKit.CORAL],
 		])
 
 
@@ -121,9 +121,9 @@ func _process(delta: float) -> void:
 		if s != 0 or _share_wait > 90.0:
 			_share_wait = -1.0
 			if s == 1:
-				main._toast("Thanks for the feedback!")
+				main._toast(tr("Thanks for the feedback!"))
 			elif s == 2:
-				main._toast("Copied. Paste it in a chat to send it")
+				main._toast(tr("Copied. Paste it in a chat to send it"))
 	_poll -= delta
 	if _poll > 0.0:
 		return
@@ -149,7 +149,7 @@ func _quiet_home() -> bool:
 # ---------------------------------------------------------------- updates
 
 func _show_update_bar() -> void:
-	var b: Button = main._button("New version ready. Tap to update", func():
+	var b: Button = main._button(tr("New version ready. Tap to update"), func():
 		Save.save()
 		_js("P.applyUpdate()"), 26)
 	main._icon_label(b, "sparkle", true)
@@ -219,18 +219,18 @@ func show_whats_new(list: Array = []) -> void:
 	box.add_theme_constant_override("separation", 10)
 	for e in list.slice(0, 3):
 		if list.size() > 1:
-			var h: Label = main._label("Version %s" % e.get("version", ""), 26)
+			var h: Label = main._label(tr("Version %s") % e.get("version", ""), 26)
 			h.modulate.a = 0.7
 			box.add_child(h)
 		for line in e.get("notes", []):
-			var l: Label = main._label("•  " + str(line), 26)
+			var l: Label = main._label("•  " + tr(str(line)), 26)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.custom_minimum_size.x = 520
 			box.add_child(l)
-	main._panel("What's new", "", -1, "", [
-		["Nice!", func(): main.overlay.visible = false, UiKit.CORAL, "sparkle"],
-		["Send feedback", func(): open_feedback(), null, "feedback"],
+	main._panel(tr("What's new"), "", -1, "", [
+		[tr("Nice!"), func(): main.overlay.visible = false, UiKit.CORAL, "sparkle"],
+		[tr("Send feedback"), func(): open_feedback(), null, "feedback"],
 	], box)
 
 
@@ -242,11 +242,11 @@ func _maybe_install_tip() -> bool:
 	Save.save()
 	if opens != 2 or not can_install():
 		return false
-	main._panel("Play it like an app", "Add Arrow Bloom to your home screen. It opens faster and works with no internet.", -1, "", [
-		["Add to Home screen", func():
+	main._panel(tr("Play it like an app"), tr("Add Arrow Bloom to your home screen. It opens faster and works with no internet."), -1, "", [
+		[tr("Add to Home screen"), func():
 			main.overlay.visible = false
 			install(), UiKit.CORAL, "install"],
-		["Not now", func(): main.overlay.visible = false, null],
+		[tr("Not now"), func(): main.overlay.visible = false, null],
 	])
 	return true
 
@@ -268,7 +268,7 @@ func open_feedback() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	if ctx["in_level"]:
-		box.add_child(main._label("Rate this level (optional)", 26))
+		box.add_child(main._label(tr("Rate this level (optional)"), 26))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 8)
@@ -284,7 +284,7 @@ func open_feedback() -> void:
 			row.add_child(b)
 		box.add_child(row)
 	if web:
-		var write: Button = main._button("Write a note", func():
+		var write: Button = main._button(tr("Write a note"), func():
 			_waiting_text = true
 			_js("P.askText('Your feedback', 'What was fun, confusing, too hard or broken?', %s, 'Done', 'Cancel')" % JSON.stringify(_note)), 28)
 		main._icon_label(write, "pencil", false)
@@ -297,18 +297,18 @@ func open_feedback() -> void:
 		box.add_child(_note_label)
 	else:
 		var te := TextEdit.new()
-		te.placeholder_text = "What was fun, confusing, too hard or broken?"
+		te.placeholder_text = tr("What was fun, confusing, too hard or broken?")
 		te.custom_minimum_size = Vector2(520, 180)
 		te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 		te.add_theme_font_size_override("font_size", 26)
 		te.text_changed.connect(func(): _note = te.text.strip_edges())
 		box.add_child(te)
-	var info: Label = main._label("%s\n%s" % [("Level " + str(ctx["level"])) if ctx["in_level"] else "Sent with your version and device", version_text()], 20)
+	var info: Label = main._label("%s\n%s" % [(tr("Level %d") % int(ctx["level"])) if ctx["in_level"] else tr("Sent with your version and device"), version_text()], 20)
 	info.modulate.a = 0.5
 	box.add_child(info)
-	main._panel("Send feedback", "", -1, "", [
-		["Send", func(): _submit(ctx), UiKit.CORAL, "share"],
-		["Cancel", func():
+	main._panel(tr("Send feedback"), "", -1, "", [
+		[tr("Send"), func(): _submit(ctx), UiKit.CORAL, "share"],
+		[tr("Cancel"), func():
 			_js("P.closeText()")
 			main.overlay.visible = false, null],
 	], box)
@@ -367,7 +367,7 @@ static func as_text(item: Dictionary) -> String:
 
 func _submit(ctx: Dictionary) -> void:
 	if _note == "" and _rating == 0:
-		main._toast("Write a note or pick stars first")
+		main._toast(tr("Write a note or pick stars first"))
 		return
 	_js("P.closeText()")
 	var item := make_item(ctx, _note, _rating)
@@ -378,7 +378,7 @@ func _submit(ctx: Dictionary) -> void:
 	main.overlay.visible = false
 	Analytics.track("feedback", {"rating": _rating, "level": item["level"]})
 	if Backend.enabled() and await _upload(item):
-		main._toast("Thanks! Your feedback was sent")
+		main._toast(tr("Thanks! Your feedback was sent"))
 		return
 	_share(item)
 
@@ -390,7 +390,7 @@ func _share(item: Dictionary) -> void:
 		JavaScriptBridge.eval("window.ArrowPWA && ArrowPWA.share('Arrow Bloom feedback', %s)" % JSON.stringify(text), true)
 	else:
 		DisplayServer.clipboard_set(text)
-		main._toast("Copied. Paste it in a chat to send it")
+		main._toast(tr("Copied. Paste it in a chat to send it"))
 
 
 func _upload(item: Dictionary) -> bool:

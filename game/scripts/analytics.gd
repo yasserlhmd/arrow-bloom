@@ -62,5 +62,5 @@ func summary_lines(limit := 40) -> Array[String]:
 		var a: Dictionary = levels[k]
 		var wins: int = a["wins"]
 		var avg := "%ds" % int(a["time"] / wins) if wins > 0 else "-"
-		out.append("%s: %d/%d won, %d hearts lost, %d hints, avg %s, %d quits" % [k, wins, a["starts"], a["hearts"], a["hints"], avg, a["quits"]])
+		out.append(tr("%s: %d/%d won, %d hearts lost, %d hints, avg %s, %d quits") % [k, wins, a["starts"], a["hearts"], a["hints"], avg, a["quits"]])
 	return out

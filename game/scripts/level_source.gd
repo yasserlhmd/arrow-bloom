@@ -18,7 +18,7 @@ const ALBUMS := [
 
 
 static func album_of(n: int) -> String:
-	return ALBUMS[((n - 1) / ALBUM_SIZE) % ALBUMS.size()]
+	return TranslationServer.translate(ALBUMS[((n - 1) / ALBUM_SIZE) % ALBUMS.size()])
 
 static var _pack: Array = []
 static var _core: Object = null

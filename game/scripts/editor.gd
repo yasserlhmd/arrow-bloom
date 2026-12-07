@@ -51,7 +51,7 @@ func _init(m: Node, free_run: FreeRun) -> void:
 
 
 func level() -> Dictionary:
-	return BoardCode.make_level(w, h, arrows, "My board")
+	return BoardCode.make_level(w, h, arrows, tr("My board"))
 
 
 # ---------------------------------------------------------------- screen
@@ -80,7 +80,7 @@ func _build() -> Control:
 	v.offset_bottom = -30
 	v.add_theme_constant_override("separation", 12)
 	root.add_child(v)
-	var hdr: Array = main._header("Board editor", fr.open)
+	var hdr: Array = main._header(tr("Board editor"), fr.open)
 	hdr[1][1].text = str(Save.coins())
 	_coin = hdr[1]
 	v.add_child(hdr[0])
@@ -99,6 +99,7 @@ func _build() -> Control:
 			var bi := UiKit.Icon.new("minus" if d < 0 else "plus", main.pal["button_text"], 26)
 			bi.position = Vector2(19, 16)
 			b.add_child(bi)
+			UiKit.center_in_parent(bi)
 			if d < 0:
 				sz.add_child(b)
 				var l: Label = main._label("", 28)
@@ -134,15 +135,15 @@ func _build() -> Control:
 
 	var row1 := HBoxContainer.new()
 	row1.add_theme_constant_override("separation", 10)
-	row1.add_child(fr.icon_button("undo", "Undo", undo, null, 22))
-	row1.add_child(fr.icon_button("erase", "Clear", clear, null, 22))
-	row1.add_child(fr.icon_button("dice", "Auto-fill", autofill, null, 22))
+	row1.add_child(fr.icon_button("undo", tr("Undo"), undo, null, 22))
+	row1.add_child(fr.icon_button("erase", tr("Clear"), clear, null, 22))
+	row1.add_child(fr.icon_button("dice", tr("Auto-fill"), autofill, null, 22))
 	v.add_child(row1)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 10)
-	test_btn = fr.icon_button("play", "Test play", test_play, OK_COLOR, 26)
+	test_btn = fr.icon_button("play", tr("Test play"), test_play, OK_COLOR, 26)
 	row2.add_child(test_btn)
-	share_btn = fr.icon_button("share", "Share", share, UiKit.CORAL, 26)
+	share_btn = fr.icon_button("share", tr("Share"), share, UiKit.CORAL, 26)
 	row2.add_child(share_btn)
 	v.add_child(row2)
 	_pick_tool(tool)
@@ -180,11 +181,11 @@ func _pick_tool(t: String) -> void:
 	for k in tool_buttons:
 		fr._set_selected(tool_buttons[k], k == t, FreeRun.ACCENT)
 	var tips := {
-		"draw": "Drag from the tail to the head to draw an arrow. Tap an empty dot for a one-cell arrow; tap it again to turn it.",
-		"flip": "Tap an arrow to swap its head and tail.",
-		"type": "Tap an arrow to change its type: plain, two-way, chain, coin.",
-		"lock": "Tap the arrow to lock, then tap the arrow that holds its key.",
-		"erase": "Tap an arrow to remove it.",
+		"draw": tr("Drag from the tail to the head to draw an arrow. Tap an empty dot for a one-cell arrow; tap it again to turn it."),
+		"flip": tr("Tap an arrow to swap its head and tail."),
+		"type": tr("Tap an arrow to change its type: plain, two-way, chain, coin."),
+		"lock": tr("Tap the arrow to lock, then tap the arrow that holds its key."),
+		"erase": tr("Tap an arrow to remove it."),
 	}
 	if status and screen and screen.visible:
 		main._toast(tips[t])
@@ -202,7 +203,7 @@ func _snapshot() -> void:
 
 func undo() -> void:
 	if history.is_empty():
-		main._toast("Nothing to undo")
+		main._toast(tr("Nothing to undo"))
 		return
 	var s = JSON.parse_string(history.pop_back())
 	w = int(s["w"])
@@ -221,7 +222,7 @@ func clear() -> void:
 
 func autofill() -> void:
 	if not LevelSource.custom_available():
-		main._toast("Auto-fill needs the live puzzle engine, which isn't loaded here")
+		main._toast(tr("Auto-fill needs the live puzzle engine, which isn't loaded here"))
 		return
 	_snapshot()
 	var p := fr.params()
@@ -235,7 +236,7 @@ func autofill() -> void:
 	arrows = []
 	for a in l["arrows"]:
 		arrows.append(FreeRun._clean(a))
-	main._toast("A solvable board to start from. Change anything you like")
+	main._toast(tr("A solvable board to start from. Change anything you like"))
 	_changed()
 
 
@@ -296,7 +297,7 @@ func add_path(path: Array) -> void:
 		cells.append([c.x, c.y])
 	var dir: String = BoardCode.DIRS[BoardCode._dir_index(path[-1] - path[-2])]
 	if _points_into_itself(cells, dir):
-		main._toast("That arrow would point into its own body")
+		main._toast(tr("That arrow would point into its own body"))
 		return
 	_snapshot()
 	arrows.append({"cells": cells, "dir": dir, "kind": "Normal", "two_way": false})
@@ -316,7 +317,7 @@ func tap_cell(c: Vector2i) -> void:
 				var di := BoardCode.DIRS.find(str(arrows[i]["dir"]))
 				arrows[i]["dir"] = BoardCode.DIRS[(di + 1) % 4]
 			else:
-				main._toast("Use Flip, Type or Erase to change this arrow")
+				main._toast(tr("Use Flip, Type or Erase to change this arrow"))
 				return
 		"flip":
 			if i < 0:
@@ -332,7 +333,7 @@ func tap_cell(c: Vector2i) -> void:
 				var prev := Vector2i(int(cells[-2][0]), int(cells[-2][1]))
 				dir = BoardCode.DIRS[BoardCode._dir_index(last - prev)]
 				if _points_into_itself(cells, dir):
-					main._toast("Flipped, it would point into its own body")
+					main._toast(tr("Flipped, it would point into its own body"))
 					return
 			_snapshot()
 			a["cells"] = cells
@@ -349,7 +350,7 @@ func tap_cell(c: Vector2i) -> void:
 				nxt = "chain"
 			a["two_way"] = nxt == "two_way"
 			a["kind"] = {"chain": "Chain", "coin": "Coin"}.get(nxt, "Normal")
-			main._toast({"plain": "Plain arrow", "two_way": "Two-way: leaves from either end", "chain": "Chain: takes its neighbours along", "coin": "Coin arrow"}[nxt])
+			main._toast({"plain": tr("Plain arrow"), "two_way": tr("Two-way: leaves from either end"), "chain": tr("Chain: takes its neighbours along"), "coin": tr("Coin arrow")}[nxt])
 		"lock":
 			if i < 0:
 				lock_pick = -1
@@ -357,20 +358,20 @@ func tap_cell(c: Vector2i) -> void:
 				if arrows[i].get("key", null) != null:
 					_snapshot()
 					arrows[i].erase("key")
-					main._toast("Lock removed")
+					main._toast(tr("Lock removed"))
 				elif arrows[i].get("two_way", false):
-					main._toast("Two-way arrows can't be locked")
+					main._toast(tr("Two-way arrows can't be locked"))
 					return
 				else:
 					lock_pick = i
-					main._toast("Now tap the arrow that holds the key")
+					main._toast(tr("Now tap the arrow that holds the key"))
 					view.queue_redraw()
 					return
 			elif i != lock_pick:
 				_snapshot()
 				arrows[lock_pick]["key"] = i
 				lock_pick = -1
-				main._toast("Locked until that arrow leaves")
+				main._toast(tr("Locked until that arrow leaves"))
 			else:
 				lock_pick = -1
 		"erase":
@@ -393,13 +394,13 @@ func _changed(save := true) -> void:
 		size_labels["h"].text = str(h)
 	if status:
 		if arrows.is_empty():
-			status.text = "Draw some arrows. The editor checks your board can be solved."
+			status.text = tr("Draw some arrows. The editor checks your board can be solved.")
 			status.add_theme_color_override("font_color", main._ink())
 		elif result["ok"]:
-			status.text = "Solvable: %d arrows, %d rounds deep" % [arrows.size(), result["waves"]]
+			status.text = tr("Solvable: %d arrows, %d rounds deep") % [arrows.size(), result["waves"]]
 			status.add_theme_color_override("font_color", OK_COLOR)
 		else:
-			status.text = "Not solvable: the %d red arrows block each other in a loop" % result["stuck"].size()
+			status.text = tr("Not solvable: the %d red arrows block each other in a loop") % result["stuck"].size()
 			status.add_theme_color_override("font_color", BAD_COLOR)
 	var ready: bool = result["ok"] and arrows.size() >= 2
 	var code := BoardCode.encode(l) if not arrows.is_empty() else ""
@@ -407,7 +408,7 @@ func _changed(save := true) -> void:
 		test_btn.disabled = not ready
 		share_btn.disabled = not ready or code != beaten_code
 		if ready and code != beaten_code:
-			status.text += ". Beat it in Test play to share it"
+			status.text += tr(". Beat it in Test play to share it")
 	if save:
 		Save.data["editor_draft"] = code
 		Save.save()
@@ -416,7 +417,7 @@ func _changed(save := true) -> void:
 func test_play() -> void:
 	if not result.get("ok", false):
 		return
-	fr.play_board(level(), "My board · test", true)
+	fr.play_board(level(), tr("My board · test"), true)
 
 
 ## The creator cleared this exact board in Test play.
@@ -429,13 +430,13 @@ func beaten(l: Dictionary) -> void:
 func share() -> void:
 	var code := BoardCode.encode(level())
 	if not result.get("ok", false) or arrows.size() < 2:
-		main._toast("Make the board solvable first")
+		main._toast(tr("Make the board solvable first"))
 		return
 	if code != beaten_code:
-		main._toast("Beat your board in Test play first")
+		main._toast(tr("Beat your board in Test play first"))
 		return
 	var link := "%s%s%s" % [main.SHARE_URL, BoardCode.LINK_PREFIX, code]
-	var text := "I made an Arrow Bloom board with %d arrows. Can you clear it? %s" % [arrows.size(), link]
+	var text := tr("I made an Arrow Bloom board with %d arrows. Can you clear it? %s") % [arrows.size(), link]
 	Analytics.track("board_shared", {"arrows": arrows.size(), "w": w, "h": h})
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -446,34 +447,34 @@ func share() -> void:
 	field.add_theme_font_size_override("font_size", 20)
 	box.add_child(field)
 	var name_field := LineEdit.new()
-	name_field.placeholder_text = "Board name (for the Puzzle Hall)"
+	name_field.placeholder_text = tr("Board name (for the Puzzle Hall)")
 	name_field.max_length = 40
 	name_field.add_theme_font_size_override("font_size", 22)
 	box.add_child(name_field)
 	var publisher := func():
 		if not fr.hall.online():
-			main._toast("The Puzzle Hall needs an internet connection")
+			main._toast(tr("The Puzzle Hall needs an internet connection"))
 			return
 		var title := name_field.text.strip_edges()
 		if title == "":
-			title = "%s's board" % fr.hall.creator_name()
+			title = tr("%s's board") % fr.hall.creator_name()
 		var r: Dictionary = await fr.hall.publish(level(), title)
 		if r.has("error"):
-			main._toast("Couldn't publish: %s" % str(r["error"]))
+			main._toast(tr("Couldn't publish: %s") % str(r["error"]))
 		else:
-			main._toast("Already in the Hall" if r.get("existed", false) else "Published! Find it under New in the Puzzle Hall")
+			main._toast(tr("Already in the Hall") if r.get("existed", false) else tr("Published! Find it under New in the Puzzle Hall"))
 	var sharer := func():
 		if OS.has_feature("web"):
 			JavaScriptBridge.eval("""(function(t){ if (navigator.share) { navigator.share({text: t}).catch(function(){}); }
 				else if (navigator.clipboard) { navigator.clipboard.writeText(t); } })(%s)""" % JSON.stringify(text), true)
 		DisplayServer.clipboard_set(text)
-		main._toast("Link copied. Send it to a friend")
-	main._panel("Share your board", "Your friend opens the link, or pastes the code in Free run > Friend's board.", -1, "", [
-		["Share link", sharer, UiKit.CORAL, "share"],
-		["Publish to Puzzle Hall", publisher, null, "star"],
-		["Copy code only", func():
+		main._toast(tr("Link copied. Send it to a friend"))
+	main._panel(tr("Share your board"), tr("Your friend opens the link, or pastes the code in Free run > Friend's board."), -1, "", [
+		[tr("Share link"), sharer, UiKit.CORAL, "share"],
+		[tr("Publish to Puzzle Hall"), publisher, null, "star"],
+		[tr("Copy code only"), func():
 			DisplayServer.clipboard_set(code)
-			main._toast("Code copied"), null, "custom"],
+			main._toast(tr("Code copied")), null, "custom"],
 		["Close", func(): main.overlay.visible = false, null, "home"],
 	], box)
 
@@ -483,11 +484,11 @@ func share() -> void:
 static func ask_code(m: Node, f: FreeRun) -> void:
 	var box := VBoxContainer.new()
 	var field := LineEdit.new()
-	field.placeholder_text = "Paste a board code or link"
+	field.placeholder_text = TranslationServer.translate("Paste a board code or link")
 	field.add_theme_font_size_override("font_size", 24)
 	field.custom_minimum_size.y = 64
 	box.add_child(field)
-	m._panel("Friend's board", "Paste the code or link your friend sent.", -1, "", [
+	m._panel(TranslationServer.translate("Friend's board"), TranslationServer.translate("Paste the code or link your friend sent."), -1, "", [
 		["Play", func(): open_code(m, f, field.text), UiKit.CORAL, "play"],
 		["Paste", func(): field.text = DisplayServer.clipboard_get(), null, "custom"],
 		["Close", func(): m.overlay.visible = false, null, "home"],
@@ -497,13 +498,13 @@ static func ask_code(m: Node, f: FreeRun) -> void:
 static func open_code(m: Node, f: FreeRun, text: String) -> bool:
 	var l := BoardCode.decode(text)
 	if l.is_empty():
-		m._toast("That code doesn't look right. Check it was copied whole")
+		m._toast(TranslationServer.translate("That code doesn't look right. Check it was copied whole"))
 		return false
 	if not BoardCode.check(l)["ok"]:
-		m._toast("That board can't be solved, so it can't be played")
+		m._toast(TranslationServer.translate("That board can't be solved, so it can't be played"))
 		return false
 	Analytics.track("board_opened", {"arrows": l["arrows"].size()})
-	f.play_board(l, "Friend's board · %d arrows" % l["arrows"].size(), false)
+	f.play_board(l, TranslationServer.translate("Friend's board · %d arrows") % l["arrows"].size(), false)
 	return true
 
 

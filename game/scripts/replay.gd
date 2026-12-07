@@ -102,11 +102,11 @@ static func level_for(src: Dictionary) -> Dictionary:
 		"level":
 			return LevelSource.get_level(int(src["n"]))
 		"daily":
-			return LevelSource.get_seeded(int(src["seed"]), "Daily %d" % int(src["seed"]))
+			return LevelSource.get_seeded(int(src["seed"]), TranslationServer.translate("Daily %d") % int(src["seed"]))
 		"challenge":
-			return LevelSource.get_seeded(int(src["code"]) * 7919 + 13, "Challenge %d" % int(src["code"]))
+			return LevelSource.get_seeded(int(src["code"]) * 7919 + 13, TranslationServer.translate("Challenge %d") % int(src["code"]))
 		"zen":
-			return LevelSource.get_seeded(900000 + int(src["n"]) * 104729, "Zen · board %d" % int(src["n"]))
+			return LevelSource.get_seeded(900000 + int(src["n"]) * 104729, TranslationServer.translate("Zen · board %d") % int(src["n"]))
 	return {}
 
 
@@ -117,11 +117,11 @@ static func title_for(src: Dictionary, l: Dictionary) -> String:
 		"daily":
 			var sd := int(src["seed"])
 			const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-			return "Daily · %s %d" % [MONTHS[clampi((sd / 100) % 100, 1, 12) - 1], sd % 100]
+			return TranslationServer.translate("Daily · %s %d") % [TranslationServer.translate(MONTHS[clampi((sd / 100) % 100, 1, 12) - 1]), sd % 100]
 		"challenge":
-			return "Challenge %d" % int(src["code"])
+			return TranslationServer.translate("Challenge %d") % int(src["code"])
 		"zen":
-			return "Zen · board %d" % int(src["n"])
+			return TranslationServer.translate("Zen · board %d") % int(src["n"])
 	return str(l.get("name", ""))
 
 

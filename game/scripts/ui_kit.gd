@@ -72,6 +72,16 @@ class Icon extends Control:
 		UiKit.draw_icon(self, kind, size / 2, minf(size.x, size.y) * 0.5, color, t)
 
 
+## Centres a fixed-size child (an icon on a button) so it also sits right in right-to-left layouts.
+static func center_in_parent(c: Control) -> void:
+	var s := Vector2(maxf(c.size.x, c.custom_minimum_size.x), maxf(c.size.y, c.custom_minimum_size.y))
+	c.set_anchors_preset(Control.PRESET_CENTER)
+	c.offset_left = -s.x / 2.0
+	c.offset_right = s.x / 2.0
+	c.offset_top = -s.y / 2.0
+	c.offset_bottom = s.y / 2.0
+
+
 static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t := 0.0) -> void:
 	var w := maxf(2.0, r * 0.16)
 	match kind:
@@ -483,7 +493,7 @@ class ProgressPill extends Control:
 			draw_style_box(f, Rect2(r.position, Vector2(maxf(h, r.size.x * _shown), h)))
 		if font:
 			var left := total - done
-			var txt := "%d of %d won" % [done, total] if won_style else "%d arrow%s left" % [left, "" if left == 1 else "s"]
+			var txt := tr("%d of %d won") % [done, total] if won_style else tr("Arrows left: %d") % left
 			if label_override != "":
 				txt = label_override
 			var fs := int(h * 0.5)

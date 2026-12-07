@@ -87,7 +87,7 @@ func _ready() -> void:
 	lan.hosts_changed.connect(_refresh_lists)
 	lan.link_lost.connect(func():
 		if net.link:
-			_toast("Lost the Wi-Fi game")
+			_toast(tr("Lost the Wi-Fi game"))
 			_new_party())
 	Online.connection_changed.connect(func(_up):
 		_refresh_conn()
@@ -197,7 +197,7 @@ func _build_lobby() -> void:
 	top.add_theme_constant_override("separation", 14)
 	lobby.add_child(top)
 	top.add_child(_btn("home", "", leave, null, 26))
-	var t := _label("Play with friends", 36)
+	var t := _label(tr("Play with friends"), 36)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top.add_child(t)
@@ -218,7 +218,7 @@ func _build_lobby() -> void:
 	var nr := HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 12)
 	v.add_child(nr)
-	var yn := _label("Your name", 24)
+	var yn := _label(tr("Your name"), 24)
 	yn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	nr.add_child(yn)
 	name_edit = LineEdit.new()
@@ -241,12 +241,12 @@ func _build_lobby() -> void:
 	conn_label.modulate.a = 0.7
 	v.add_child(conn_label)
 
-	var party := _section(v, "Your party", "friends")
+	var party := _section(v, tr("Your party"), "friends")
 	members_box = HBoxContainer.new()
 	members_box.add_theme_constant_override("separation", 10)
 	party.add_child(members_box)
 
-	var modes := _section(v, "Mode", "play")
+	var modes := _section(v, tr("Mode"), "play")
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 12)
@@ -262,9 +262,9 @@ func _build_lobby() -> void:
 	mode_desc = _label("", 22)
 	mode_desc.modulate.a = 0.8
 	modes.add_child(mode_desc)
-	bots_btn = _btn("bot", "Bots: off", func(): net.set_bots(not net.bots_on), null, 24)
+	bots_btn = _btn("bot", tr("Bots: off"), func(): net.set_bots(not net.bots_on), null, 24)
 	modes.add_child(bots_btn)
-	start_btn = _btn("play", "Start", func(): net.start_match(), UiKit.CORAL, 34)
+	start_btn = _btn("play", tr("Start"), func(): net.start_match(), UiKit.CORAL, 34)
 	v.add_child(start_btn)
 	wait_label = _label("", 24)
 	v.add_child(wait_label)
@@ -272,29 +272,29 @@ func _build_lobby() -> void:
 	status_label.modulate.a = 0.8
 	v.add_child(status_label)
 
-	requests_box = _section(v, "Friend requests", "gift")
-	friends_box = _section(v, "Friends", "star")
-	nearby_box = _section(v, "Nearby (same Wi-Fi)", "map")
-	recent_box = _section(v, "Played with recently", "again")
-	chal_box = _section(v, "Challenges", "target")
-	var local := _section(v, "Play on this phone", "play")
+	requests_box = _section(v, tr("Friend requests"), "gift")
+	friends_box = _section(v, tr("Friends"), "star")
+	nearby_box = _section(v, tr("Nearby (same Wi-Fi)"), "map")
+	recent_box = _section(v, tr("Played with recently"), "again")
+	chal_box = _section(v, tr("Challenges"), "target")
+	var local := _section(v, tr("Play on this phone"), "play")
 	var lr := HBoxContainer.new()
 	lr.add_theme_constant_override("separation", 12)
 	local.add_child(lr)
-	var tt := _btn("again", "Take turns", func(): _setup_local("turns"), UiKit.GREEN, 24)
+	var tt := _btn("again", tr("Take turns"), func(): _setup_local("turns"), UiKit.GREEN, 24)
 	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lr.add_child(tt)
-	var du := _btn("challenge", "Tap duel", func(): _setup_local("duel"), UiKit.SKY, 24)
+	var du := _btn("challenge", tr("Tap duel"), func(): _setup_local("duel"), UiKit.SKY, 24)
 	du.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lr.add_child(du)
-	var ld := _label("Take turns: each player plays the same board, then pass the phone. Tap duel: players take turns tapping one board.", 20)
+	var ld := _label(tr("Take turns: each player plays the same board, then pass the phone. Tap duel: players take turns tapping one board."), 20)
 	ld.modulate.a = 0.7
 	local.add_child(ld)
 	if LanLink.available():
-		lan_box = _section(v, "Same Wi-Fi, no internet", "map")
-	quick_btn = _btn("challenge", "Quick match with anyone", _quick, null, 24)
+		lan_box = _section(v, tr("Same Wi-Fi, no internet"), "map")
+	quick_btn = _btn("challenge", tr("Quick match with anyone"), _quick, null, 24)
 	v.add_child(quick_btn)
-	var how := _btn("hint", "How scoring works", _open_rules, null, 24)
+	var how := _btn("hint", tr("How scoring works"), _open_rules, null, 24)
 	v.add_child(how)
 
 
@@ -319,7 +319,7 @@ func join(room: String, from: String) -> void:
 
 func _quick() -> void:
 	if not Online.up:
-		_toast("You're offline right now")
+		_toast(tr("You're offline right now"))
 		return
 	net.leave()
 	net.find_quick()
@@ -334,9 +334,9 @@ func _refresh_all() -> void:
 
 func _refresh_conn() -> void:
 	if Online.up:
-		conn_label.text = "Online"
+		conn_label.text = tr("Online")
 	else:
-		conn_label.text = "Offline right now: you can still play with bots"
+		conn_label.text = tr("Offline right now: you can still play with bots")
 
 
 func _refresh_lobby() -> void:
@@ -347,10 +347,10 @@ func _refresh_lobby() -> void:
 	var ids: Array = net.members.keys()
 	ids.sort()
 	for id in ids:
-		members_box.add_child(_chip(str(net.members[id]["n"]) + (" (you)" if id == net.my_id else ""), id == net._host_now(), false))
+		members_box.add_child(_chip(str(net.members[id]["n"]) + (tr(" (you)") if id == net.my_id else ""), id == net._host_now(), false))
 	if net.bots_on:
 		for i in maxi(0, RaceRules.SEATS - ids.size()):
-			members_box.add_child(_chip("Bot", false, true))
+			members_box.add_child(_chip(tr("Bot"), false, true))
 	var host := net.is_host()
 	for m in mode_btns:
 		var b: Button = mode_btns[m]
@@ -358,16 +358,16 @@ func _refresh_lobby() -> void:
 		b.disabled = not host and m != net.mode
 		main._accent_button(b, UiKit.PURPLE) if m == net.mode else b.remove_theme_stylebox_override("normal")
 	mode_desc.text = RaceRules.MODES[net.mode]["desc"]
-	_set_btn_text(bots_btn, "Bots: on (fill empty seats)" if net.bots_on else "Bots: off")
+	_set_btn_text(bots_btn, tr("Bots: on (fill empty seats)") if net.bots_on else tr("Bots: off"))
 	bots_btn.disabled = not host
 	start_btn.visible = host and net.phase in ["party", "match_over"]
 	start_btn.disabled = not net.can_start()
 	if net.phase == "seeking":
 		wait_label.text = ""
 	elif host:
-		wait_label.text = "" if net.can_start() else "Invite a friend below, or turn bots on"
+		wait_label.text = "" if net.can_start() else tr("Invite a friend below, or turn bots on")
 	else:
-		wait_label.text = "Waiting for %s to start…" % net.members.get(net._host_now(), {"n": "the host"})["n"]
+		wait_label.text = tr("Waiting for %s to start…") % net.members.get(net._host_now(), {"n": tr("the host")})["n"]
 	quick_btn.visible = net.phase != "seeking"
 	wait_label.visible = wait_label.text != ""
 	status_label.visible = status_label.text != ""
@@ -421,7 +421,7 @@ func _refresh_lists() -> void:
 	for id in Online.requests:
 		var fid: String = id
 		requests_box.add_child(_person_row(Online.requests[id], -1, [
-			_btn("play", "Accept", func(): Online.accept(fid), UiKit.GREEN, 20),
+			_btn("play", tr("Accept"), func(): Online.accept(fid), UiKit.GREEN, 20),
 			_btn("close", "", func():
 				Online.decline(fid)
 				_refresh_lists(), null, 20)]))
@@ -439,17 +439,17 @@ func _refresh_lists() -> void:
 		var on := Online.online_friends.has(id)
 		var bs: Array = []
 		if on and can_invite and not net.members.has(id):
-			bs.append(_btn("friends", "Invite", func():
+			bs.append(_btn("friends", tr("Invite"), func():
 				Online.invite(fid, net.room, net.mode)
-				_toast("Invite sent to %s" % fr[fid]["n"]), UiKit.CORAL, 20))
+				_toast(tr("Invite sent to %s") % fr[fid]["n"]), UiKit.CORAL, 20))
 		elif net.members.has(id):
-			bs.append(_label("In party", 20))
+			bs.append(_label(tr("In party"), 20))
 		if Online.up:
 			var fname: String = fr[id]["n"]
 			bs.append(_btn("target", "", func(): _challenge(fid, fname), UiKit.GOLD, 20))
-		friends_box.add_child(_person_row(str(fr[id]["n"]) + ("" if on else "  · offline"), 1 if on else 0, bs))
+		friends_box.add_child(_person_row(str(fr[id]["n"]) + ("" if on else tr("  · offline")), 1 if on else 0, bs))
 	if ids.is_empty():
-		var l := _label("No friends yet. Add people from Nearby or from your last match.", 20)
+		var l := _label(tr("No friends yet. Add people from Nearby or from your last match."), 20)
 		l.modulate.a = 0.7
 		friends_box.add_child(l)
 	# Nearby.
@@ -459,19 +459,19 @@ func _refresh_lists() -> void:
 		var nm: String = Online.nearby[id]["n"]
 		var bs: Array = []
 		if can_invite and not net.members.has(id):
-			bs.append(_btn("friends", "Invite", func():
+			bs.append(_btn("friends", tr("Invite"), func():
 				Online.invite(nid, net.room, net.mode)
-				_toast("Invite sent to %s" % nm), UiKit.CORAL, 20))
+				_toast(tr("Invite sent to %s") % nm), UiKit.CORAL, 20))
 		if not Online.is_friend(id):
 			if Online.outgoing.has(id):
-				bs.append(_label("Asked", 20))
+				bs.append(_label(tr("Asked"), 20))
 			else:
-				bs.append(_btn("star", "Add", func():
+				bs.append(_btn("star", tr("Add"), func():
 					Online.add_friend(nid, nm)
 					_refresh_lists(), null, 20))
 		nearby_box.add_child(_person_row(nm, 1, bs))
 	if near_ids.is_empty():
-		var l := _label("Nobody nearby yet. Friends on your Wi-Fi show up here when they open this screen." if Online.up else "Connect to the internet to see players near you.", 20)
+		var l := _label(tr("Nobody nearby yet. Friends on your Wi-Fi show up here when they open this screen.") if Online.up else tr("Connect to the internet to see players near you."), 20)
 		l.modulate.a = 0.7
 		nearby_box.add_child(l)
 	_refresh_challenges()
@@ -486,9 +486,9 @@ func _refresh_lists() -> void:
 		var rn := str(r["n"])
 		var bs: Array = []
 		if Online.outgoing.has(rid):
-			bs.append(_label("Asked", 20))
+			bs.append(_label(tr("Asked"), 20))
 		else:
-			bs.append(_btn("star", "Add", func():
+			bs.append(_btn("star", tr("Add"), func():
 				Online.add_friend(rid, rn)
 				_refresh_lists(), null, 20))
 		recent_box.add_child(_person_row(rn, -1, bs))
@@ -497,19 +497,19 @@ func _refresh_lists() -> void:
 
 
 func _open_rules() -> void:
-	var t := "RACE\n" \
-		+ "+%d per arrow, %d per mis-tap (and a heart)\n" % [RaceRules.PER_ARROW, RaceRules.PER_MISS] \
-		+ "Finish bonus +50 / 30 / 20 / 10 for 1st / 2nd / 3rd / 4th\n" \
-		+ "+1 per second left on the %d s clock, +%d with no mis-taps\n\n" % [RaceRules.ROUND_SECONDS, RaceRules.CLEAN_BONUS] \
-		+ "CO-OP\nOne team score: +10 per arrow, -5 per mis-tap, +%d for clearing the board, +1 per second left, +%d with no mis-taps. %d shared hearts. Up to 3 stars per round.\n\n" % [RaceRules.COOP_CLEAR, RaceRules.CLEAN_BONUS, RaceRules.TEAM_HEARTS] \
-		+ "GRAB\nEach arrow scores +10 for whoever taps it first. -5 per mis-tap, 3 hearts each. +%d for the most arrows in a round.\n\n" % RaceRules.TOP_GRABBER \
-		+ "TEAM RACE\nScored like Race, but per team, with %d shared hearts per team.\n\n" % RaceRules.TEAM_HEARTS \
-		+ "Every match is %d rounds. Highest total wins. Ties: more round wins, then fewer mis-taps. Hints and boosters are off." % RaceRules.ROUNDS
-	popup("How scoring works", t, [["Got it", func(): _close_popup(), UiKit.CORAL, "play"]])
+	var t := tr("RACE\n") \
+		+ tr("+%d per arrow, %d per mis-tap (and a heart)\n") % [RaceRules.PER_ARROW, RaceRules.PER_MISS] \
+		+ tr("Finish bonus +50 / 30 / 20 / 10 for 1st / 2nd / 3rd / 4th\n") \
+		+ tr("+1 per second left on the %d s clock, +%d with no mis-taps\n\n") % [RaceRules.ROUND_SECONDS, RaceRules.CLEAN_BONUS] \
+		+ tr("CO-OP\nOne team score: +10 per arrow, -5 per mis-tap, +%d for clearing the board, +1 per second left, +%d with no mis-taps. %d shared hearts. Up to 3 stars per round.\n\n") % [RaceRules.COOP_CLEAR, RaceRules.CLEAN_BONUS, RaceRules.TEAM_HEARTS] \
+		+ tr("GRAB\nEach arrow scores +10 for whoever taps it first. -5 per mis-tap, 3 hearts each. +%d for the most arrows in a round.\n\n") % RaceRules.TOP_GRABBER \
+		+ tr("TEAM RACE\nScored like Race, but per team, with %d shared hearts per team.\n\n") % RaceRules.TEAM_HEARTS \
+		+ tr("Every match is %d rounds. Highest total wins. Ties: more round wins, then fewer mis-taps. Hints and boosters are off.") % RaceRules.ROUNDS
+	popup(tr("How scoring works"), t, [[tr("Got it"), func(): _close_popup(), UiKit.CORAL, "play"]])
 
 
 func _open_stats() -> void:
-	popup("My stats", RaceRules.stats_text(), [["Close", func(): _close_popup(), null, "close"]])
+	popup(tr("My stats"), RaceRules.stats_text(), [[tr("Close"), func(): _close_popup(), null, "close"]])
 
 
 # ---------------------------------------------------------------- game view
@@ -551,7 +551,7 @@ func _build_game() -> void:
 	game.add_child(board)
 	board.escaped.connect(_on_escaped)
 	board.wrong_tap.connect(_on_wrong)
-	board.locked_tap.connect(func(_i): hint_label.text = "Locked: clear the arrow with the key first")
+	board.locked_tap.connect(func(_i): hint_label.text = tr("Locked: clear the arrow with the key first"))
 	hint_label = _label("", 24)
 	hint_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_label.offset_top = -80
@@ -573,9 +573,9 @@ func _on_round_started(n: int, level: Dictionary) -> void:
 	_close_popup()
 	_show_view(game)
 	var info: Dictionary = RaceRules.MODES[net.mode]
-	round_label.text = "%s · Round %d of %d" % [info["title"], n, net.rounds_total]
+	round_label.text = tr("%s · Round %d of %d") % [info["title"], n, net.rounds_total]
 	if not pending.is_empty():
-		round_label.text = "Challenge" if pending["kind"] == "send" else "Beat %s: %d" % [pending["n"], pending["score"]]
+		round_label.text = tr("Challenge") if pending["kind"] == "send" else tr("Beat %s: %d") % [pending["n"], pending["score"]]
 	timer_label.text = "%d:%02d" % [RaceRules.ROUND_SECONDS / 60, RaceRules.ROUND_SECONDS % 60]
 	my_c = 0
 	my_m = 0
@@ -585,10 +585,10 @@ func _on_round_started(n: int, level: Dictionary) -> void:
 	board.load_level(level, pal)
 	board.locked = true
 	match net.mode:
-		"race": hint_label.text = "Same board for everyone. Clear it first!"
-		"coop": hint_label.text = "One board, all together. Watch the shared hearts!"
-		"grab": hint_label.text = "Grab arrows before the others do!"
-		"team": hint_label.text = "Team %s: clear your board before the other team!" % net.racers[net.my_id]["team"]
+		"race": hint_label.text = tr("Same board for everyone. Clear it first!")
+		"coop": hint_label.text = tr("One board, all together. Watch the shared hearts!")
+		"grab": hint_label.text = tr("Grab arrows before the others do!")
+		"team": hint_label.text = tr("Team %s: clear your board before the other team!") % net.racers[net.my_id]["team"]
 	Sfx.set_mood((n + int(level.get("seed", 0))) % Sfx.MOODS.size())
 	_build_rows()
 	_counting = MatchNet.COUNTDOWN
@@ -641,7 +641,7 @@ func _fit_board() -> void:
 
 
 func _name_of(id: String) -> String:
-	return "You" if id == net.my_id else str(net.racers.get(id, {"n": "Player"})["n"])
+	return tr("You") if id == net.my_id else str(net.racers.get(id, {"n": tr("Player")})["n"])
 
 
 func _refresh_rows() -> void:
@@ -691,14 +691,14 @@ func _refresh_rows() -> void:
 				var names: Array = []
 				for id in net.racers:
 					if net._board_of(id) == bid:
-						names.append("%s %d" % [_name_of(id), net.racers[id]["c"]])
-				rr.label = "Team" if bid == "all" else ("Your team" if bid == net.my_board() else "Team %s" % bid)
+						names.append(tr("%s %d") % [_name_of(id), net.racers[id]["c"]])
+				rr.label = tr("Team") if bid == "all" else (tr("Your team") if bid == net.my_board() else tr("Team %s") % bid)
 				rr.frac = 1.0 - float(st.remaining) / maxf(1.0, float(b["tot"]))
 				rr.hearts = net.board_hearts(bid)
 				rr.max_hearts = RaceRules.TEAM_HEARTS
-				rr.state = "Cleared" if int(b["fin"]) >= 0 else ("Out" if net.board_out(bid) else "%d left" % st.remaining)
+				rr.state = "Cleared" if int(b["fin"]) >= 0 else ("Out" if net.board_out(bid) else tr("%d left") % st.remaining)
 				rr.queue_redraw()
-				who_lines.append(("" if bid == "all" else "%s: " % rr.label) + ", ".join(names))
+				who_lines.append(("" if bid == "all" else tr("%s: ") % rr.label) + ", ".join(names))
 			var who := rows_box.get_node_or_null("Who") as Label
 			if who:
 				who.text = "\n".join(who_lines)
@@ -718,12 +718,12 @@ func _on_escaped(ids: Array, _cells: int, _coins: int, _chain: bool) -> void:
 		my_c += ids.size()
 		if board.state.remaining == 0 and my_fin < 0:
 			my_fin = int(net.clock * 1000)
-			hint_label.text = "Cleared in %.1f s!" % (my_fin / 1000.0)
+			hint_label.text = tr("Cleared in %.1f s!") % (my_fin / 1000.0)
 		net.report(my_c, board.state.arrows.size(), my_m, my_h, my_fin, my_out)
 	else:
 		net.tap(ids, board.last_tail)
 		if board.state.remaining == 0:
-			hint_label.text = "Board cleared!"
+			hint_label.text = tr("Board cleared!")
 
 
 func _on_remote_tap(bid: String, ids: Array, tail: bool, by: String) -> void:
@@ -731,12 +731,12 @@ func _on_remote_tap(bid: String, ids: Array, tail: bool, by: String) -> void:
 		return
 	board.force_escape(ids, tail)
 	if net.mode == "grab":
-		hint_label.text = "%s grabbed %d" % [_name_of(by), ids.size()]
+		hint_label.text = tr("%s grabbed %d") % [_name_of(by), ids.size()]
 
 
 func _on_wrong(_arrow: int, repeated: bool) -> void:
 	if repeated:
-		hint_label.text = "Still blocked: no heart lost"
+		hint_label.text = tr("Still blocked: no heart lost")
 		return
 	if local_mode != "":
 		_local_wrong()
@@ -770,9 +770,9 @@ func _check_out() -> void:
 		if not board.locked:
 			board.locked = true
 			Sfx.play("lose")
-		hint_label.text = "Out of hearts. Points so far still count."
+		hint_label.text = tr("Out of hearts. Points so far still count.")
 	else:
-		hint_label.text = "Blocked! %d heart%s left" % [left, "" if left == 1 else "s"]
+		hint_label.text = tr("Blocked! Hearts left: %d") % left
 
 
 func _process(delta: float) -> void:
@@ -789,7 +789,7 @@ func _process(delta: float) -> void:
 				Sfx.play("tick")
 		elif _counting > -0.7:
 			if count_label.text != "GO!":
-				count_label.text = "GO!"
+				count_label.text = tr("GO!")
 				board.locked = false
 				Sfx.play("unlock")
 				net.go()
@@ -802,7 +802,7 @@ func _process(delta: float) -> void:
 		timer_label.add_theme_color_override("font_color", Color("#E5484D") if left < 15.0 else _ink())
 		if left <= 0.0 and not board.locked:
 			board.locked = true
-			hint_label.text = "Time's up!"
+			hint_label.text = tr("Time's up!")
 			if net.mode == "race" and my_fin < 0:
 				my_out = true
 				net.report(my_c, board.state.arrows.size(), my_m, my_h, my_fin, my_out)
@@ -824,10 +824,10 @@ func _on_round_finished(n: int, res: Dictionary) -> void:
 	if n >= net.rounds_total:
 		return
 	var box := _table(res, false)
-	var next := _label("Next round starting…", 24)
+	var next := _label(tr("Next round starting…"), 24)
 	next.modulate.a = 0.7
 	box.add_child(next)
-	popup("Round %d results" % n, "", [], box)
+	popup(tr("Round %d results") % n, "", [], box)
 
 
 func _on_match_finished(res: Dictionary) -> void:
@@ -837,18 +837,18 @@ func _on_match_finished(res: Dictionary) -> void:
 	var title := ""
 	var place := int(res["my_place"])
 	if res["mode"] == "coop":
-		title = "Team score %d" % res["total"]
+		title = tr("Team score %d") % res["total"]
 	else:
-		title = "You won!" if place == 1 else "%s place" % _ordinal(place)
+		title = tr("You won!") if place == 1 else tr("%s place") % tr(_ordinal(place))
 		if res["mode"] == "team":
-			title = "Your team won!" if place == 1 else "Your team came 2nd"
+			title = tr("Your team won!") if place == 1 else tr("Your team came 2nd")
 	if place == 1:
 		Sfx.play("bloom")
 		board.confetti(80)
 	var box := _table(res, true)
-	var bs := [["Back to party", _back_to_party, UiKit.CORAL, "friends"], ["Leave", leave, null, "home"]]
+	var bs := [[tr("Back to party"), _back_to_party, UiKit.CORAL, "friends"], [tr("Leave"), leave, null, "home"]]
 	if net.is_host():
-		bs.push_front(["Play again", func():
+		bs.push_front([tr("Play again"), func():
 			_close_popup()
 			net.start_match(), UiKit.GREEN, "again"])
 	popup(title, "", bs, box)
@@ -870,20 +870,20 @@ func _table(res: Dictionary, final: bool) -> VBoxContainer:
 	if mode == "coop":
 		if final:
 			box.add_child(_stars_line(int(res["stars"]), RaceRules.ROUNDS * 3))
-			box.add_child(_label("%d of %d boards cleared" % [res["cleared"], RaceRules.ROUNDS], 24))
+			box.add_child(_label(tr("%d of %d boards cleared") % [res["cleared"], RaceRules.ROUNDS], 24))
 		else:
 			var r: Dictionary = res["rows"][0]
 			box.add_child(_stars_line(int(r["stars"]), 3))
 			var parts := ["%d arrows +%d" % [r["arrows"], r["arrows"] * RaceRules.PER_ARROW]]
 			if r["misses"] > 0:
-				parts.append("mis-taps %d" % (r["misses"] * RaceRules.PER_MISS))
+				parts.append(tr("mis-taps %d") % (r["misses"] * RaceRules.PER_MISS))
 			if r["clear"] > 0:
-				parts.append("cleared +%d" % r["clear"])
+				parts.append(tr("cleared +%d") % r["clear"])
 			if r["speed"] > 0:
-				parts.append("speed +%d" % r["speed"])
+				parts.append(tr("speed +%d") % r["speed"])
 			if r["clean"] > 0:
-				parts.append("clean +%d" % r["clean"])
-			box.add_child(_label(" · ".join(parts) + "  =  %d" % r["score"], 22))
+				parts.append(tr("clean +%d") % r["clean"])
+			box.add_child(_label(" · ".join(parts) + tr("  =  %d") % r["score"], 22))
 		box.add_child(_contrib(res["arrows"] if final else _players_c(res)))
 		return box
 	var data: Array = res["rows"]
@@ -903,11 +903,11 @@ func _table(res: Dictionary, final: bool) -> VBoxContainer:
 			for pid in net.racers:
 				if net.racers[pid]["team"] == id:
 					names.append(_name_of(pid))
-			nm = ("Your team" if id == str(net.racers[net.my_id]["team"]) else "Team %s" % id) + ": " + ", ".join(names)
+			nm = (tr("Your team") if id == str(net.racers[net.my_id]["team"]) else tr("Team %s") % id) + ": " + ", ".join(names)
 		else:
-			var info: Dictionary = net.racers.get(id, {"n": "Player", "bot": false})
+			var info: Dictionary = net.racers.get(id, {"n": tr("Player"), "bot": false})
 			is_bot = info["bot"]
-			nm = _name_of(id) + ("  (bot)" if is_bot else "")
+			nm = _name_of(id) + (tr("  (bot)") if is_bot else "")
 		if int(r["place"]) == 1:
 			line.add_child(UiKit.Icon.new("trophy", UiKit.GOLD, 34))
 		elif is_bot:
@@ -920,19 +920,19 @@ func _table(res: Dictionary, final: bool) -> VBoxContainer:
 		col.add_child(nl)
 		var detail := ""
 		if final:
-			detail = "%d round win%s · %d mis-tap%s" % [r["wins"], "" if r["wins"] == 1 else "s", r["misses"], "" if r["misses"] == 1 else "s"]
+			detail = tr("Round wins: %d · mis-taps: %d") % [r["wins"], r["misses"]]
 		else:
 			var parts := ["%d arrows +%d" % [r["arrows"], r["arrows"] * RaceRules.PER_ARROW]]
 			if r["misses"] > 0:
-				parts.append("mis-taps %d" % (r["misses"] * RaceRules.PER_MISS))
+				parts.append(tr("mis-taps %d") % (r["misses"] * RaceRules.PER_MISS))
 			if r.get("place_bonus", 0) > 0:
-				parts.append("finish +%d" % r["place_bonus"])
+				parts.append(tr("finish +%d") % r["place_bonus"])
 			if r.get("speed", 0) > 0:
-				parts.append("speed +%d" % r["speed"])
+				parts.append(tr("speed +%d") % r["speed"])
 			if r.get("clean", 0) > 0:
-				parts.append("clean +%d" % r["clean"])
+				parts.append(tr("clean +%d") % r["clean"])
 			if r.get("top", 0) > 0:
-				parts.append("most arrows +%d" % r["top"])
+				parts.append(tr("most arrows +%d") % r["top"])
 			detail = " · ".join(parts)
 		var dl := _label(detail, 19, true)
 		dl.modulate.a = 0.7
@@ -958,12 +958,12 @@ func _contrib(tally: Dictionary) -> Control:
 	ids.sort_custom(func(a, b): return int(tally[a]) > int(tally[b]))
 	var parts: Array = []
 	for i in ids.size():
-		parts.append("%s %d" % [_name_of(ids[i]), tally[ids[i]]])
+		parts.append(tr("%s %d") % [_name_of(ids[i]), tally[ids[i]]])
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
 	h.add_child(UiKit.Icon.new("star", UiKit.GOLD, 26))
-	var l := _label("Arrows cleared: " + ", ".join(parts), 20)
+	var l := _label(tr("Arrows cleared: ") + ", ".join(parts), 20)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	return h
@@ -1013,13 +1013,13 @@ func _close_popup() -> void:
 
 
 func _confirm_leave() -> void:
-	popup("Leave the match?", "Your score for this match won't count.", [
-		["Keep playing", func(): _close_popup(), UiKit.GREEN, "play"],
-		["Back to lobby", func():
+	popup(tr("Leave the match?"), tr("Your score for this match won't count."), [
+		[tr("Keep playing"), func(): _close_popup(), UiKit.GREEN, "play"],
+		[tr("Back to lobby"), func():
 			local_mode = ""
 			pending.clear()
 			_new_party(), null, "friends"],
-		["Leave", leave, null, "home"],
+		[tr("Leave"), leave, null, "home"],
 	])
 
 
@@ -1047,8 +1047,8 @@ func leave() -> void:
 # ---------------------------------------------------------------- challenges
 
 func _challenge(fid: String, fname: String) -> void:
-	popup("Challenge %s" % fname, "Play one board. %s gets the same board and tries to beat your score, whenever they're free." % fname, [
-		["Play my board", func():
+	popup(tr("Challenge %s") % fname, tr("Play one board. %s gets the same board and tries to beat your score, whenever they're free.") % fname, [
+		[tr("Play my board"), func():
 			pending = {"kind": "send", "to": fid, "n": fname, "seed": Online.new_seed()}
 			net.start_solo(pending["seed"]), UiKit.GOLD, "target"],
 		["Cancel", func(): _close_popup(), null, "close"]])
@@ -1064,23 +1064,23 @@ func _challenge_done() -> void:
 	var row: Dictionary = net.rounds[0]["rows"][0]
 	var p := pending.duplicate()
 	pending.clear()
-	var body := "%d points: %d arrows, %d mis-tap%s" % [row["score"], row["arrows"], row["misses"], "" if row["misses"] == 1 else "s"]
+	var body := tr("%d points: %d arrows, mis-taps: %d") % [row["score"], row["arrows"], row["misses"]]
 	if int(row["fin"]) >= 0:
-		body += ", cleared in %.1f s" % (int(row["fin"]) / 1000.0)
+		body += tr(", cleared in %.1f s") % (int(row["fin"]) / 1000.0)
 	if p["kind"] == "send":
 		Online.send_challenge(p["to"], p["n"], int(p["seed"]), row)
-		popup("Challenge sent", body + ".\n\n%s will see it the next time they open the game." % p["n"], [
-			["Back to lobby", _new_party, UiKit.CORAL, "friends"]])
+		popup(tr("Challenge sent"), body + tr(".\n\n%s will see it the next time they open the game.") % p["n"], [
+			[tr("Back to lobby"), _new_party, UiKit.CORAL, "friends"]])
 	else:
 		Online.answer_challenge(p["id"], row)
 		var mine := int(row["score"])
 		var theirs := int(p["score"])
-		var title := "You beat %s!" % p["n"] if mine > theirs else ("A draw!" if mine == theirs else "%s wins this one" % p["n"])
+		var title := tr("You beat %s!") % p["n"] if mine > theirs else (tr("A draw!") if mine == theirs else tr("%s wins this one") % p["n"])
 		if mine > theirs:
 			Sfx.play("bloom")
 			board.confetti(60)
-		popup(title, "You %d  vs  %s %d\n%s" % [mine, p["n"], theirs, body], [
-			["Back to lobby", _new_party, UiKit.CORAL, "friends"]])
+		popup(title, tr("You %d  vs  %s %d\n%s") % [mine, p["n"], theirs, body], [
+			[tr("Back to lobby"), _new_party, UiKit.CORAL, "friends"]])
 
 
 func _refresh_challenges() -> void:
@@ -1093,8 +1093,8 @@ func _refresh_challenges() -> void:
 		var c: Dictionary = Online.challenges_in()[id]
 		var cid: String = id
 		any = true
-		chal_box.add_child(_person_row("%s: beat %d" % [c["n"], c["score"]], -1, [
-			_btn("play", "Play", func(): _play_challenge(cid), UiKit.GOLD, 20)]))
+		chal_box.add_child(_person_row(tr("%s: beat %d") % [c["n"], c["score"]], -1, [
+			_btn("play", tr("Play"), func(): _play_challenge(cid), UiKit.GOLD, 20)]))
 	for id in Online.challenges_sent():
 		var c: Dictionary = Online.challenges_sent()[id]
 		var cid: String = id
@@ -1104,13 +1104,13 @@ func _refresh_challenges() -> void:
 		if c.has("reply"):
 			var r: Dictionary = c["reply"]
 			var won := int(c["score"]) > int(r["score"])
-			t = "You %d vs %s %d: %s" % [c["score"], c["n"], r["score"], "you won" if won else ("draw" if int(c["score"]) == int(r["score"]) else "%s won" % c["n"])]
+			t = tr("You %d vs %s %d: %s") % [c["score"], c["n"], r["score"], tr("you won") if won else (tr("draw") if int(c["score"]) == int(r["score"]) else tr("%s won") % c["n"])]
 			bs.append(_btn("close", "", func(): Online.dismiss_result(cid), null, 20))
 		else:
-			t = "Sent to %s: %d, waiting" % [c["n"], c["score"]]
+			t = tr("Sent to %s: %d, waiting") % [c["n"], c["score"]]
 		chal_box.add_child(_person_row(t, -1, bs))
 	if not any:
-		var l := _label("Tap the gold target next to a friend to send a challenge. It waits for them even when they're offline.", 20)
+		var l := _label(tr("Tap the gold target next to a friend to send a challenge. It waits for them even when they're offline."), 20)
 		l.modulate.a = 0.7
 		chal_box.add_child(l)
 
@@ -1123,19 +1123,19 @@ func _refresh_lan() -> void:
 	for c in lan_box.get_children():
 		c.queue_free()
 	if net.link and lan.role == "host":
-		lan_box.add_child(_label("You're hosting. Friends on this Wi-Fi tap Join on their phone.", 20))
-		lan_box.add_child(_btn("close", "Stop hosting", _new_party, null, 22))
+		lan_box.add_child(_label(tr("You're hosting. Friends on this Wi-Fi tap Join on their phone."), 20))
+		lan_box.add_child(_btn("close", tr("Stop hosting"), _new_party, null, 22))
 		return
 	if net.link and lan.role == "guest":
-		lan_box.add_child(_label("Connected to a Wi-Fi game.", 20))
+		lan_box.add_child(_label(tr("Connected to a Wi-Fi game."), 20))
 		return
 	var r := HBoxContainer.new()
 	r.add_theme_constant_override("separation", 12)
 	lan_box.add_child(r)
-	var hb := _btn("map", "Host", _lan_host, UiKit.SKY, 22)
+	var hb := _btn("map", tr("Host"), _lan_host, UiKit.SKY, 22)
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.add_child(hb)
-	var sb := _btn("hint", "Look for games" if lan.role != "scan" else "Looking…", func():
+	var sb := _btn("hint", tr("Look for games") if lan.role != "scan" else tr("Looking…"), func():
 		lan.scan()
 		_refresh_lan(), null, 22)
 	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1143,13 +1143,13 @@ func _refresh_lan() -> void:
 	for ip in lan.hosts:
 		var h: Dictionary = lan.hosts[ip]
 		var hip: String = ip
-		lan_box.add_child(_person_row("%s's game" % h["n"], 1, [_btn("friends", "Join", func(): _lan_join(hip), UiKit.CORAL, 20)]))
+		lan_box.add_child(_person_row(tr("%s's game") % h["n"], 1, [_btn("friends", tr("Join"), func(): _lan_join(hip), UiKit.CORAL, 20)]))
 
 
 func _lan_host() -> void:
 	net.leave()
 	if not lan.host({"n": Online.my_name(), "id": net.my_id, "room": "lan"}):
-		_toast("Couldn't start a Wi-Fi game on this device")
+		_toast(tr("Couldn't start a Wi-Fi game on this device"))
 		_new_party()
 		return
 	net.create_party(false, lan)
@@ -1161,7 +1161,7 @@ func _lan_join(ip: String) -> void:
 	var h: Dictionary = lan.hosts.get(ip, {})
 	net.leave()
 	if not lan.join(ip):
-		_toast("Couldn't reach that game")
+		_toast(tr("Couldn't reach that game"))
 		return
 	net.join_lan(lan, str(h.get("id", "")), str(h.get("room", "lan")))
 	_refresh_all()
@@ -1173,18 +1173,18 @@ func _setup_local(kind: String) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	var edits: Array = []
-	var defaults := [Online.my_name(), "Player 2", "Player 3", "Player 4"]
+	var defaults := [Online.my_name(), tr("Player 2"), tr("Player 3"), tr("Player 4")]
 	for i in 4:
 		var e := LineEdit.new()
 		e.text = defaults[i] if i < 2 else ""
-		e.placeholder_text = "Player %d (optional)" % (i + 1) if i >= 2 else ""
+		e.placeholder_text = tr("Player %d (optional)") % (i + 1) if i >= 2 else ""
 		e.max_length = 14
 		e.add_theme_font_size_override("font_size", 26)
 		box.add_child(e)
 		edits.append(e)
-	var title := "Take turns" if kind == "turns" else "Tap duel"
-	var desc := "Everyone plays the same board, one after another. Pass the phone when it's your turn. 3 rounds." if kind == "turns" \
-		else "Everyone shares one board and taps one arrow per turn. Each arrow you clear scores for you; a blocked tap costs a heart and your turn. 3 rounds."
+	var title := tr("Take turns") if kind == "turns" else tr("Tap duel")
+	var desc := tr("Everyone plays the same board, one after another. Pass the phone when it's your turn. 3 rounds.") if kind == "turns" \
+		else tr("Everyone shares one board and taps one arrow per turn. Each arrow you clear scores for you; a blocked tap costs a heart and your turn. 3 rounds.")
 	popup(title, desc, [
 		["Start", func():
 			var names: Array = []
@@ -1193,7 +1193,7 @@ func _setup_local(kind: String) -> void:
 				if n != "":
 					names.append(n)
 			if names.size() < 2:
-				_toast("Enter at least 2 names")
+				_toast(tr("Enter at least 2 names"))
 				return
 			_start_local(kind, names), UiKit.GREEN, "play"],
 		["Cancel", func(): _close_popup(), null, "close"]], box)
@@ -1216,10 +1216,10 @@ func _local_round() -> void:
 	lp["res"] = {}
 	for id in lp["players"]:
 		lp["res"][id] = {"c": 0, "m": 0, "h": RaceRules.HEARTS, "fin": -1, "out": false}
-	lp["level"] = LevelSource.get_seeded(Online.new_seed() * 7919 + 7, "Round %d" % lp["round"])
+	lp["level"] = LevelSource.get_seeded(Online.new_seed() * 7919 + 7, tr("Round %d") % lp["round"])
 	_show_view(game)
 	_close_popup()
-	round_label.text = "%s · Round %d of %d" % ["Take turns" if local_mode == "turns" else "Tap duel", lp["round"], RaceRules.ROUNDS]
+	round_label.text = tr("%s · Round %d of %d") % ["Take turns" if local_mode == "turns" else tr("Tap duel"), lp["round"], RaceRules.ROUNDS]
 	board.load_level(lp["level"], pal)
 	board.locked = true
 	_local_rows()
@@ -1238,12 +1238,12 @@ func _local_pass() -> void:
 	board.locked = true
 	timer_label.text = "%d:%02d" % [RaceRules.ROUND_SECONDS / 60, RaceRules.ROUND_SECONDS % 60]
 	_local_rows()
-	popup("%s's turn" % lp["players"][id]["n"], "Pass the phone to %s. Everyone else, no peeking!" % lp["players"][id]["n"], [
-		["I'm ready", func():
+	popup(tr("%s's turn") % lp["players"][id]["n"], tr("Pass the phone to %s. Everyone else, no peeking!") % lp["players"][id]["n"], [
+		[tr("I'm ready"), func():
 			_close_popup()
 			lp["clock"] = 0.0
 			lp["count"] = MatchNet.COUNTDOWN
-			hint_label.text = "%s, clear it as fast as you can!" % lp["players"][id]["n"], UiKit.GREEN, "play"]])
+			hint_label.text = tr("%s, clear it as fast as you can!") % lp["players"][id]["n"], UiKit.GREEN, "play"]])
 
 
 func _cur() -> String:
@@ -1252,7 +1252,7 @@ func _cur() -> String:
 
 func _local_hint() -> void:
 	var r: Dictionary = lp["res"][_cur()]
-	hint_label.text = "%s's turn · %d heart%s" % [lp["players"][_cur()]["n"], r["h"], "" if r["h"] == 1 else "s"]
+	hint_label.text = tr("%s's turn · hearts: %d") % [lp["players"][_cur()]["n"], r["h"]]
 	_local_rows()
 
 
@@ -1324,11 +1324,11 @@ func _local_round_over() -> void:
 		var best: Dictionary = RaceRules.score_match(lp["rounds"])[0]
 		Sfx.play("bloom")
 		board.confetti(60)
-		popup("%s wins!" % lp["players"][best["id"]]["n"], "", [
-			["Play again", func(): _start_local(local_mode, _local_names()), UiKit.GREEN, "again"],
-			["Back to lobby", _new_party, UiKit.CORAL, "friends"]], table)
+		popup(tr("%s wins!") % lp["players"][best["id"]]["n"], "", [
+			[tr("Play again"), func(): _start_local(local_mode, _local_names()), UiKit.GREEN, "again"],
+			[tr("Back to lobby"), _new_party, UiKit.CORAL, "friends"]], table)
 	else:
-		popup("Round %d results" % lp["round"], "", [["Next round", _local_round, UiKit.GREEN, "play"]], table)
+		popup(tr("Round %d results") % lp["round"], "", [[tr("Next round"), _local_round, UiKit.GREEN, "play"]], table)
 
 
 func _local_names() -> Array:
@@ -1353,7 +1353,7 @@ func _local_table(rows: Array, final: bool) -> VBoxContainer:
 		var nl := _label(lp["players"][r["id"]]["n"], 26, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(nl)
-		var dl := _label(("%d round wins" % r["wins"]) if final else ("%d arrows" % r["arrows"]), 20)
+		var dl := _label((tr("%d round wins") % r["wins"]) if final else (tr("%d arrows") % r["arrows"]), 20)
 		dl.modulate.a = 0.7
 		h.add_child(dl)
 		h.add_child(_label(str(r["total"] if final else r["score"]), 32))
@@ -1395,7 +1395,7 @@ func _local_process(delta: float) -> void:
 				Sfx.play("tick")
 		elif lp["count"] > -0.7:
 			if count_label.text != "GO!":
-				count_label.text = "GO!"
+				count_label.text = tr("GO!")
 				board.locked = false
 				lp["playing"] = true
 				Sfx.play("unlock")
@@ -1408,7 +1408,7 @@ func _local_process(delta: float) -> void:
 		timer_label.text = "%d:%02d" % [int(ceil(left)) / 60, int(ceil(left)) % 60]
 		if left <= 0.0:
 			lp["res"][_cur()]["out"] = true
-			hint_label.text = "Time's up!"
+			hint_label.text = tr("Time's up!")
 			_local_turn_over()
 
 
@@ -1463,7 +1463,7 @@ class RacerRow extends Control:
 			col2 = UiKit.GREEN
 		elif state in ["Out", "Left"]:
 			col2 = Color(ink, 0.5)
-		draw_string(f, Vector2(size.x - 124, size.y / 2 + 10), state, HORIZONTAL_ALIGNMENT_RIGHT, 108, 24, col2)
+		draw_string(f, Vector2(size.x - 124, size.y / 2 + 10), tr(state), HORIZONTAL_ALIGNMENT_RIGHT, 108, 24, col2)
 
 	func _box(bg: Color, border: Color, radius := 16) -> StyleBoxFlat:
 		var sb := StyleBoxFlat.new()

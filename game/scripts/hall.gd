@@ -63,7 +63,7 @@ func _rpc(id: String, payload: Dictionary) -> Dictionary:
 
 func creator_name() -> String:
 	var n := str(Save.data.get("mp_name", ""))
-	return n if n != "" else "Player"
+	return n if n != "" else tr("Player")
 
 
 # ---------------------------------------------------------------- data
@@ -146,7 +146,7 @@ func _build() -> Control:
 	v.offset_bottom = -30
 	v.add_theme_constant_override("separation", 14)
 	root.add_child(v)
-	var hdr: Array = main._header("Puzzle Hall", func(): main._show(main.home))
+	var hdr: Array = main._header(tr("Puzzle Hall"), func(): main._show(main.home))
 	hdr[1][1].text = str(Save.coins())
 	_coin = hdr[1]
 	v.add_child(hdr[0])
@@ -196,8 +196,8 @@ func _build() -> Control:
 	scroll.add_child(_list)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	row.add_child(fr.icon_button("pencil", "Make a board", fr.open_editor, null, 24))
-	row.add_child(fr.icon_button("restart", "Refresh", refresh, null, 24))
+	row.add_child(fr.icon_button("pencil", tr("Make a board"), fr.open_editor, null, 24))
+	row.add_child(fr.icon_button("restart", tr("Refresh"), refresh, null, 24))
 	v.add_child(row)
 	return root
 
@@ -217,24 +217,24 @@ func _render() -> void:
 	for c in _list.get_children():
 		c.queue_free()
 	if tab == 3:
-		_status.text = "Our picks: recent daily puzzles and the hardest levels you've unlocked. Replays pay no coins."
+		_status.text = tr("Our picks: recent daily puzzles and the hardest levels you've unlocked. Replays pay no coins.")
 		for c in classics():
 			_list.add_child(_card(c["level"], c["title"], c["sub"], "", func(): fr.play_board(c["level"], c["title"], false)))
 		return
 	if not online():
-		_status.text = "Players' boards need an internet connection. Classics work offline."
+		_status.text = tr("Players' boards need an internet connection. Classics work offline.")
 		return
 	if loading and items.is_empty():
-		_status.text = "Loading boards..."
+		_status.text = tr("Loading boards...")
 		return
 	var ids := section_ids()
 	_status.text = [
-		"Boards players love this week.",
-		"The best boards of all time (at least %d players)." % HallRank.FAME_MIN_PLAYERS,
-		"Fresh boards from the last %d days. Be one of the first to try them." % HallRank.NEW_DAYS,
+		tr("Boards players love this week."),
+		tr("The best boards of all time (at least %d players).") % HallRank.FAME_MIN_PLAYERS,
+		tr("Fresh boards from the last %d days. Be one of the first to try them.") % HallRank.NEW_DAYS,
 	][tab]
 	if ids.is_empty():
-		_status.text += "\nNothing here yet. Make a board and publish it!"
+		_status.text += tr("\nNothing here yet. Make a board and publish it!")
 	for id in ids:
 		var it: Dictionary = by_id.get(id, {})
 		if it.is_empty():
@@ -245,10 +245,10 @@ func _render() -> void:
 		var a: Dictionary = it.get("agg", {})
 		var players := int(a.get("players", 0))
 		var finish := 0 if players == 0 else int(round(100.0 * int(a.get("finishers", 0)) / players))
-		var sub := "%d players  ·  %d%% finish  ·  %d likes" % [players, finish, int(a.get("likes", 0))]
-		var by := "by %s" % str(it.get("by", "Player"))
+		var sub := tr("%d players  ·  %d%% finish  ·  %d likes") % [players, finish, int(a.get("likes", 0))]
+		var by := tr("by %s") % str(it.get("by", tr("Player")))
 		var badge := str(badges.get(str(it.get("by_id", "")), ""))
-		var title := str(it.get("name", "Board"))
+		var title := str(it.get("name", tr("Board")))
 		var hid := str(id)
 		_list.add_child(_card(l, title, sub, by + ("  ·  " + badge if badge != "" else ""), func(): play_hall(hid)))
 
@@ -258,7 +258,7 @@ func play_hall(id: String) -> void:
 	var l := BoardCode.decode(str(it.get("code", "")))
 	if l.is_empty():
 		return
-	fr.play_board(l, str(it.get("name", "Board")), false, id)
+	fr.play_board(l, str(it.get("name", tr("Board"))), false, id)
 	record(id, {"played": true})
 
 
@@ -269,10 +269,10 @@ func classics() -> Array:
 	for d in range(1, CLASSIC_DAYS + 1):
 		var date := Time.get_date_dict_from_unix_time(today - d * 86400)
 		var day_seed: int = date["year"] * 10000 + date["month"] * 100 + date["day"]
-		var title := "Daily · %s" % Time.get_date_string_from_unix_time(today - d * 86400)
+		var title := tr("Daily · %s") % Time.get_date_string_from_unix_time(today - d * 86400)
 		var l := LevelSource.get_seeded(day_seed, title)
 		if not l.is_empty():
-			out.append({"level": l, "title": title, "sub": "%d arrows" % l["arrows"].size()})
+			out.append({"level": l, "title": title, "sub": tr("%d arrows") % l["arrows"].size()})
 	var unlocked := mini(int(Save.data.get("level", 1)), LevelSource.count())
 	var levels := []
 	for n in range(1, unlocked + 1):
@@ -282,7 +282,7 @@ func classics() -> Array:
 	levels.sort_custom(func(a, b): return a[0] > b[0])
 	for e in levels.slice(0, 10):
 		var stars := int(Save.data["stars"].get(str(e[1]), 0))
-		out.append({"level": e[2], "title": "Level %d · %s" % [e[1], e[2].get("name", "")], "sub": "Hard one  ·  your best %d star%s" % [stars, "" if stars == 1 else "s"]})
+		out.append({"level": e[2], "title": tr("Level %d · %s") % [e[1], e[2].get("name", "")], "sub": tr("Hard one  ·  your best: %d of 3 stars") % stars})
 	return out
 
 
@@ -307,7 +307,7 @@ func _card(level: Dictionary, title: String, sub: String, by: String, play_cb: C
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		l.modulate.a = t[2]
 		info.add_child(l)
-	var b := fr.icon_button("play", "Play", play_cb, UiKit.CORAL, 22)
+	var b := fr.icon_button("play", tr("Play"), play_cb, UiKit.CORAL, 22)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.custom_minimum_size = Vector2(130, 70)
