@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.10.2",
+  "date": "2026-12-07",
+  "notes": [
+   "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
+   "Turn surprise drops off any time in Pause or Settings."
+  ]
+ },
+ {
   "version": "0.10.1",
   "date": "2026-12-07",
   "notes": [

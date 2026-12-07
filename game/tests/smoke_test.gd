@@ -57,6 +57,7 @@ func run(main) -> void:
 	failures += await _hall(main)
 	failures += await _gestures(main)
 	failures += await _phase1(main)
+	failures += await load("res://tests/drops_test.gd").new().run_in(main, self)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.

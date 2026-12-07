@@ -124,7 +124,7 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--drops-demo" in args):
 		_splash()
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
@@ -162,6 +162,10 @@ func _ready() -> void:
 		var t6 = load("res://tests/layout_shots.gd").new()
 		add_child(t6)
 		t6.run(self, args[args.find("--layout-shots") + 1], "--live" in args)
+	if "--drops-demo" in args:
+		var t7 = load("res://tests/drops_test.gd").new()
+		add_child(t7)
+		t7.demo(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -520,6 +524,8 @@ func _pause() -> void:
 	box.add_theme_constant_override("separation", 6)
 	box.add_child(_volume_row(tr("Music"), "music_volume"))
 	box.add_child(_volume_row(tr("Sounds"), "sound_volume"))
+	if mode == "level":
+		box.add_child(_drops_toggle())
 	var buttons := [
 		["Resume", func(): overlay.visible = false, UiKit.CORAL],
 		["Restart", func():
@@ -541,6 +547,21 @@ func _pause() -> void:
 	if not mode in ["training", "free"] and board.replay and not board.replay.is_empty():
 		buttons.insert(1, [tr("Clip this moment"), func(): ReplayStudio.open(self, board.replay, true), null, "restart"])
 	_panel(tr("Paused"), "", -1, "", buttons, box)
+
+
+## On/off switch for surprise drops, in the pause panel and in Settings.
+func _drops_toggle() -> CheckButton:
+	var cb := CheckButton.new()
+	cb.text = tr("Surprise drops")
+	cb.add_theme_font_size_override("font_size", 30)
+	cb.focus_mode = Control.FOCUS_NONE
+	cb.button_pressed = Drops.enabled()
+	cb.toggled.connect(func(on: bool):
+		Drops.set_enabled(on)
+		if not on:
+			drops.clear()
+		Sfx.play("click", 1.0, -6.0))
+	return cb
 
 
 ## Android back button / browser back gesture: close, pause or go up a level.
@@ -1649,10 +1670,14 @@ func _build_play() -> void:
 	coach.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	coach.visible = false
 	play.add_child(coach)
+	# Surprise drops float through the HUD lane above everything (drops.gd).
+	drops = Drops.new(self)
+	play.add_child(drops)
 	_layout_play()
 
 
 var play_coin: Array
+var drops: Drops
 var mistakes_label: Label
 var progress_pill: UiKit.ProgressPill
 var tool_row: BoxContainer
@@ -1952,6 +1977,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	_refresh_peek()
 	_refresh_hud()
 	_show(play)
+	drops.on_board_start()
 	hint_btn.scale = Vector2.ONE
 	if mode == "level":
 		_offer_help()
@@ -2157,6 +2183,8 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 		return
 	if repeated:
 		_toast(tr("Still blocked: no heart lost"))
+		return
+	if mode == "level" and drops.absorb_wrong():
 		return
 	hearts -= 1
 	hearts_view.lose(hearts)
@@ -2701,6 +2729,7 @@ func _open_settings() -> void:
 		Analytics.set_allowed(on)
 		Sfx.play("click", 1.0, -6.0))
 	box.add_child(stats_cb)
+	box.add_child(_drops_toggle())
 	box.add_child(_language_row())
 	# Text size: bigger everything, for tablets far away, TVs and projectors.
 	var ts := HBoxContainer.new()
