@@ -1594,7 +1594,10 @@ func _build_play() -> void:
 	status.add_theme_constant_override("separation", 18)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play.add_child(status)
-	title_label = _label("", 24)
+	title_label = UiKit.FitLabel.new()
+	title_label.text = ""
+	title_label.add_theme_font_size_override("font_size", 24)
+	title_label.min_size = 16
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1731,18 +1734,22 @@ func _place(c: Control, preset: int, l: float, t: float, r: float, b: float) -> 
 func _layout_play() -> void:
 	if not play_top:
 		return
-	var w := Layout.wide
-	play_top.vertical = w
-	play_status.vertical = w
-	tool_row.vertical = w
-	play_coin[0].size_flags_horizontal = Control.SIZE_SHRINK_CENTER if w else Control.SIZE_FILL
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if w else HORIZONTAL_ALIGNMENT_RIGHT
+	var mode := _play_mode()
+	var side := mode == "side"
+	var tools_right := mode != "top"
+	play_top.vertical = side
+	play_status.vertical = side
+	tool_row.vertical = tools_right
+	play_coin[0].size_flags_horizontal = Control.SIZE_SHRINK_CENTER if side else Control.SIZE_FILL
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if side else HORIZONTAL_ALIGNMENT_RIGHT
 	for t in tool_row.get_children():
 		if t is Control:
 			t.size_flags_vertical = Control.SIZE_FILL
-	if not w:
+	if not side:
 		for c in [play_top, play_status]:
 			c.scale = Vector2.ONE
+	var vs := Layout.size
+	if mode == "top":
 		_place(play_top, Control.PRESET_TOP_WIDE, 18, 16, -18, 76)
 		_place(play_status, Control.PRESET_TOP_WIDE, 24, 82, -24, 120)
 		_place(board, Control.PRESET_FULL_RECT, 0, BOARD_TOP, 0, -(BOARD_BOTTOM_COACH if play_calm else BOARD_BOTTOM))
@@ -1750,16 +1757,23 @@ func _layout_play() -> void:
 		_place(tool_row, Control.PRESET_BOTTOM_WIDE, 18, -118, -18, -20)
 		_place(coach, Control.PRESET_BOTTOM_WIDE, 40, -226, -40, -128)
 		return
-	# Keep HUD, board and tools together: on very wide screens (16:9, 21:9,
-	# cinema) the spare width goes to the outer edges, not between them.
-	var vs := Layout.size
 	var bottom := 128.0 if play_calm else 20.0
-	var m := 0.0
-	if board.state and board.state.w > 0:
-		var avail := Vector2(vs.x - SIDE_LEFT - SIDE_RIGHT, vs.y - 20.0 - bottom) - Vector2(16, 24)
-		var cap := maxf(96.0, minf(avail.x, avail.y) / 7.5)
-		var c := minf(minf(avail.x / board.state.w, avail.y / board.state.h), cap)
-		m = maxf(0.0, (vs.x - SIDE_LEFT - SIDE_RIGHT - c * board.state.w - 120.0) / 2.0)
+	if mode == "mix":
+		# Header on top, tools in a right column: for screens a little wider
+		# than tall (open foldables), where two side columns would squeeze
+		# the board.
+		var r := SIDE_RIGHT
+		var m := _play_margin(Vector2(vs.x - r, vs.y - BOARD_TOP - bottom), vs.x - r)
+		_place(play_top, Control.PRESET_TOP_WIDE, m + 18, 16, -r - m - 8, 76)
+		_place(play_status, Control.PRESET_TOP_WIDE, m + 24, 82, -r - m - 8, 120)
+		_place(board, Control.PRESET_FULL_RECT, m, BOARD_TOP, -r - m, -bottom)
+		_place(fit_btn, Control.PRESET_TOP_RIGHT, -r - m - 66, BOARD_TOP + 6, -r - m - 6, BOARD_TOP + 66)
+		_place(tool_row, Control.PRESET_RIGHT_WIDE, -r - m + 16, BOARD_TOP, -20 - m, -20)
+		_place(coach, Control.PRESET_BOTTOM_WIDE, m + 40, -118, -r - m - 10, -20)
+		return
+	# Side columns. Keep HUD, board and tools together: on very wide screens
+	# (16:9, 21:9, cinema) the spare width goes to the outer edges.
+	var m2 := _play_margin(Vector2(vs.x - SIDE_LEFT - SIDE_RIGHT, vs.y - 20.0 - bottom), vs.x - SIDE_LEFT - SIDE_RIGHT)
 	# The HUD column is drawn a bit larger when there's height to spare (TVs,
 	# monitors): hearts and coins stay readable from the sofa.
 	var k := clampf(vs.y / 1000.0, 1.0, 1.3)
@@ -1769,13 +1783,50 @@ func _layout_play() -> void:
 		# Grow away from the screen edge (right-to-left puts it on the right).
 		c.pivot_offset = Vector2(col_w if is_layout_rtl() else 0.0, 0.0)
 	var top_h := play_top.get_combined_minimum_size().y
-	_place(play_top, Control.PRESET_TOP_LEFT, m + 24, 28, m + 24 + col_w, 28 + top_h)
+	_place(play_top, Control.PRESET_TOP_LEFT, m2 + 24, 28, m2 + 24 + col_w, 28 + top_h)
 	var st_y := 28 + top_h * k + 24
-	_place(play_status, Control.PRESET_TOP_LEFT, m + 24, st_y, m + 24 + col_w, st_y + play_status.get_combined_minimum_size().y)
-	_place(board, Control.PRESET_FULL_RECT, m + SIDE_LEFT, 20, -SIDE_RIGHT - m, -bottom)
-	_place(fit_btn, Control.PRESET_TOP_RIGHT, -SIDE_RIGHT - m - 66, 26, -SIDE_RIGHT - m - 6, 86)
-	_place(tool_row, Control.PRESET_RIGHT_WIDE, -SIDE_RIGHT - m + 16, 20, -20 - m, -20)
-	_place(coach, Control.PRESET_BOTTOM_WIDE, m + SIDE_LEFT + 10, -118, -SIDE_RIGHT - m - 10, -20)
+	_place(play_status, Control.PRESET_TOP_LEFT, m2 + 24, st_y, m2 + 24 + col_w, st_y + play_status.get_combined_minimum_size().y)
+	_place(board, Control.PRESET_FULL_RECT, m2 + SIDE_LEFT, 20, -SIDE_RIGHT - m2, -bottom)
+	_place(fit_btn, Control.PRESET_TOP_RIGHT, -SIDE_RIGHT - m2 - 66, 26, -SIDE_RIGHT - m2 - 6, 86)
+	_place(tool_row, Control.PRESET_RIGHT_WIDE, -SIDE_RIGHT - m2 + 16, 20, -20 - m2, -20)
+	_place(coach, Control.PRESET_BOTTOM_WIDE, m2 + SIDE_LEFT + 10, -118, -SIDE_RIGHT - m2 - 10, -20)
+
+
+## Cell size a board area gets for the current board (same rule as BoardView).
+func _cell_for(area: Vector2) -> float:
+	var bw := 11.0
+	var bh := 14.0
+	if board.state and board.state.w > 0:
+		bw = board.state.w
+		bh = board.state.h
+	var a := area - Vector2(16, 24)
+	if a.x <= 0 or a.y <= 0:
+		return 0.0
+	var cap := maxf(96.0, minf(a.x, a.y) / 7.5)
+	return minf(minf(a.x / bw, a.y / bh), cap)
+
+
+## Spare width beside the board, split to the outer edges.
+func _play_margin(area: Vector2, width: float) -> float:
+	var bw := float(board.state.w) if board.state and board.state.w > 0 else 11.0
+	return maxf(0.0, (width - _cell_for(area) * bw - 120.0) / 2.0)
+
+
+## Picks the play layout that gives this board the biggest cells:
+## "top" (header above, tools below: phones), "mix" (header above, tools in a
+## right column: open foldables) or "side" (header and tools in side
+## columns: tablets on their side, monitors, TVs).
+func _play_mode() -> String:
+	var vs := Layout.size
+	if not Layout.wide:
+		return "top"
+	var calm_b := 128.0 if play_calm else 20.0
+	var top := _cell_for(Vector2(vs.x, vs.y - BOARD_TOP - (BOARD_BOTTOM_COACH if play_calm else BOARD_BOTTOM)))
+	var mix := _cell_for(Vector2(vs.x - SIDE_RIGHT, vs.y - BOARD_TOP - calm_b))
+	var side := _cell_for(Vector2(vs.x - SIDE_LEFT - SIDE_RIGHT, vs.y - 20.0 - calm_b))
+	if side >= mix * 1.04 and side >= top:
+		return "side"
+	return "mix" if mix >= top else "top"
 
 
 ## Home: one column on phones; greeting and actions side by side when wide.

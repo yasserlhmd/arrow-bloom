@@ -50,6 +50,9 @@ func run(main, out: String, live: bool) -> void:
 	if live:
 		await _live(main)
 		return
+	if "--play-only" in args:
+		await _play_only(main, args)
+		return
 	main._splash()
 	await _snap(main, "00-splash", 3.0)
 	if "--splash-only" in args:
@@ -128,4 +131,23 @@ func _live(main) -> void:
 	for k in sizes.size():
 		win.size = sizes[k]
 		await _snap(main, "live-%d-home-%dx%d" % [k, sizes[k].x, sizes[k].y], 1.0)
+	get_tree().quit()
+
+
+## Just the play screen: --play-only [--theme dark] [--level 16]. Also shows
+## a combo popup so its contrast can be checked.
+func _play_only(main, args: PackedStringArray) -> void:
+	if "--theme" in args:
+		var key: String = args[args.find("--theme") + 1]
+		Save.data["theme"] = key
+		main.pal = Palette.get_theme(key)
+		main._apply_theme()
+	var lv := int(args[args.find("--level") + 1]) if "--level" in args else 47
+	main._start_level(lv)
+	_play_some(main, 0.25)
+	await get_tree().create_timer(1.6).timeout
+	var b: BoardView = main.board
+	var p := b.size / 2
+	b.floaters.append({"text": tr("Combo x%d") % 4, "p": p, "life": 0.7})
+	await _snap(main, "06-play", 0.05)
 	get_tree().quit()
