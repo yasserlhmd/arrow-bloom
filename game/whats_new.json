@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.10.3",
+  "date": "2026-12-07",
+  "notes": [
+   "Level map: drag and flick it up and down freely. A drag never opens a level.",
+   "New buttons on the map: jump back to your level, and an overview of every album with your stars.",
+   "Pinch the map to zoom out to the overview, then tap an album to fly into it."
+  ]
+ },
+ {
   "version": "0.10.2",
   "date": "2026-12-07",
   "notes": [
