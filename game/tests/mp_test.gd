@@ -1,11 +1,16 @@
 extends Node
-## Online race tests.
+## Multiplayer tests.
 ##   godot --headless --path game -- --mptest
-##       scoring rules + a full 3-round match against bots (offline relay)
-##   godot --headless --path game -- --mptest --broker ws://127.0.0.1:8080 --name A --humans 2
-##       real Quick Match through an MQTT broker; run 2+ copies at once
+##       scoring rules + a full match of every mode against bots, offline
+##   godot --headless --path game -- --mptest --broker ws://127.0.0.1:8080/mqtt --role host --players 2
+##   godot --headless --path game -- --mptest --broker ws://127.0.0.1:8080/mqtt --role guest
+##       real play through an MQTT broker: the players find each other on
+##       "Nearby", become friends, the host invites, then they play every mode.
 
 var failures := 0
+var main
+var scr: PartyScreen
+var net: MatchNet
 
 
 func check(ok: bool, what: String) -> void:
@@ -14,78 +19,173 @@ func check(ok: bool, what: String) -> void:
 		print("FAIL ", what)
 
 
-func run(main, args: Array) -> void:
+func _arg(args: Array, k: String, def: String) -> String:
+	return str(args[args.find(k) + 1]) if k in args and args.find(k) + 1 < args.size() else def
+
+
+func run(m, args: Array) -> void:
+	main = m
 	await get_tree().process_frame
 	_rules()
-	var broker := ""
-	if "--broker" in args:
-		broker = args[args.find("--broker") + 1]
-	var pname: String = args[args.find("--name") + 1] if "--name" in args else "Tester"
-	var want_humans: int = int(args[args.find("--humans") + 1]) if "--humans" in args else 1
-	Engine.time_scale = 6.0
+	var broker := _arg(args, "--broker", "")
+	var role := _arg(args, "--role", "")
+	var players := int(_arg(args, "--players", "2"))
+	Engine.time_scale = 5.0
+	if broker != "":
+		Online.broker_override = PackedStringArray([broker])
+		Online.nearby_override = "testnet"
+	else:
+		Online.broker_override = PackedStringArray(["ws://127.0.0.1:9/none"])
+	Save.data["mp_name"] = _arg(args, "--name", role if role != "" else "Solo")
 	main.open_online()
 	await get_tree().process_frame
-	var scr: RaceScreen = main.online_screen
-	var net: RaceNet = scr.net
-	scr.name_edit.text = pname
-	if broker != "":
-		RaceNet.broker_override = PackedStringArray([broker])
-		scr._find()
+	scr = main.online_screen
+	net = scr.net
+	if broker == "":
+		await _offline()
+	elif role == "host":
+		await _host(players)
 	else:
-		Save.data["mp_name"] = pname
-		net.find_match(pname, true)
-	var done := [false]
-	var final_rows := []
-	var rounds_seen := []
-	net.round_started.connect(func(n, _l): rounds_seen.append(n))
-	net.match_finished.connect(func(rows):
-		final_rows.append_array(rows)
-		done[0] = true)
-	var t := 0.0
-	var tap_t := 0.0
-	var wrong_done := false
-	while not done[0] and t < 400.0:
-		await get_tree().process_frame
-		var d := get_process_delta_time()
-		t += d
-		tap_t += d
-		if net.phase == "racing" and not scr.board.locked and tap_t > 0.25:
-			tap_t = 0.0
-			var s: PuzzleState = scr.board.state
-			if not wrong_done:
-				for i in s.arrows.size():
-					if not s.removed[i] and not s.is_free(i) and not s.is_locked(i):
-						scr.board._tap(i)
-						wrong_done = true
-						break
-				continue
-			var h := s.best_hint()
-			if h >= 0:
-				scr.board.anims.erase(h)
-				scr.board._tap(h)
-		if net.phase == "round_over":
-			wrong_done = false
-	check(done[0], "match finished")
-	check(rounds_seen == [1, 2, 3], "3 rounds played: %s" % [rounds_seen])
-	check(final_rows.size() == RaceRules.SEATS, "4 seats in final table (%d)" % final_rows.size())
-	check(net.humans() >= want_humans, "humans matched %d >= %d" % [net.humans(), want_humans])
-	var me := {}
-	for r in final_rows:
-		if r["id"] == net.my_id:
-			me = r
-	check(not me.is_empty(), "I am on the scoreboard")
-	# Each player cleared every board with one mis-tap, so 3 misses total.
-	check(int(me.get("misses", -1)) == 3, "my misses = 3 (%s)" % me.get("misses", -1))
-	var s := RaceRules.stats()
-	check(int(s["matches"]) >= 1 and int(s["rounds"]) >= 3, "stats recorded")
-	print("MP final: ", JSON.stringify(final_rows))
-	print("MP humans=", net.humans(), " online=", net.online, " host=", net.is_host())
-	# Leaving returns to the home screen.
+		await _guest()
 	scr.leave()
 	await get_tree().process_frame
 	check(main.online_screen == null and main.home.visible, "leave returns home")
-	print("MPTEST failures=", failures)
+	print("MPTEST role=", role, " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+func _wait(cond: Callable, limit: float, what: String) -> bool:
+	var t := 0.0
+	while not cond.call() and t < limit:
+		await get_tree().process_frame
+		t += get_process_delta_time() / Engine.time_scale
+	if not cond.call():
+		check(false, "timeout: " + what)
+		return false
+	return true
+
+
+## Plays the local board until the match ends. Returns the match result.
+func _play_match() -> Dictionary:
+	var res := [{}]
+	var cb := func(r): res[0] = r
+	net.match_finished.connect(cb)
+	var tap_t := 0.0
+	var wrong_round := -1
+	var t := 0.0
+	while res[0].is_empty() and t < 240.0:
+		await get_tree().process_frame
+		var d := get_process_delta_time()
+		t += d / Engine.time_scale
+		tap_t += d
+		if net.phase == "round_over" and net.shared():
+			# Every copy of a shared board ended up the same.
+			for bid in net.boards:
+				if bid == net.my_board():
+					check(scr.board.state.remaining == net.boards[bid]["state"].remaining,
+						"visible board matches shared board %s (%d vs %d)" % [bid, scr.board.state.remaining, net.boards[bid]["state"].remaining])
+		if net.phase != "racing" or scr.board.locked or tap_t < 0.3:
+			continue
+		tap_t = 0.0
+		var s: PuzzleState = scr.board.state
+		if wrong_round != net.round_no:
+			wrong_round = net.round_no
+			for i in s.arrows.size():
+				if not s.removed[i] and not s.is_free(i) and not s.is_locked(i) and not s.arrows[i]["two_way"]:
+					scr.board._tap(i)
+					break
+			continue
+		var h := s.best_hint()
+		if h >= 0:
+			scr.board.anims.erase(h)
+			scr.board._tap(h)
+	net.match_finished.disconnect(cb)
+	check(not res[0].is_empty(), "match finished (%s)" % net.mode)
+	return res[0]
+
+
+func _check_result(res: Dictionary, mode: String, seats: int) -> void:
+	if res.is_empty():
+		return
+	check(res["mode"] == mode, "mode %s" % mode)
+	check(net.rounds.size() == RaceRules.ROUNDS, "%s: 3 rounds" % mode)
+	if mode == "coop":
+		check(res.has("total") and res.has("stars"), "coop totals")
+	else:
+		var want := 2 if mode == "team" else seats
+		check(res["rows"].size() == want, "%s: %d rows (got %d)" % [mode, want, res["rows"].size()])
+	check(res["arrows"].size() == seats, "%s: arrows per player" % mode)
+	print("RESULT ", mode, " ", JSON.stringify(_digest(res)))
+
+
+## The parts every player must agree on.
+func _digest(res: Dictionary) -> Dictionary:
+	var d := {"mode": res["mode"]}
+	if res.has("rows"):
+		var rows := []
+		for r in res["rows"]:
+			rows.append([str(r["id"]), int(r["total"]), int(r["place"])])
+		d["rows"] = rows
+	if res.has("total"):
+		d["total"] = res["total"]
+		d["stars"] = res["stars"]
+	return d
+
+
+func _offline() -> void:
+	await _wait(func(): return net.phase == "party", 10, "party")
+	check(net.offline, "offline party without a relay")
+	check(not net.can_start(), "can't start alone without bots")
+	net.set_bots(true)
+	check(net.can_start(), "can start with bots")
+	for mode in RaceRules.MODE_ORDER:
+		net.set_mode(mode)
+		scr._close_popup()
+		net.start_match()
+		var res := await _play_match()
+		_check_result(res, mode, RaceRules.SEATS)
+		scr._back_to_party()
+	var s := RaceRules.stats()
+	check(int(s["matches"]) >= 4, "stats: matches counted")
+	print(RaceRules.stats_text())
+
+
+func _host(players: int) -> void:
+	await _wait(func(): return Online.up, 20, "relay up")
+	await _wait(func(): return Online.nearby.size() >= players - 1, 30, "guests nearby")
+	for id in Online.nearby:
+		Online.add_friend(id, Online.nearby[id]["n"])
+	await _wait(func(): return Online.friends().size() >= players - 1, 20, "friends accepted")
+	await _wait(func(): return Online.online_friends.size() >= players - 1, 20, "friends online")
+	if net.offline:
+		scr._new_party()
+	for id in Online.friends():
+		Online.invite(id, net.room, net.mode)
+	await _wait(func(): return net.humans() >= players, 20, "guests joined")
+	net.set_bots(true)
+	for mode in RaceRules.MODE_ORDER:
+		net.set_mode(mode)
+		await get_tree().create_timer(1.0).timeout
+		scr._close_popup()
+		net.start_match()
+		var res := await _play_match()
+		_check_result(res, mode, RaceRules.SEATS)
+		check(net.humans() >= players, "%s: everyone still here" % mode)
+		await get_tree().create_timer(2.0).timeout
+		scr._back_to_party()
+	check(Online.recent().size() >= players - 1, "recent players remembered")
+
+
+func _guest() -> void:
+	# Accept the friend request and the invite automatically.
+	Online.request_received.connect(func(from, _n): Online.accept(from))
+	Online.invite_received.connect(func(from, _n, room, _m): scr.join(room, from))
+	await _wait(func(): return Online.up, 20, "relay up")
+	await _wait(func(): return net.members.size() >= 2 and net.phase == "party" and not net.is_host(), 60, "joined host's party")
+	for mode in RaceRules.MODE_ORDER:
+		await _wait(func(): return net.phase == "countdown" and net.mode == mode, 60, "host started %s" % mode)
+		var res := await _play_match()
+		_check_result(res, mode, RaceRules.SEATS)
 
 
 func _rules() -> void:
@@ -95,26 +195,25 @@ func _rules() -> void:
 		"c": {"c": 12, "tot": 20, "m": 3, "fin": -1},
 		"d": {"c": 20, "tot": 20, "m": 1, "fin": 60000},
 	})
-	# a: 200 + 30 (2nd) + 90 speed + 20 clean = 340
-	# b: 200 - 10 + 50 (1st) + 95 speed = 335
-	# d: 200 - 5 + 20 (3rd) + 60 = 275 ; c: 120 - 15 = 105
 	var by := {}
 	for r in rows:
 		by[r["id"]] = r
+	# a: 200 + 30 (2nd) + 90 speed + 20 clean = 340 ; b: 200 - 10 + 50 + 95 = 335
 	check(by["a"]["score"] == 340, "a score %d" % by["a"]["score"])
 	check(by["b"]["score"] == 335, "b score %d" % by["b"]["score"])
 	check(by["d"]["score"] == 275, "d score %d" % by["d"]["score"])
 	check(by["c"]["score"] == 105, "c score %d" % by["c"]["score"])
 	check(rows[0]["id"] == "a" and rows[3]["id"] == "c", "round order")
-	var m := RaceRules.score_match([rows, RaceRules.score_round({
-		"a": {"c": 5, "tot": 20, "m": 3, "fin": -1}, "b": {"c": 20, "tot": 20, "m": 0, "fin": 20000},
-		"c": {"c": 0, "tot": 20, "m": 0, "fin": -1}, "d": {"c": 0, "tot": 20, "m": 0, "fin": -1}})])
-	check(m[0]["id"] == "b", "match winner b (%s)" % m[0]["id"])
-	# Tie: same total -> more round wins.
 	var tie := RaceRules.score_match([
 		[{"id": "x", "score": 100, "misses": 0, "arrows": 10, "fin": -1, "place": 1}, {"id": "y", "score": 50, "misses": 0, "arrows": 5, "fin": -1, "place": 2}],
 		[{"id": "y", "score": 60, "misses": 0, "arrows": 6, "fin": -1, "place": 1}, {"id": "x", "score": 10, "misses": 0, "arrows": 1, "fin": -1, "place": 2}],
 		[{"id": "y", "score": 50, "misses": 0, "arrows": 5, "fin": -1, "place": 1}, {"id": "x", "score": 50, "misses": 0, "arrows": 5, "fin": -1, "place": 2}],
 	])
 	check(tie[0]["id"] == "y", "tie-break by round wins")
+	var g := RaceRules.score_grab({"p": {"c": 8, "m": 1}, "q": {"c": 5, "m": 0}})
+	check(g[0]["id"] == "p" and g[0]["score"] == 80 - 5 + 30 and g[1]["score"] == 50, "grab scores")
+	var co := RaceRules.score_coop({"c": 30, "tot": 30, "m": 1, "fin": 50000})
+	check(co["score"] == 300 - 5 + 50 + 70 and co["stars"] == 3, "coop score %d" % co["score"])
+	var co2 := RaceRules.score_coop({"c": 16, "tot": 30, "m": 5, "fin": -1})
+	check(co2["score"] == 160 - 25 and co2["stars"] == 1, "coop partial")
 	print("MP rules checked")

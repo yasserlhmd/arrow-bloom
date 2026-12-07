@@ -78,6 +78,8 @@ func _ready() -> void:
 	add_child(guide)
 	_apply_theme()
 	_show(home)
+	Online.invite_received.connect(_on_invite)
+	Online.request_received.connect(_on_friend_request)
 	var args := OS.get_cmdline_user_args()
 	var jump := false
 	# Web: open a page link ending in #level-12 to jump straight to a level.
@@ -201,10 +203,45 @@ func open_online() -> void:
 	if online_screen:
 		return
 	_show(null)
-	online_screen = load("res://scripts/mp/race_screen.gd").new()
+	online_screen = load("res://scripts/mp/party_screen.gd").new()
 	online_screen.main = self
 	add_child(online_screen)
 	move_child(toast, -1)
+
+
+## Invites and friend requests can arrive anywhere in the game.
+func _on_invite(from: String, who: String, room: String, mode: String) -> void:
+	var title: String = RaceRules.MODES.get(mode, RaceRules.MODES["race"])["title"]
+	var join := func():
+		overlay.visible = false
+		if online_screen:
+			online_screen._close_popup()
+		else:
+			_track_quit() if play.visible else null
+			open_online()
+		online_screen.join(room, from)
+	var text := "%s invites you to play %s." % [who, title]
+	if online_screen:
+		online_screen.popup("Game invite", text, [
+			["Join", join, UiKit.CORAL, "play"], ["Not now", func(): online_screen._close_popup(), null, "close"]])
+	else:
+		_panel("Game invite", text, -1, "", [["Join", join, UiKit.CORAL], ["Not now", func(): overlay.visible = false, null]])
+
+
+func _on_friend_request(from: String, who: String) -> void:
+	var text := "%s wants to add you as a friend, so you can invite each other to play." % who
+	if online_screen:
+		online_screen.popup("Friend request", text, [
+			["Accept", func():
+				Online.accept(from)
+				online_screen._close_popup(), UiKit.GREEN, "star"],
+			["Not now", func(): online_screen._close_popup(), null, "close"]])
+	elif not play.visible:
+		_panel("Friend request", text, -1, "", [
+			["Accept", func():
+				Online.accept(from)
+				overlay.visible = false, UiKit.GREEN],
+			["Not now", func(): overlay.visible = false, null]])
 
 
 func close_online() -> void:

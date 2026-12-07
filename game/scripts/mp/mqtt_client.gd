@@ -18,6 +18,7 @@ var brokers: PackedStringArray = []
 var client_id := ""
 var will_topic := ""
 var will_payload := ""
+var will_retain := false
 
 var _ws := WebSocketPeer.new()
 var _broker_i := -1
@@ -55,6 +56,18 @@ func subscribe(topic: String) -> void:
 	_subs.append(topic)
 	if _state == "up":
 		_send_subscribe(topic)
+
+
+func unsubscribe(topic: String) -> void:
+	var i := _subs.find(topic)
+	if i < 0:
+		return
+	_subs.remove_at(i)
+	if _state == "up":
+		_pid = (_pid % 65535) + 1
+		var body := PackedByteArray([_pid >> 8, _pid & 0xFF])
+		body.append_array(_str(topic))
+		_send_packet(_packet(0xA2, body))
 
 
 func publish(topic: String, payload: String, retain := false) -> void:
@@ -126,6 +139,8 @@ func _send_connect() -> void:
 	var payload := _str(client_id)
 	if will_topic != "":
 		flags |= 0x04
+		if will_retain:
+			flags |= 0x20
 		payload.append_array(_str(will_topic))
 		payload.append_array(_str(will_payload))
 	var body := _str("MQTT")
