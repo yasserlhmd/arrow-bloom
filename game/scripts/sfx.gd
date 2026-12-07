@@ -83,7 +83,11 @@ func _ready() -> void:
 	reduced_motion = bool(s.get("reduced_motion", false))
 	for b in ["Music", "Sfx"]:
 		if AudioServer.get_bus_index(b) < 0:
-			AudioServer.add_bus()
+			# Grow the bus count instead of add_bus(): on the web (sample
+			# playback) Godot 4.7's add_bus() puts the new JS bus in front of
+			# Master, so nothing reaches the speakers. set_bus_count appends
+			# buses in order and keeps the web and engine bus lists in step.
+			AudioServer.bus_count = AudioServer.bus_count + 1
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
