@@ -104,6 +104,8 @@ func _ready() -> void:
 	_streams["star"] = _bell(1046.5, 0.5, 0.26, [1.0, 0.6, 0.25, 0.1], 6.0)
 	# Picture bloom: a quick shimmer of high pentatonic notes.
 	_streams["bloom"] = _seq([[1046.5, 0.05], [1174.66, 0.05], [1318.51, 0.05], [1567.98, 0.05], [1760.0, 0.05], [2093.0, 0.5]], 0.16, [1.0, 0.3], 6.0)
+	# Splash sting: a bright rising arpeggio that rings into a held chord.
+	_streams["sting"] = _seq([[261.63, 0.07], [392.0, 0.07], [523.25, 0.07], [659.25, 0.07], [783.99, 0.07], [1046.5, 1.2]], 0.26, [1.0, 0.55, 0.3, 0.12], 2.6)
 	# Key opens a lock: tick plus a chime.
 	_streams["unlock"] = _seq([[1318.51, 0.05], [1975.53, 0.3]], 0.22, [1.0, 0.4], 9.0)
 	# UI tap.

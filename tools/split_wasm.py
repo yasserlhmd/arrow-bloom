@@ -63,6 +63,15 @@ fetch('arrow_core.wasm').then(function (r) { return r.arrayBuffer(); })
     function get(n) { return dec.decode(new Uint8Array(e.memory.buffer, e.out_ptr(), n)); }
     window.ArrowCoreWeb.makeLevel = function (n) { return get(e.make_level(n)); };
     window.ArrowCoreWeb.makeSeeded = function (hi, lo) { return get(e.make_seeded(hi >>> 0, lo >>> 0)); };
+    var enc = new TextEncoder();
+    function call(fn, text) {
+      var bytes = enc.encode(text);
+      var at = e.in_ptr(bytes.length);  // may grow memory: take the buffer after
+      new Uint8Array(e.memory.buffer, at, bytes.length).set(bytes);
+      return get(fn(bytes.length));
+    }
+    window.ArrowCoreWeb.customBoard = function (json) { return call(e.custom_board, json); };
+    window.ArrowCoreWeb.customRefill = function (json) { return call(e.custom_refill, json); };
     window.ArrowCoreWeb.ready = true;
   }).catch(function (err) { console.warn('ArrowCoreWeb unavailable', err); });
 </script>

@@ -1,7 +1,7 @@
 //! GDExtension bridge: exposes arrow_core to Godot as the `ArrowCore` class.
 
 use arrow_core::generator::{generate, GenParams};
-use arrow_core::{pack, shapes, solver, Level};
+use arrow_core::{custom, pack, shapes, solver, Level};
 use godot::prelude::*;
 
 struct ArrowEscapeExtension;
@@ -50,6 +50,22 @@ impl ArrowCore {
         let mut level = generate(&p);
         level.shape = shape;
         GString::from(serde_json::to_string(&level).unwrap_or_default().as_str())
+    }
+
+    /// Custom free run board from the settings JSON (see core/src/custom.rs).
+    #[func]
+    fn custom_board(&self, params_json: GString) -> GString {
+        let p: custom::CustomParams = serde_json::from_str(&params_json.to_string()).unwrap_or_default();
+        GString::from(serde_json::to_string(&custom::make_board(&p)).unwrap_or_default().as_str())
+    }
+
+    /// Infinite free run: new arrows for the board in play, as a JSON array.
+    #[func]
+    fn custom_refill(&self, state_json: GString) -> GString {
+        let out = serde_json::from_str::<custom::PlayState>(&state_json.to_string())
+            .map(|s| custom::refill(&s))
+            .unwrap_or_default();
+        GString::from(serde_json::to_string(&out).unwrap_or_default().as_str())
     }
 
     /// True if the level JSON can be cleared.

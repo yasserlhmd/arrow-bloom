@@ -15,7 +15,7 @@ func run(main, out: String) -> void:
 	var art = main.SplashArt.new()
 	art.font = main.ui_theme.default_font
 	art.size = Vector2(vp.size)
-	art.t = 1.0
+	art.full = true
 	vp.add_child(art)
 	add_child(vp)
 	for i in 4:

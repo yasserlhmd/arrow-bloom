@@ -90,3 +90,32 @@ static func get_seeded(seed: int, name: String) -> Dictionary:
 		l = _pack[30 + seed % maxi(1, _pack.size() - 30)].duplicate(true)
 	l["name"] = name
 	return l
+
+
+## Custom free run needs the Rust core live (GDExtension or WebAssembly):
+## boards and Infinite refills are built on the spot from the settings.
+static func custom_available() -> bool:
+	_init_source()
+	return _core != null or (_web_ready() and bool(JavaScriptBridge.eval("!!window.ArrowCoreWeb.customBoard", true)))
+
+
+static func custom_board(params: Dictionary) -> Dictionary:
+	_init_source()
+	var json := JSON.stringify(params)
+	if _core:
+		return _parse(_core.call("custom_board", json))
+	if _web_ready():
+		return _parse(JavaScriptBridge.eval("ArrowCoreWeb.customBoard(%s)" % JSON.stringify(json), true))
+	return {}
+
+
+## New arrows for an Infinite board (see core/src/custom.rs `refill`).
+static func custom_refill(state: Dictionary) -> Array:
+	_init_source()
+	var json := JSON.stringify(state)
+	var out = null
+	if _core:
+		out = JSON.parse_string(str(_core.call("custom_refill", json)))
+	elif _web_ready():
+		out = JSON.parse_string(str(JavaScriptBridge.eval("ArrowCoreWeb.customRefill(%s)" % JSON.stringify(json), true)))
+	return out if out is Array else []
