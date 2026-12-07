@@ -173,6 +173,17 @@ func total_medals() -> int:
 	return n
 
 
+## Medals in a saved Academy dictionary (for avatar unlocks without an Academy node).
+static func medals_in(p) -> int:
+	var n := 0
+	if p is Dictionary and p.get("skills") is Dictionary:
+		for k in p["skills"]:
+			var e = p["skills"][k]
+			if e is Dictionary:
+				n += int(e.get("medal", 0))
+	return n
+
+
 func rank_name() -> String:
 	var name := ""
 	for r in RANKS:

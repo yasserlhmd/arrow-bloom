@@ -30,10 +30,10 @@ func run(main) -> int:
 	main._buy_product("coins_s")
 	f += check(Save.coins() - c1 == 500, "second purchase is not doubled")
 	# Starter pack grants hints, no ads and its theme.
-	Save.data["no_ads"] = false
+	Entitlements.revoke("no_ads")
 	var h0 := Save.hints()
 	main._buy_product("starter")
-	f += check(Save.hints() == h0 + 5 and Save.data.get("no_ads", false) and "ocean" in Save.data.get("owned_themes", []), "starter pack grants")
+	f += check(Save.hints() == h0 + 5 and Entitlements.has("no_ads") and "ocean" in Save.data.get("owned_themes", []), "starter pack grants")
 	# Coin shop item.
 	Save.add_coins(500)
 	var h1 := Save.hints()
@@ -42,15 +42,16 @@ func run(main) -> int:
 	# Short ads: never with Remove Ads; due on level 15 otherwise.
 	main.mode = "level"
 	main.level_no = 15
-	main._last_interstitial = -1000000
-	Save.data["no_ads"] = true
+	Ads.reset_clock()
+	Entitlements.grant("no_ads")
 	f += check(not main._interstitial_due(16), "no short ads with Remove Ads")
-	Save.data["no_ads"] = false
+	Entitlements.revoke("no_ads")
 	f += check(main._interstitial_due(16), "short ad due on level 15")
-	main._last_interstitial = Time.get_ticks_msec()
+	f += check(not Ads.interstitial_due(15, "level", true), "no short ad after a loss")
+	Ads._last_interstitial_ms = Time.get_ticks_msec()
 	f += check(not main._interstitial_due(16), "short ads keep their gap")
 	main.level_no = 16
-	main._last_interstitial = -1000000
+	Ads.reset_clock()
 	f += check(not main._interstitial_due(17), "short ads only every 3 levels")
 	main.overlay.visible = false
 	Save.data = saved

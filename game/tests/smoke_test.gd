@@ -53,6 +53,7 @@ func run(main) -> void:
 	failures += await _replays(main)
 	failures += await _academy(main)
 	failures += await _economy(main)
+	failures += await _monet(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
 	failures += await _hall(main)
@@ -255,6 +256,14 @@ func _economy(main) -> int:
 	var t = load("res://tests/economy_test.gd").new()
 	add_child(t)
 	var n: int = t.run(main)
+	t.queue_free()
+	return n
+
+
+func _monet(main) -> int:
+	var t = load("res://tests/monet_test.gd").new()
+	add_child(t)
+	var n: int = await t.run(main)
 	t.queue_free()
 	return n
 

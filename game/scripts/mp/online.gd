@@ -71,16 +71,13 @@ func my_id() -> String:
 
 func my_name() -> String:
 	var n := str(Save.data.get("mp_name", ""))
-	if n == "":
-		n = tr("Player %d") % (randi() % 900 + 100)
-		Save.data["mp_name"] = n
-		Save.save()
+	if n == "" or n.begins_with("Player "):
+		return Profile.display_name()
 	return n
 
 
 func set_my_name(n: String) -> void:
-	Save.data["mp_name"] = clean_name(n)
-	Save.save()
+	Profile.set_custom_name(clean_name(n))
 	if up:
 		_announce()
 

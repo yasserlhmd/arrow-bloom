@@ -9,7 +9,6 @@ const IDLE_HINT_SECONDS := 9.0
 var MAGNET_PRICE: int = Balance.i("prices.magnet", 120)
 var XRAY_PRICE: int = Balance.i("prices.xray", 60)
 var AD_COINS: int = Balance.i("rewards.rewarded_ad", 50)
-var _last_interstitial := -1000000
 
 var level_no := 1
 var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
@@ -127,7 +126,7 @@ func _ready() -> void:
 			open_online.call_deferred()
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--profile-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -141,6 +140,10 @@ func _ready() -> void:
 		var mt = load("res://tests/mp_test.gd").new()
 		add_child(mt)
 		mt.run(self, args)
+	if "--profile-shots" in args:
+		var psh = load("res://tests/profile_shots.gd").new()
+		add_child(psh)
+		psh.run(self, args[args.find("--profile-shots") + 1])
 	if "--academy-shots" in args:
 		var ash = load("res://tests/academy_shots.gd").new()
 		add_child(ash)
@@ -262,6 +265,9 @@ var online_screen: Control = null
 
 func open_online() -> void:
 	if online_screen:
+		return
+	if not Profile._p().get("social_asked", false) and not Profile.has_custom():
+		Profile.social_moment(self, open_online)
 		return
 	_show(null)
 	online_screen = load("res://scripts/mp/party_screen.gd").new()
@@ -926,6 +932,19 @@ const COLUMN := 820.0
 const HOME_WIDE := 1700.0
 
 
+var home_profile: Button = null
+
+
+func _refresh_profile_button() -> void:
+	if not home_profile:
+		return
+	for c in home_profile.get_children():
+		c.queue_free()
+	var av := Profile.AvatarView.new(Profile.avatar(), 50)
+	home_profile.add_child(av)
+	UiKit.center_in_parent(av)
+
+
 func _build_home() -> void:
 	home = Control.new()
 	home.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -953,6 +972,11 @@ func _build_home() -> void:
 	top.add_child(sp)
 	home_coin = _pill("coin", _open_shop)
 	top.add_child(home_coin[0])
+	home_profile = _button("", func(): Profile.open(self), 24)
+	home_profile.custom_minimum_size = Vector2(64, 64)
+	home_profile.tooltip_text = tr("Your profile")
+	top.add_child(home_profile)
+	_refresh_profile_button()
 	top.add_child(_sound_button())
 	var gear := _button("", _open_settings, 24)
 	gear.custom_minimum_size = Vector2(64, 64)
@@ -1111,6 +1135,9 @@ func _greeting() -> String:
 
 
 func _refresh_home() -> void:
+	_refresh_profile_button()
+	if _trained() and not overlay.visible and Profile.help_card_due():
+		Profile.open_help_card.call_deferred(self)
 	if home_academy_dot:
 		home_academy_dot.visible = academy.has_news() and _trained()
 	var n := mini(int(Save.data["level"]), LevelSource.count())
@@ -1412,10 +1439,13 @@ func _refresh_shop() -> void:
 	_shop_section(tr("Free"))
 	var gift := _gift_ready()
 	_shop_card("gift", tr("Daily gift"), tr("%d coins, once a day.") % GIFT_COINS, tr("Claim") if gift else tr("Tomorrow"), _claim_gift, false, gift)
-	_shop_card("play", tr("Watch a video"), tr("%d coins for a short ad (placeholder).") % AD_COINS, "+%d" % AD_COINS, func(): _fake_ad(func():
-		Save.add_coins(AD_COINS)
-		Sfx.play("coin")
-		_refresh_shop()), false)
+	if Entitlements.rewarded_allowed():
+		var vid_left := Ads.rewarded_available()
+		_shop_card("play", tr("Watch a video"), tr("%d coins for a short ad (placeholder).") % AD_COINS, "+%d" % AD_COINS if vid_left else tr("Tomorrow"), func(): Ads.show_rewarded(self, "shop", func():
+			Save.next_reason = "rewarded_ad"
+			Save.add_coins(AD_COINS)
+			Sfx.play("coin")
+			_refresh_shop()), false, vid_left)
 	_shop_section(tr("Boosters"))
 	for it in Balance.list("shop_items"):
 		var have := ""
@@ -1452,7 +1482,7 @@ func _refresh_shop() -> void:
 		elif pid == "starter" and not pid in bought and level_no >= int(pr.get("show_after_level", 0)):
 			_shop_card("coin", tr("Starter pack"), tr("%s coins, %d hints, a theme and no ads.") % [_thousands(int(g.get("coins", 0))), int(g.get("hints", 0))],
 				Balance.price_text(pid), func(): _buy_product(pid))
-	var no_ads: bool = Save.data.get("no_ads", false)
+	var no_ads: bool = Entitlements.has("no_ads")
 	_shop_card("noads", tr("Remove ads"), tr("No more ads between levels.") if not no_ads else tr("Ads are off."),
 		Balance.price_text("remove_ads") if not no_ads else tr("Done"), func(): _buy_product("remove_ads"), false, not no_ads)
 
@@ -1470,34 +1500,26 @@ static func _thousands(n: int) -> String:
 	return t + out
 
 
-## Test-build purchase: applies a product's grants from balance.json. The real
-## store adapter (step A6) calls this same function after a verified receipt.
+## Buys a product through the Store plug (stub provider in Phase A). Children
+## answer a parent check first.
 func _buy_product(pid: String) -> void:
-	var pr := Balance.product(pid)
-	if pr.is_empty():
+	if not Store.can_buy():
+		_toast(tr("Purchases are off in this edition"))
 		return
-	var g: Dictionary = pr.get("grants", {})
-	var bought: Array = Save.data.get("bought", [])
-	var coins := int(g.get("coins", 0))
-	if bought.is_empty() and pr.get("kind", "") == "consumable":
-		coins = int(round(coins * Balance.f("first_purchase_bonus", 1.0)))
-	Save.next_reason = "purchase"
-	if g.has("hints"):
-		Save.data["hints"] = Save.hints() + int(g["hints"])
-	if g.get("no_ads", false):
-		Save.data["no_ads"] = true
-	if g.has("theme"):
-		var owned: Array = Save.data.get("owned_themes", [])
-		if not str(g["theme"]) in owned:
-			owned.append(str(g["theme"]))
-		Save.data["owned_themes"] = owned
-	bought.append(pid)
-	Save.data["bought"] = bought
-	if coins > 0:
-		Save.add_coins(coins)
-	Save.save()
-	Analytics.track("purchase_stub", {"item": pid, "usd": Balance.price_usd(pid)})
-	_bought(tr("+%s coins (test only)") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added (test only)") % tr(str(pr["title"])))
+	if Privacy.is_child():
+		Privacy.parent_gate(self, func(): _buy_product_now(pid))
+		return
+	_buy_product_now(pid)
+
+
+func _buy_product_now(pid: String) -> void:
+	var pr := Balance.product(pid)
+	Store.buy(pid, func(ok: bool, coins: int):
+		if not ok:
+			_toast(tr("The purchase didn't go through"))
+			return
+		var g: Dictionary = pr.get("grants", {})
+		_bought(tr("+%s coins (test only)") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added (test only)") % tr(str(pr["title"]))))
 
 
 func _bought(msg: String) -> void:
@@ -2276,26 +2298,14 @@ func _next_level() -> void:
 		])
 		return
 	if _interstitial_due(n):
-		_last_interstitial = Time.get_ticks_msec()
-		Analytics.track("ad_interstitial", {"level": str(level_no)})
-		_panel(tr("Ad placeholder"), tr("An interstitial ad shows here in the real build. Remove Ads in the shop turns these off."), -1, "", [
-			["Continue", func(): _start_level(n), Color("#FF7A3D")],
-		])
+		Ads.show_interstitial(self, level_no, func(): _start_level(n))
 		return
 	_start_level(n)
 
 
-## Short ads between levels follow the rules in balance.json ("ads"): from
-## level N, every K levels, at least S seconds apart, never with Remove Ads.
-func _interstitial_due(next_level: int) -> bool:
-	if Save.data.get("no_ads", false) or mode != "level":
-		return false
-	var first := Balance.i("ads.interstitial_first_level", 15)
-	var every := maxi(1, Balance.i("ads.interstitial_every_levels", 3))
-	if level_no < first or level_no % every != 0:
-		return false
-	var gap_ms := Balance.i("ads.interstitial_min_seconds", 180) * 1000
-	return Time.get_ticks_msec() - _last_interstitial >= gap_ms or _last_interstitial < 0
+## Short ads between levels: the rules live in the Ads plug (monet/ads.gd).
+func _interstitial_due(_next_level: int) -> bool:
+	return Ads.interstitial_due(level_no, mode)
 
 
 func _restart() -> void:
@@ -2784,6 +2794,8 @@ func _open_settings() -> void:
 		overlay.visible = false
 		_toast(tr("The tour starts in your next level")), 26)
 	box.add_child(replay)
+	box.add_child(_button(tr("Your profile"), func(): Profile.open(self), 26))
+	box.add_child(_button(tr("Privacy"), func(): Privacy.open_settings(self), 26))
 	if Backend.enabled():
 		box.add_child(_button(tr("Cloud save"), _open_cloud, 26))
 	var reset := _button(tr("Reset all progress"), func():
@@ -3227,22 +3239,41 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 func _pop_panel(p) -> void:
 	if not is_instance_valid(p):
 		return
+	# Wrapped labels can report a tall size before the card has its width.
+	if p.size.y > p.get_combined_minimum_size().y + 1:
+		p.reset_size()
+		p.position = ((p.get_parent_area_size() - p.size) / 2).floor()
 	var k := minf(1.0, (Layout.size.y - 40.0) / maxf(1.0, p.size.y))
 	p.pivot_offset = p.size / 2
 	p.scale = Vector2(0.85, 0.85) * k
 	create_tween().tween_property(p, "scale", Vector2(k, k), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Stub for a rewarded ad (AppLovin MAX comes later).
-func _fake_ad(reward: Callable) -> void:
-	_panel(tr("Ad placeholder"), tr("A rewarded video plays here in the real build."), -1, "", [
-		[tr("Finish ad"), func():
-			overlay.visible = false
-			reward.call(), Color("#22A06B")],
-	])
+## Rewarded ads go through the Ads plug (daily cap, editions, age check).
+func _fake_ad(reward: Callable, placement := "game") -> void:
+	Ads.show_rewarded(self, placement, reward)
+
+
+## Placeholder the stub ad provider shows in place of a real ad.
+func _stub_ad(rewarded: bool, done: Callable) -> void:
+	if rewarded:
+		_panel(tr("Ad placeholder"), tr("A rewarded video plays here in the real build."), -1, "", [
+			[tr("Finish ad"), func():
+				overlay.visible = false
+				done.call(), Color("#22A06B")],
+		])
+	else:
+		_panel(tr("Ad placeholder"), tr("An interstitial ad shows here in the real build. Remove Ads in the shop turns these off."), -1, "", [
+			[tr("Continue"), func():
+				overlay.visible = false
+				done.call(), Color("#FF7A3D")],
+		])
 
 
 func _offer_ad(title: String, body: String, reward: Callable) -> void:
+	if not Ads.rewarded_available():
+		_panel(title, tr("Earn coins by winning levels and the daily puzzle."), -1, "", [[tr("OK"), func(): overlay.visible = false, null]])
+		return
 	_panel(title, body, -1, "", [
 		[tr("Watch ad"), func(): _fake_ad(reward), Color("#22A06B")],
 		[tr("Not now"), func(): overlay.visible = false, null],
