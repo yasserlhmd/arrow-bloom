@@ -33,7 +33,7 @@ from level 30; the key always leaves in an earlier wave, so boards stay solvable
 
 ## Play with friends (online)
 
-Home > Online opens a party. Friends are added from **Nearby** (players on
+Home > Play with friends opens a party. Friends are added from **Nearby** (players on
 the same Wi-Fi who have the screen open) or from people you just played
 with; both sides accept. Online friends get an in-game invite pop-up. The
 host picks a mode and switches bots on or off:
