@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.10.2",
+  "date": "2026-12-07",
+  "notes": [
+   "Music is back: it was playing far too quietly to hear on a phone.",
+   "Smoother pinch-zoom: the board stays under your fingers, never jumps, and glides after a flick.",
+   "Zooming or dragging past the edge now stretches and springs back."
+  ]
+ },
+ {
   "version": "0.10.1",
   "date": "2026-12-07",
   "notes": [
