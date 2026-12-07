@@ -105,9 +105,10 @@ func run(main, out: String, live: bool) -> void:
 		main.online_screen.queue_free()
 		main.online_screen = null
 	main._show(main.home)
-	if main.has_method("open_academy"):
-		main.open_academy()
-		await _snap(main, "15-academy", 1.0)
+	main.academy.open()
+	await _snap(main, "15-academy", 1.0)
+	main.academy.open_lesson("dir")
+	await _snap(main, "16-academy-lesson", 1.5)
 	get_tree().quit()
 
 

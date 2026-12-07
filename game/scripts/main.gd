@@ -1702,6 +1702,7 @@ func _layout_home() -> void:
 	home_body.vertical = not w
 	home_body.add_theme_constant_override("separation", 60 if w else 20)
 	home_right.size_flags_vertical = Control.SIZE_FILL if w else Control.SIZE_SHRINK_END
+	home_right.size_flags_stretch_ratio = 1.35 if w else 1.0   # room for the mode buttons
 	var vs := Layout.size
 	# Side by side the home needs about half the height, so draw it larger
 	# to fill a wide screen instead of leaving it empty. If it doesn't fit
