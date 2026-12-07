@@ -108,6 +108,16 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				ci.draw_line(c + Vector2(cos(a), sin(a)) * r * 0.45, c + Vector2(cos(a), sin(a)) * r * 0.85, col, r * 0.28)
 			ci.draw_circle(c, r * 0.58, col)
 			ci.draw_circle(c, r * 0.24, Color(0, 0, 0, 0.35))
+		"sound", "mute":
+			# Speaker body and cone.
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.8, -r * 0.28), Vector2(r * 0.4, r * 0.56)), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.45, -r * 0.28), c + Vector2(r * 0.05, -r * 0.7), c + Vector2(r * 0.05, r * 0.7), c + Vector2(-r * 0.45, r * 0.28)]), col)
+			if kind == "sound":
+				ci.draw_arc(c + Vector2(r * 0.1, 0), r * 0.38, -PI / 3.5, PI / 3.5, 10, col, w, true)
+				ci.draw_arc(c + Vector2(r * 0.1, 0), r * 0.68, -PI / 3.5, PI / 3.5, 12, col, w, true)
+			else:
+				ci.draw_line(c + Vector2(r * 0.3, -r * 0.3), c + Vector2(r * 0.85, r * 0.3), col, w * 1.1)
+				ci.draw_line(c + Vector2(r * 0.3, r * 0.3), c + Vector2(r * 0.85, -r * 0.3), col, w * 1.1)
 		"pause":
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.55), Vector2(r * 0.3, r * 1.1)), col)
 			ci.draw_rect(Rect2(c + Vector2(r * 0.15, -r * 0.55), Vector2(r * 0.3, r * 1.1)), col)

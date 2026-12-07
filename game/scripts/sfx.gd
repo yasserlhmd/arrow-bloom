@@ -50,6 +50,12 @@ var sound_volume := 1.0:
 		sound_volume = clampf(v, 0.0, 1.0)
 		_store("sound_volume", sound_volume)
 		_apply_volumes()
+## One-tap mute for everything (the speaker icon). Off by default.
+var muted := false:
+	set(v):
+		muted = v
+		_store("muted", v)
+		AudioServer.set_bus_mute(0, v)
 var reduced_motion := false:
 	set(v):
 		reduced_motion = v
@@ -68,8 +74,13 @@ func _ready() -> void:
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
+	# Sound starts on. A volume saved at 0 by mistake comes back audible.
 	music_volume = float(s.get("music_volume", 0.8))
 	sound_volume = float(s.get("sound_volume", 1.0))
+	if music_volume <= 0.01 and sound_volume <= 0.01:
+		music_volume = 0.8
+		sound_volume = 1.0
+	muted = bool(s.get("muted", false))
 
 	# Wooden marimba-like pluck: the escape note. Pitched per ladder step.
 	_streams["pop"] = _bell(523.25, 0.32, 0.42, [1.0, 0.0, 0.0, 0.42, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12], 9.0)
