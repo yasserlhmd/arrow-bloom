@@ -1,10 +1,19 @@
 [
  {
+  "version": "0.10.5",
+  "date": "2026-12-07",
+  "notes": [
+   "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.",
+   "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm.",
+   "Fixed: the win screen could get stuck without a result card, and Settings could show up tiny."
+  ]
+ },
+ {
   "version": "0.10.4",
   "date": "2026-12-07",
   "notes": [
-   "A new win moment: the last arrow rings out, colour blooms across the board and the result card arrives step by step.",
-   "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm."
+   "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
+   "Turn surprise drops off any time in Pause or Settings."
   ]
  },
  {
