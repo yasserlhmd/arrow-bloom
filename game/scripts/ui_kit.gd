@@ -279,6 +279,28 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_arc(c, r * 0.6, -PI * 0.35, PI * 1.45, 24, col, w * 1.1, true)
 			var tip := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * r * 0.6
 			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(r * 0.3, -r * 0.05), tip + Vector2(-r * 0.15, -r * 0.35), tip + Vector2(-r * 0.05, r * 0.25)]), col)
+		"erase":
+			ci.draw_line(c + Vector2(-r * 0.55, -r * 0.55), c + Vector2(r * 0.55, r * 0.55), col, w * 1.3)
+			ci.draw_line(c + Vector2(r * 0.55, -r * 0.55), c + Vector2(-r * 0.55, r * 0.55), col, w * 1.3)
+		"undo":
+			ci.draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.5, -PI * 0.5, PI * 0.6, 18, col, w * 1.1, true)
+			ci.draw_line(c + Vector2(r * 0.1, -r * 0.4), c + Vector2(-r * 0.45, -r * 0.4), col, w * 1.1)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.4), c + Vector2(-r * 0.35, -r * 0.72), c + Vector2(-r * 0.35, -r * 0.08)]), col)
+		"share":
+			var nodes := [c + Vector2(r * 0.5, -r * 0.55), c + Vector2(-r * 0.5, 0), c + Vector2(r * 0.5, r * 0.55)]
+			ci.draw_line(nodes[0], nodes[1], col, w)
+			ci.draw_line(nodes[1], nodes[2], col, w)
+			for n in nodes:
+				ci.draw_circle(n, r * 0.24, col)
+		"pencil":
+			var a := c + Vector2(r * 0.6, -r * 0.6)
+			var b := c + Vector2(-r * 0.45, r * 0.45)
+			ci.draw_line(a, b, col, r * 0.36)
+			ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-r * 0.18, -r * 0.18), b + Vector2(r * 0.18, r * 0.18), c + Vector2(-r * 0.75, r * 0.75)]), col)
+		"inbox":
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.1), Vector2(r * 1.5, r * 0.8)), col)
+			ci.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(0, r * 0.15), col, w * 1.1)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.35), c + Vector2(-r * 0.32, 0), c + Vector2(r * 0.32, 0)]), col)
 		"target":
 			ci.draw_arc(c, r * 0.75, 0, TAU, 28, col, w, true)
 			ci.draw_arc(c, r * 0.42, 0, TAU, 20, col, w, true)

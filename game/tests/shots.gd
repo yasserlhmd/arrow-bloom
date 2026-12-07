@@ -121,3 +121,41 @@ func demo(main) -> void:
 			await get_tree().create_timer(0.32).timeout
 		await get_tree().create_timer(2.6).timeout
 	get_tree().quit()
+
+
+## Free run setup, Infinite play, the editor and its share panel.
+##   godot --path game -- --shots-free /tmp/free
+func free_run(main, out: String) -> void:
+	dir = out
+	DirAccess.make_dir_recursive_absolute(dir)
+	Save.data["level"] = 20
+	Save.data["trained"] = true
+	await get_tree().process_frame
+	main._show(main.home)
+	await _snap(main, "f1-home", 1.0)
+	var fr: FreeRun = main.free_run
+	fr.settings.merge({"width": 8, "height": 10, "arrows": 22, "two_way": true, "lock": true, "coin": false, "chain": true, "difficulty": 2, "infinite": true}, true)
+	fr.open()
+	await _snap(main, "f2-setup")
+	fr.start(true)
+	await get_tree().create_timer(1.6).timeout
+	for k in 6:
+		var h: int = main.board.state.best_hint()
+		main.board._tap(h)
+		await get_tree().create_timer(0.25).timeout
+	await _snap(main, "f3-infinite", 0.35)
+	fr.open_editor()
+	var ed: BoardEditor = fr.editor
+	ed.w = 7
+	ed.h = 8
+	ed.autofill()
+	ed.tool = "erase"
+	ed.tap_cell(Vector2i(3, 3))
+	ed.tool = "draw"
+	ed.add_path([Vector2i(0, 7), Vector2i(1, 7)])
+	await _snap(main, "f4-editor")
+	ed.beaten(ed.level())
+	ed._changed()
+	ed.share()
+	await _snap(main, "f5-share", 0.5)
+	get_tree().quit()

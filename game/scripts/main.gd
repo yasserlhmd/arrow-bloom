@@ -90,9 +90,11 @@ func _ready() -> void:
 			_start_level(clampi(int(h.substr(7)), 1, LevelSource.count()))
 		elif h == "#daily":
 			_start_daily.call_deferred()
+		elif h.begins_with(BoardCode.LINK_PREFIX):
+			(func(): BoardEditor.open_code(self, free_run, h)).call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
-	if not jump and not ("--smoke" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
+	if not jump and not ("--smoke" in args or "--shots" in args or "--shots-free" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
 	if "--render-splash" in args:
 		var r = load("res://tests/render_assets.gd").new()
@@ -102,6 +104,10 @@ func _ready() -> void:
 		var t2 = load("res://tests/shots.gd").new()
 		add_child(t2)
 		t2.run(self, args[args.find("--shots") + 1] if args.size() > args.find("--shots") + 1 else "/tmp/shots")
+	if "--shots-free" in args:
+		var t4 = load("res://tests/shots.gd").new()
+		add_child(t4)
+		t4.free_run(self, args[args.find("--shots-free") + 1])
 	if "--demo" in args:
 		var t3 = load("res://tests/shots.gd").new()
 		add_child(t3)

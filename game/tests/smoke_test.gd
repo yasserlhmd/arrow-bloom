@@ -51,6 +51,7 @@ func run(main) -> void:
 	failures += await _round7(main)
 	failures += await _round8(main)
 	failures += await _free_run(main)
+	failures += await _editor(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -322,3 +323,128 @@ func _free_run(main) -> int:
 	Save.save()
 	print("free run ok: infinite spawns ", spawns, " all blocked")
 	return f
+
+
+## Level editor: draw, loop detection, codes, beat-before-share, friend boards.
+func _editor(main) -> int:
+	var f := 0
+	var saved: Dictionary = Save.data.duplicate(true)
+	var fr: FreeRun = main.free_run
+	fr.open_editor()
+	var ed: BoardEditor = fr.editor
+	ed.clear()
+	ed.w = 6
+	ed.h = 6
+	# Two arrows facing each other can never leave.
+	ed.add_path([Vector2i(0, 0), Vector2i(1, 0)])
+	ed.add_path([Vector2i(3, 0), Vector2i(2, 0)])
+	if ed.result["ok"] or ed.result["stuck"].size() != 2 or not ed.share_btn.disabled:
+		f += 1
+		print("FAIL editor loop not caught ", ed.result)
+	# Flip one: now both can leave.
+	ed.tool = "flip"
+	ed.tap_cell(Vector2i(3, 0))
+	if not ed.result["ok"]:
+		f += 1
+		print("FAIL editor flip ", ed.arrows)
+	# An arrow pointing into its own body is refused.
+	var n := ed.arrows.size()
+	ed.add_path([Vector2i(0, 3), Vector2i(0, 2), Vector2i(1, 2), Vector2i(1, 3), Vector2i(1, 4), Vector2i(0, 4)])
+	if ed.arrows.size() != n + 1:
+		f += 1
+		print("FAIL editor path ")
+	ed.add_path([Vector2i(3, 3), Vector2i(4, 3), Vector2i(4, 4), Vector2i(3, 4)])
+	if ed.arrows.size() != n + 2:
+		f += 1
+		print("FAIL editor U-turn arrow")
+	ed.add_path([Vector2i(5, 1), Vector2i(5, 2), Vector2i(4, 2), Vector2i(4, 1), Vector2i(3, 1), Vector2i(3, 2)])
+	# One-cell arrow, turned; type and lock tools; undo.
+	ed.tool = "draw"
+	ed.tap_cell(Vector2i(5, 5))
+	ed.tap_cell(Vector2i(5, 5))
+	var one: Dictionary = ed.arrows[ed._occupant(Vector2i(5, 5))]
+	if one["dir"] != "Down":
+		f += 1
+		print("FAIL editor turn ", one)
+	ed.tool = "type"
+	ed.tap_cell(Vector2i(0, 0))
+	ed.tool = "lock"
+	ed.tap_cell(Vector2i(5, 5))
+	ed.tap_cell(Vector2i(3, 0))
+	if ed.arrows[ed._occupant(Vector2i(5, 5))].get("key", null) == null:
+		f += 1
+		print("FAIL editor lock")
+	var before := JSON.stringify(_norm(ed.arrows))
+	ed.tool = "erase"
+	ed.tap_cell(Vector2i(3, 0))
+	if ed.arrows[ed._occupant(Vector2i(5, 5))].get("key", null) != null:
+		f += 1
+		print("FAIL erasing the key should drop the lock")
+	ed.undo()
+	if JSON.stringify(_norm(ed.arrows)) != before:
+		f += 1
+		print("FAIL editor undo")
+	# Codes round-trip exactly, including every arrow type, and damage is caught.
+	var lvls := [ed.level()]
+	if FreeRun.available():
+		fr.settings.merge({"two_way": true, "chain": true, "coin": true, "lock": true, "width": 12, "height": 14}, true)
+		var p := fr.params()
+		p["arrows"] = 60
+		lvls.append(LevelSource.custom_board(p))
+	for l in lvls:
+		var code := BoardCode.encode(l)
+		var back := BoardCode.decode("Try this: " + main.SHARE_URL + BoardCode.LINK_PREFIX + code)
+		if back.is_empty() or JSON.stringify(_norm(back["arrows"])) != JSON.stringify(_norm(l["arrows"])):
+			f += 1
+			print("FAIL board code round trip ", code)
+		var bad := code.substr(0, 10) + ("A" if code[10] != "A" else "B") + code.substr(11)
+		if not BoardCode.decode(bad).is_empty():
+			f += 1
+			print("FAIL damaged code accepted")
+	# Share only after the creator beats it.
+	ed._changed()
+	if not ed.result["ok"] or not ed.share_btn.disabled:
+		f += 1
+		print("FAIL share should wait for a win ", ed.result)
+	ed.test_play()
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	var guard := 0
+	while s.remaining > 0 and guard < 200:
+		guard += 1
+		var h := s.best_hint()
+		if h < 0:
+			break
+		b.anims.erase(h)
+		b._tap(h)
+	await get_tree().create_timer(1.6).timeout
+	if s.remaining != 0 or ed.beaten_code != BoardCode.encode(ed.level()):
+		f += 1
+		print("FAIL test play win not recorded")
+	main.overlay.visible = false
+	fr.open_editor()
+	if ed.share_btn.disabled:
+		f += 1
+		print("FAIL share still locked after beating it")
+	ed.share()
+	main.overlay.visible = false
+	# A friend opens the code and plays the same board.
+	if not BoardEditor.open_code(main, fr, BoardCode.encode(ed.level())) or main.board.state.arrows.size() != ed.arrows.size():
+		f += 1
+		print("FAIL friend board")
+	if BoardEditor.open_code(main, fr, "nonsense"):
+		f += 1
+		print("FAIL nonsense code opened")
+	main.overlay.visible = false
+	main._show(main.home)
+	Save.data = saved
+	Save.save()
+	print("editor ok")
+	return f
+
+
+func _norm(arrows: Array) -> Array:
+	var out := []
+	for a in arrows:
+		out.append(FreeRun._clean(a))
+	return out

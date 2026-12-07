@@ -31,6 +31,7 @@ const SPAWN_DELAY := 0.3
 
 var main: Node            # main.gd
 var screen: Control
+var _coin: Array          # header coin pill
 var settings := DEFAULTS.duplicate()
 
 # The run in play.
@@ -40,6 +41,10 @@ var mistakes := 0
 var hints := 0
 var owed := 0              # refills the board had no room for yet
 var finish_btn: Button
+var editor: BoardEditor
+## A fixed board (from the editor or a friend) instead of generated settings.
+var fixed := {}
+var from_editor := false
 var _value_labels := {}   # setting -> Label
 var _summary: Label
 
@@ -62,11 +67,11 @@ static func max_arrows(w: int, h: int) -> int:
 
 
 func infinite() -> bool:
-	return bool(settings["infinite"])
+	return bool(settings["infinite"]) and fixed.is_empty()
 
 
 func has_hearts() -> bool:
-	return bool(settings["hearts"])
+	return bool(settings["hearts"]) and fixed.is_empty()
 
 
 func save_settings() -> void:
@@ -109,6 +114,7 @@ func open() -> void:
 	main.add_child(screen)
 	main.move_child(screen, main.play.get_index() + 1)
 	main._show(screen)
+	main._fit_pill.call_deferred(_coin)
 
 
 func _build() -> Control:
@@ -127,7 +133,7 @@ func _build() -> Control:
 	var hdr: Array = main._header("Free run", func(): main._show(main.home))
 	v.add_child(hdr[0])
 	hdr[1][1].text = str(Save.coins())
-	main._fit_pill(hdr[1])
+	_coin = hdr[1]
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -171,6 +177,11 @@ func _build() -> Control:
 	_summary.modulate.a = 0.75
 	body.add_child(_summary)
 
+	var own := HBoxContainer.new()
+	own.add_theme_constant_override("separation", 14)
+	v.add_child(own)
+	own.add_child(icon_button("pencil", "Design a board", open_editor, null, 24))
+	own.add_child(icon_button("inbox", "Friend's board", func(): BoardEditor.ask_code(main, self), null, 24))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
@@ -193,6 +204,8 @@ func _section(parent: Control, icon: String, text: String) -> void:
 	h.add_child(ic)
 	var l: Label = main._label(text, 28)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	parent.add_child(h)
 
@@ -249,6 +262,7 @@ func _stepper(key: String, icon: String, text: String, lo: int, hi: int) -> Cont
 	row.add_child(ic)
 	var l: Label = main._label(text, 26)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
 	var step := func(d: int):
@@ -341,11 +355,35 @@ func _surprise() -> void:
 	open()
 
 
+func open_editor() -> void:
+	if not editor:
+		editor = BoardEditor.new(main, self)
+	editor.open()
+
+
 # ---------------------------------------------------------------- the run
+
+## Plays a fixed board: a test from the editor or a friend's shared board.
+func play_board(l: Dictionary, title_text: String, test := false) -> void:
+	fixed = l.duplicate(true)
+	from_editor = test
+	cleared = 0
+	mistakes = 0
+	hints = 0
+	owed = 0
+	main.mode = "free"
+	main.overlay.visible = false
+	main._start_board(l.duplicate(true), title_text)
+
 
 ## Builds a board from the settings and starts it. new_seed = false replays
 ## the same board (Restart).
 func start(new_seed := true) -> void:
+	if not fixed.is_empty() and not new_seed:
+		play_board(fixed, main.title_label.text, from_editor)
+		return
+	fixed = {}
+	from_editor = false
 	if not available():
 		main._toast("Free run needs the live puzzle engine, which isn't loaded here")
 		return
@@ -371,6 +409,9 @@ func setup_play() -> void:
 		finish_btn.custom_minimum_size.y = 0
 		main.restart_btn.get_parent().add_child(finish_btn)
 	finish_btn.visible = infinite()
+	if not fixed.is_empty():
+		main.coach.text = "Your board: clear every arrow to prove it can be beaten." if from_editor else "A board made by a friend. Clear every arrow."
+		return
 	main.coach.text = ("Infinite: each arrow you clear brings a new blocked one. Tap Finish to end the run." if infinite()
 		else "Free run: clear the board. Hints are free here.")
 
@@ -459,6 +500,20 @@ func finish(out_of_hearts := false) -> void:
 	Analytics.track("free_run_end", {"cleared": cleared, "mistakes": mistakes, "infinite": infinite(), "time": main.elapsed})
 	if not out_of_hearts and not infinite():
 		Sfx.play("win")
+	if not fixed.is_empty():
+		var won := not out_of_hearts and b.state.remaining == 0
+		if from_editor and won and editor:
+			editor.beaten(fixed)
+		var again := func(): play_board(fixed, main.title_label.text, from_editor)
+		var buttons := [["Play again", again, UiKit.CORAL, "restart"]]
+		if from_editor:
+			buttons.insert(0, ["Back to editor", open_editor, UiKit.CORAL if won else null, "pencil"])
+			buttons[1][2] = null
+			if won:
+				msg += "\nYou beat your own board, so you can share it now."
+		buttons.append(["Home", func(): main._show(main.home), null, "home"])
+		main._panel(title_text, msg, stars, extra, buttons)
+		return
 	main._panel(title_text, msg, stars, extra, [
 		["Play again", func(): start(true), UiKit.CORAL, "restart"],
 		["Change settings", open, null, "custom"],
