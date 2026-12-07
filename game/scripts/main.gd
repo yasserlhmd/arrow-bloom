@@ -53,6 +53,7 @@ var ui_theme := Theme.new()
 
 
 func _ready() -> void:
+	get_tree().node_added.connect(_touch_scroll_fix)
 	pal = Palette.get_theme(Save.data.get("theme", "dark" if Save.data.get("dark", false) else "light"))
 	bg = ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -225,7 +226,7 @@ func _toast(text: String) -> void:
 	toast.reset_size()
 	var lift := 330.0
 	if play.visible:
-		lift = 440.0 if coach.visible else 340.0
+		lift = 380.0 if coach.visible else 270.0
 	toast.position = Vector2((size.x - toast.size.x) / 2, size.y - lift)
 	var tw := create_tween()
 	tw.tween_property(toast, "modulate:a", 1.0, 0.15)
@@ -234,6 +235,47 @@ func _toast(text: String) -> void:
 
 
 # ---------------------------------------------------------------- training
+
+func _on_zoomed(z: float) -> void:
+	fit_btn.visible = z > 1.01
+	if mode == "training" and _gesture_lesson():
+		if train_phase == 1 and z > 1.01:
+			train_phase = 2
+			coach.text = "Drag with one finger to look around. Tap the corners button (top right) or double-tap empty space to fit it again."
+		elif train_phase == 2 and z <= 1.01:
+			train_phase = 3
+			coach.text = "That's all the gestures. Now clear the board."
+
+
+func _on_peeked(_i: int) -> void:
+	Sfx.play("tick", 1.2, -10.0)
+	Sfx.buzz(12, 0.3)
+	if mode == "training" and _gesture_lesson() and train_phase == 0:
+		train_phase = 1
+		coach.text = "That's its path, and letting go doesn't move it. Now zoom in: pinch with two fingers (or mouse wheel), or double-tap an empty spot."
+
+
+## The training board that teaches peek, zoom and fit.
+func _gesture_lesson() -> bool:
+	return bool(Training.board(train_step).get("gestures", false))
+
+
+## Lets a finger drag a list even when it lands on a button or card.
+## ScrollContainer only sees the drag if nothing under the finger stops it,
+## so controls inside any scroll area pass touches on (buttons still click,
+## and a press turns into a scroll once the finger moves).
+func _touch_scroll_fix(n: Node) -> void:
+	if not (n is Control) or n.mouse_filter != Control.MOUSE_FILTER_STOP:
+		return
+	if n is Range or n is LineEdit or n is TextEdit or n is ScrollContainer:
+		return
+	var p := n.get_parent()
+	while p:
+		if p is ScrollContainer:
+			n.mouse_filter = Control.MOUSE_FILTER_PASS
+			return
+		p = p.get_parent()
+
 
 func _start_training(step: int) -> void:
 	overlay.visible = false
@@ -281,7 +323,8 @@ func _train_escaped(ids: Array) -> void:
 				coach.text = "Last one."
 				board.tutorial_arrow = s.best_hint()
 		_:
-			coach.text = "Good. Keep going: clear the free arrows first."
+			if not _gesture_lesson() or train_phase >= 3:
+				coach.text = "Good. Keep going: clear the free arrows first."
 
 
 func _train_cleared() -> void:
@@ -289,7 +332,7 @@ func _train_cleared() -> void:
 	if train_step + 1 < Training.count():
 		get_tree().create_timer(0.9).timeout.connect(func():
 			Sfx.play("win")
-			_panel("Well done!", ["Arrows leave the way they point.", "Clear what's in the way first.", ""][train_step], 3, "", [
+			_panel("Well done!", ["Arrows leave the way they point.", "Clear what's in the way first.", "Read the board, then tap in the right order.", ""][train_step], 3, "", [
 				["Next", func(): _start_training(train_step + 1), UiKit.CORAL],
 			]))
 		return
@@ -1245,65 +1288,81 @@ func _build_play() -> void:
 	play.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(play)
 
+	# Compact header: one slim row of small round buttons with the hearts
+	# in the middle, then the level name and progress on a thin line.
+	# Everything else goes to the board.
 	var top := HBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 24
-	top.offset_right = -24
-	top.offset_top = 28
-	top.offset_bottom = 108
-	top.add_theme_constant_override("separation", 16)
+	top.offset_left = 18
+	top.offset_right = -18
+	top.offset_top = 16
+	top.offset_bottom = 76
+	top.add_theme_constant_override("separation", 10)
 	play.add_child(top)
 	var menu_btn := _button("", _pause, 26)
 	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	menu_btn.custom_minimum_size = Vector2(76, 68)
-	var pi := UiKit.Icon.new("pause", pal["button_text"], 34)
-	pi.position = Vector2(21, 17)
+	menu_btn.custom_minimum_size = Vector2(60, 56)
+	var pi := UiKit.Icon.new("pause", pal["button_text"], 30)
+	pi.position = Vector2(15, 13)
+	pi.size = Vector2(30, 30)
 	menu_btn.add_child(pi)
 	top.add_child(menu_btn)
-	help_btn = _button("?", _open_legend, 30)
+	help_btn = _button("?", _open_legend, 26)
 	help_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	help_btn.custom_minimum_size.x = 72
+	help_btn.custom_minimum_size = Vector2(56, 56)
 	top.add_child(help_btn)
-	top.add_child(_sound_button())
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(spacer)
+	var snd := _sound_button()
+	snd.custom_minimum_size = Vector2(56, 56)
+	for c in snd.get_children():
+		c.position = Vector2(12, 12)
+		c.size = Vector2(32, 32)
+	top.add_child(snd)
+
+	var mid := HBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(mid)
+	hearts_view = HeartsView.new()
+	hearts_view.main = self
+	hearts_view.compact = true
+	hearts_view.custom_minimum_size = Vector2(150, 56)
+	hearts_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid.add_child(hearts_view)
+	mistakes_label = _label("", 22)
+	mistakes_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	mistakes_label.custom_minimum_size = Vector2(150, 56)
+	mistakes_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mid.add_child(mistakes_label)
+
 	play_coin = _pill("coin", func(): _toast("Coins buy hints, boosters and themes in the shop"))
 	play_coin[0].size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	play_coin[0].custom_minimum_size.y = 56
 	coins_label = play_coin[1]
 	top.add_child(play_coin[0])
 
-	title_label = _label("", 30)
-	title_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title_label.offset_top = 118
-	title_label.offset_bottom = 162
-	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	title_label.clip_text = true
-	play.add_child(title_label)
-
-	# Hearts and the arrows-left pill share one row in the header, well
-	# away from the board, so nothing looks like a wall on the grid.
 	var status := HBoxContainer.new()
 	status.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	status.offset_top = 168
-	status.offset_bottom = 224
+	status.offset_left = 24
+	status.offset_right = -24
+	status.offset_top = 82
+	status.offset_bottom = 120
 	status.alignment = BoxContainer.ALIGNMENT_CENTER
-	status.add_theme_constant_override("separation", 26)
+	status.add_theme_constant_override("separation", 18)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play.add_child(status)
-	hearts_view = HeartsView.new()
-	hearts_view.main = self
-	hearts_view.custom_minimum_size = Vector2(220, 56)
-	hearts_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status.add_child(hearts_view)
-	mistakes_label = _label("", 26)
-	mistakes_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	mistakes_label.custom_minimum_size = Vector2(220, 56)
-	mistakes_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	status.add_child(mistakes_label)
+	title_label = _label("", 24)
+	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title_label.clip_text = true
+	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status.add_child(title_label)
 	progress_pill = UiKit.ProgressPill.new()
-	progress_pill.custom_minimum_size = Vector2(250, 44)
+	progress_pill.custom_minimum_size = Vector2(230, 34)
 	progress_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	progress_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	progress_pill.font = ui_theme.default_font
 	progress_pill.ink = _ink()
 	progress_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1311,8 +1370,8 @@ func _build_play() -> void:
 
 	board = BoardView.new()
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
-	board.offset_top = 236
-	board.offset_bottom = -250
+	board.offset_top = BOARD_TOP
+	board.offset_bottom = -BOARD_BOTTOM
 	play.add_child(board)
 	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
@@ -1325,56 +1384,57 @@ func _build_play() -> void:
 		earned += 1
 		Sfx.play("coin")
 		_refresh_hud())
+	board.zoomed.connect(_on_zoomed)
+	board.peeked.connect(_on_peeked)
 
+	# Shown only while zoomed in: one tap fits the whole board again.
+	fit_btn = _button("", func(): board.reset_zoom(), 20)
+	fit_btn.custom_minimum_size = Vector2(60, 60)
+	fit_btn.size = Vector2(60, 60)
+	fit_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	fit_btn.offset_left = -78
+	fit_btn.offset_right = -18
+	fit_btn.offset_top = BOARD_TOP + 6
+	fit_btn.offset_bottom = BOARD_TOP + 66
+	var fi := UiKit.Icon.new("fit", pal["button_text"], 32)
+	fi.position = Vector2(14, 14)
+	fi.size = Vector2(32, 32)
+	fi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fit_btn.add_child(fi)
+	fit_btn.visible = false
+	play.add_child(fit_btn)
+
+	# One tool row: restart, undo, hint and the two boosters as small
+	# icon buttons with a short caption (count or price) under each.
 	var bottom := HBoxContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_left = 40
-	bottom.offset_right = -40
-	bottom.offset_top = -140
-	bottom.offset_bottom = -40
+	bottom.offset_left = 18
+	bottom.offset_right = -18
+	bottom.offset_top = -118
+	bottom.offset_bottom = -20
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 24)
+	bottom.add_theme_constant_override("separation", 10)
 	play.add_child(bottom)
-	restart_btn = _button("Restart", _restart, 30)
-	restart_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	restart_btn = _tool("restart", "Restart", _restart)
 	bottom.add_child(restart_btn)
-	undo_btn = _button("Undo", _undo, 30)
-	undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_accent_button(undo_btn, Color("#F59E0B"))
+	undo_btn = _tool("undo", "Undo", _undo, Color("#F59E0B"))
 	undo_btn.disabled = true
 	bottom.add_child(undo_btn)
-	hint_btn = _button("Hint", _use_hint, 30)
-	hint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_accent_button(hint_btn, Color("#22A06B"))
+	hint_btn = _tool("hint", "Hint", _use_hint, Color("#22A06B"))
 	bottom.add_child(hint_btn)
-
-	# Boosters, bought with coins.
-	var boosters := HBoxContainer.new()
-	boosters.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	boosters.offset_left = 60
-	boosters.offset_right = -60
-	boosters.offset_top = -232
-	boosters.offset_bottom = -158
-	boosters.alignment = BoxContainer.ALIGNMENT_CENTER
-	boosters.add_theme_constant_override("separation", 18)
-	play.add_child(boosters)
-	magnet_btn = _button("Magnet · %d" % MAGNET_PRICE, _use_magnet, 24)
-	magnet_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_accent_button(magnet_btn, Color("#8B5CF6"))
-	boosters.add_child(magnet_btn)
-	xray_btn = _button("X-ray · %d" % XRAY_PRICE, _use_xray, 24)
-	xray_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_accent_button(xray_btn, Color("#0EA5E9"))
-	boosters.add_child(xray_btn)
-	boosters_row = boosters
+	magnet_btn = _tool("magnet", "Magnet", _use_magnet, Color("#8B5CF6"))
+	bottom.add_child(magnet_btn)
+	xray_btn = _tool("xray", "X-ray", _use_xray, Color("#0EA5E9"))
+	bottom.add_child(xray_btn)
+	tool_row = bottom
 
 	# Coach line for training and Zen, in the boosters' place.
 	coach = Label.new()
 	coach.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	coach.offset_left = 40
 	coach.offset_right = -40
-	coach.offset_top = -250
-	coach.offset_bottom = -152
+	coach.offset_top = -226
+	coach.offset_bottom = -128
 	coach.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	coach.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	coach.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1393,8 +1453,49 @@ func _build_play() -> void:
 var play_coin: Array
 var mistakes_label: Label
 var progress_pill: UiKit.ProgressPill
-var boosters_row: HBoxContainer
+var tool_row: HBoxContainer
+var fit_btn: Button
 var coach: Label
+## Board edges on the play screen. The coach line (training, Zen, free run)
+## needs a little more room at the bottom.
+const BOARD_TOP := 126.0
+const BOARD_BOTTOM := 128.0
+const BOARD_BOTTOM_COACH := 236.0
+
+
+## A compact tool button: icon on top, short caption below.
+func _tool(kind: String, cap: String, cb: Callable, color = null) -> Button:
+	var b := _button("", cb, 20)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 96)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	b.add_child(v)
+	var ink: Color = pal["button_text"] if color == null else Color.WHITE
+	var ic := UiKit.Icon.new(kind, ink, 38)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var l := Label.new()
+	l.name = "Cap"
+	l.text = cap
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 19)
+	l.add_theme_color_override("font_color", ink)
+	l.add_theme_color_override("font_disabled_color", Color(ink, 0.5))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	if color != null:
+		_accent_button(b, color)
+	return b
+
+
+func _cap(b: Button, text: String) -> void:
+	var l: Label = b.find_child("Cap", true, false)
+	if l:
+		l.text = text
 
 
 func _pay(price: int) -> bool:
@@ -1510,9 +1611,12 @@ func _start_board(l: Dictionary, title: String) -> void:
 	var free_hearts := mode == "free" and free_run.has_hearts()
 	hearts_view.visible = not calm or free_hearts
 	mistakes_label.visible = mode == "zen" or (mode == "free" and not free_hearts)
-	boosters_row.visible = not calm
+	magnet_btn.visible = not calm
+	xray_btn.visible = not calm
 	undo_btn.visible = not calm
 	coach.visible = calm
+	board.offset_bottom = -(BOARD_BOTTOM_COACH if calm else BOARD_BOTTOM)
+	fit_btn.visible = false
 	if mode == "free":
 		free_run.setup_play()
 	else:
@@ -1566,7 +1670,9 @@ func _teach(l: Dictionary, n: int) -> void:
 	if l.get("shape", "rect") != "rect" and mode == "level":
 		guide.tip("picture", "Picture board", "Clear every arrow to reveal the picture and add it to your album.")
 	if s.w >= 11 or s.h >= 12:
-		guide.tip("zoom", "Big board?", "Pinch (or scroll) to zoom, drag to move, and double-tap empty space to fit it again.", board)
+		guide.tip("zoom", "Big board?", "Pinch (or mouse wheel) to zoom, or double-tap an empty spot. Drag to move. Double-tap again or tap the corners button to fit.", board)
+	if mode == "level" and n >= 3:
+		guide.tip("peek", "Hold to peek", "Not sure where an arrow goes? Hold your finger on it to see its path. Letting go doesn't move it.", board)
 	if mode == "level" and n >= 2:
 		guide.tip("help", "Forgot what something does?", "Tap ? any time for a short guide to the pieces on this board.", help_btn)
 	if mode == "level" and n >= 6:
@@ -1629,12 +1735,12 @@ func _refresh_hud() -> void:
 	else:
 		progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
 	mistakes_label.text = "Mistakes: %d" % (free_run.mistakes if mode == "free" else zen_mistakes)
-	hint_btn.text = "Hint (%d)" % Save.hints() if Save.hints() > 0 else "Hint · %d" % HINT_PRICE
+	_cap(hint_btn, "Hint ×%d" % Save.hints() if Save.hints() > 0 else "Hint · %d" % HINT_PRICE)
 	if mode == "training" or mode == "free":
-		hint_btn.text = "Hint (free)"
-	magnet_btn.text = "Magnet (%d)" % Save.item("magnets") if Save.item("magnets") > 0 else "Magnet · %d" % MAGNET_PRICE
-	xray_btn.text = "X-ray (%d)" % Save.item("xrays") if Save.item("xrays") > 0 else "X-ray · %d" % XRAY_PRICE
-	undo_btn.text = "Undo" if undos_used == 0 else "Undo · %d" % UNDO_PRICE
+		_cap(hint_btn, "Hint · free")
+	_cap(magnet_btn, "Magnet ×%d" % Save.item("magnets") if Save.item("magnets") > 0 else "Magnet · %d" % MAGNET_PRICE)
+	_cap(xray_btn, "X-ray ×%d" % Save.item("xrays") if Save.item("xrays") > 0 else "X-ray · %d" % XRAY_PRICE)
+	_cap(undo_btn, "Undo" if undos_used == 0 else "Undo · %d" % UNDO_PRICE)
 	hearts_view.queue_redraw()
 
 
@@ -2380,6 +2486,7 @@ func _offer_ad(title: String, body: String, reward: Callable) -> void:
 
 class HeartsView extends Control:
 	var main: Node
+	var compact := false
 	var lost := -1
 	var lost_t := 1.0
 
@@ -2395,8 +2502,8 @@ class HeartsView extends Control:
 
 	func _draw() -> void:
 		var n: int = main.MAX_HEARTS
-		var r := 22.0
-		var gap := 70.0
+		var r := 16.0 if compact else 22.0
+		var gap := 46.0 if compact else 70.0
 		var start := size.x / 2 - gap * (n - 1) / 2
 		for i in n:
 			var c := Vector2(start + i * gap, size.y / 2)

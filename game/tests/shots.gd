@@ -81,6 +81,16 @@ func _review(main) -> void:
 	await _snap(main, "8-home-first-time")
 	main._start_training(1)
 	await _snap(main, "9-training", 1.2)
+	main._start_training(Training.count() - 1)
+	await get_tree().create_timer(0.6).timeout
+	var tb: BoardView = main.board
+	tb.peek = 9
+	tb._peek_t = 1.0
+	await _snap(main, "13-training-peek", 0.4)
+	tb.peek = -1
+	main._start_level(47)
+	main.board.zoom_at(main.board.size / 2, 2.0)
+	await _snap(main, "14-zoomed-fit", 0.8)
 	main._start_level(12)
 	Save.data = saved
 	_play_some(main, 0.4)

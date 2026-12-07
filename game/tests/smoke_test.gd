@@ -54,6 +54,7 @@ func run(main) -> void:
 	failures += await _free_run(main)
 	failures += await _editor(main)
 	failures += await _hall(main)
+	failures += await _gestures(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -646,4 +647,153 @@ func _hall(main) -> int:
 	Save.data = saved
 	Save.save()
 	print("hall ok")
+	return f
+
+
+## Synthetic touches and clicks on the board: taps, pinch, drag, double-tap,
+## long-press peek, the fit button, and drag-scrolling lists.
+func _gestures(main) -> int:
+	var f := 0
+	main._start_level(40)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	b._layout()
+	var at := func(i: int) -> Vector2:
+		return b._center(Vector2(s.arrows[i]["cells"][-1]))
+	var mouse := func(p: Vector2, down: bool):
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		b._gui_input(e)
+	var touch := func(idx: int, p: Vector2, down: bool):
+		var e := InputEventScreenTouch.new()
+		e.index = idx
+		e.pressed = down
+		e.position = p
+		b._gui_input(e)
+	var drag := func(idx: int, p: Vector2, rel: Vector2):
+		var e := InputEventScreenDrag.new()
+		e.index = idx
+		e.position = p
+		e.relative = rel
+		b._gui_input(e)
+	var motion := func(p: Vector2, rel: Vector2):
+		var e := InputEventMouseMotion.new()
+		e.position = p
+		e.relative = rel
+		b._gui_input(e)
+
+	# 1. A plain tap launches a free arrow.
+	var h := s.best_hint()
+	var p: Vector2 = at.call(h)
+	mouse.call(p, true)
+	mouse.call(p, false)
+	if not s.removed[h]:
+		f += 1
+		print("FAIL gesture: tap did not launch")
+	var empty := p
+
+	# 2. A pinch that starts on an arrow zooms and never launches it.
+	h = s.best_hint()
+	p = at.call(h)
+	touch.call(0, p, true)
+	mouse.call(p, true)
+	touch.call(1, p + Vector2(80, 0), true)
+	drag.call(1, p + Vector2(200, 0), Vector2(120, 0))
+	touch.call(1, p + Vector2(200, 0), false)
+	touch.call(0, p, false)
+	mouse.call(p, false)
+	if s.removed[h] or b.zoom <= 1.01:
+		f += 1
+		print("FAIL gesture: pinch removed=", s.removed[h], " zoom=", b.zoom)
+	if not main.fit_btn.visible:
+		f += 1
+		print("FAIL gesture: fit button hidden while zoomed")
+	# 3. The fit button resets the zoom.
+	main.fit_btn.pressed.emit()
+	await get_tree().create_timer(0.4).timeout
+	if b.zoom > 1.01 or main.fit_btn.visible:
+		f += 1
+		print("FAIL gesture: fit zoom=", b.zoom)
+
+	# 4. A drag that starts on an arrow is not a tap.
+	b._layout()
+	h = s.best_hint()
+	p = at.call(h)
+	mouse.call(p, true)
+	motion.call(p + Vector2(40, 0), Vector2(40, 0))
+	mouse.call(p + Vector2(40, 0), false)
+	if s.removed[h]:
+		f += 1
+		print("FAIL gesture: drag launched an arrow")
+
+	# 5. Double-tap empty space zooms in there; again fits.
+	b._layout()
+	empty = b._center(Vector2(s.arrows[s.removed.find(true)]["cells"][0]))
+	for k in 2:
+		mouse.call(empty, true)
+		mouse.call(empty, false)
+	await get_tree().create_timer(0.4).timeout
+	if b.zoom < 1.9:
+		f += 1
+		print("FAIL gesture: double-tap zoom=", b.zoom)
+	# Dragging pans while zoomed.
+	var pan0: Vector2 = b.pan
+	mouse.call(empty, true)
+	motion.call(empty + Vector2(30, 30), Vector2(30, 30))
+	mouse.call(empty + Vector2(30, 30), false)
+	if b.pan == pan0:
+		f += 1
+		print("FAIL gesture: drag did not pan")
+	b._layout()
+	var e2: Vector2 = b._center(Vector2(s.arrows[s.removed.find(true)]["cells"][0]))
+	await get_tree().create_timer(0.4).timeout
+	for k in 2:
+		mouse.call(e2, true)
+		mouse.call(e2, false)
+	await get_tree().create_timer(0.4).timeout
+	if b.zoom > 1.01:
+		f += 1
+		print("FAIL gesture: second double-tap zoom=", b.zoom)
+
+	# 6. Long-press peeks and does not launch.
+	b._layout()
+	h = s.best_hint()
+	p = at.call(h)
+	mouse.call(p, true)
+	await get_tree().create_timer(0.7).timeout
+	var peeked: int = b.peek
+	mouse.call(p, false)
+	if peeked != h or s.removed[h] or b.peek != -1:
+		f += 1
+		print("FAIL gesture: peek=", peeked, " removed=", s.removed[h])
+
+	# 7. Buttons inside scroll areas pass touches on, so lists drag-scroll.
+	main._open_shop()
+	await get_tree().process_frame
+	var stops := 0
+	var checked := 0
+	for sc in main.find_children("*", "ScrollContainer", true, false):
+		for c in sc.find_children("*", "BaseButton", true, false):
+			checked += 1
+			if c.mouse_filter == Control.MOUSE_FILTER_STOP:
+				stops += 1
+	if checked == 0 or stops > 0:
+		f += 1
+		print("FAIL gesture: scroll buttons checked=", checked, " stopping=", stops)
+
+	# 8. Training's gesture lesson walks peek -> zoom -> fit.
+	main._start_training(Training.count() - 1)
+	await get_tree().process_frame
+	b = main.board
+	b._on_peek_for_test()
+	main._on_zoomed(2.0)
+	main._on_zoomed(1.0)
+	if main.train_phase != 3:
+		f += 1
+		print("FAIL gesture lesson phase ", main.train_phase)
+	print("gestures ok" if f == 0 else "gestures FAILED")
 	return f

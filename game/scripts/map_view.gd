@@ -86,14 +86,23 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+var _press_scroll := 0
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		# Compare screen positions and the scroll offset: when a finger drags
+		# the map, the content moves with it, so its local position barely
+		# changes and a drag would otherwise read as a tap.
+		var sc := get_parent() as ScrollContainer
+		var scroll := sc.scroll_vertical if sc else 0
 		if event.pressed:
-			_press = event.position
+			_press = event.global_position
+			_press_scroll = scroll
 			_pressed = true
 		elif _pressed:
 			_pressed = false
-			if event.position.distance_to(_press) < 24.0:
+			if event.global_position.distance_to(_press) < 24.0 and absi(scroll - _press_scroll) < 12:
 				_tap(event.position)
 
 

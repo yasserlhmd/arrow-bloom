@@ -238,7 +238,9 @@ static func legend_rows(board: BoardView) -> Array:
 	rows.append(["hint", "Hint", "Shows a free arrow. One free hint a day."])
 	rows.append(["magnet", "Magnet", "Pulls out every free arrow at once."])
 	rows.append(["xray", "X-ray", "Shows each arrow's path for 5 seconds: green is clear, red is blocked."])
-	rows.append(["zoom", "Zoom", "Pinch or scroll to zoom, drag to move, double-tap empty space to fit."])
+	rows.append(["hold", "Hold to peek", "Hold your finger on an arrow to see the line it will travel. Letting go doesn't move it."])
+	rows.append(["zoom", "Zoom", "Pinch (or mouse wheel) to zoom. Double-tap an empty spot to zoom in there, double-tap again or tap the corners button to fit."])
+	rows.append(["pan", "Move around", "When zoomed, drag with one finger to move the board. A drag never counts as a tap."])
 	return rows
 
 
@@ -260,7 +262,7 @@ class LegendIcon extends Control:
 			"hint": col = BoardView.HINT_COLOR
 			"magnet": col = Color("#8B5CF6")
 			"xray": col = Color("#0EA5E9")
-			"zoom": col = ink
+			"zoom", "hold", "pan": col = ink
 		var w := 9.0
 		var a := c - Vector2(26, 0)
 		var b := c + Vector2(18, 0)
@@ -306,6 +308,16 @@ class LegendIcon extends Control:
 			"xray":
 				for k in 4:
 					draw_circle(a + Vector2(k * 14, 0), 4, col if k < 3 else BoardView.ERROR_COLOR)
+			"hold":
+				draw_line(a, b, col, w, true)
+				_head(b, Vector2.RIGHT, col)
+				for k in 3:
+					draw_circle(b + Vector2(18 + k * 9, 0), 2.5, col)
+				draw_arc(a + Vector2(10, 0), 14, 0, TAU, 20, Color(col, 0.5), 3, true)
+			"pan":
+				for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+					draw_line(c, c + d * 12, col, 4, true)
+					_head(c + d * 12, d, col)
 			"zoom":
 				draw_arc(c - Vector2(4, 4), 11, 0, TAU, 20, col, 4, true)
 				draw_line(c + Vector2(4, 4), c + Vector2(14, 14), col, 5, true)
