@@ -15,7 +15,17 @@ const RATE := 22050
 ## Major pentatonic steps in semitones, two octaves. Long combos stay on the
 ## top note rather than climbing into shrill territory.
 const LADDER := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
-const MUSIC_DB := -15.0
+## Music player level. The rendered loop is normalised to MUSIC_PEAK first,
+## so the music sits about 8 to 10 dB under the effects: clearly audible on a
+## phone speaker, never covering the taps. (Before v0.9.1 the loop peaked near
+## -35 dBFS, about 30 dB under the effects, which on a phone sounded like no
+## music at all.)
+const MUSIC_DB := -6.0
+const MUSIC_PEAK := 0.7
+## Milliseconds of music rendering per frame. Rendering is spread over frames
+## by time, not by sample count, so slow devices (web on a phone) keep their
+## frame rate and fast ones finish sooner.
+const RENDER_BUDGET_MS := 4.0
 
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
@@ -25,6 +35,7 @@ var _music_job := {}        # in-progress music render, spread over frames
 var _music_cache := {}      # mood index -> AudioStreamWAV
 var _music_queue: Array = []  # moods waiting to render
 var mood := 0               # the mood that should be playing
+var _vol_tw: Tween          # the one tween allowed to move the music level
 
 var hush := false       # a replay is skipping ahead or plays muted
 var replaying := false  # a replay is playing: no vibration
@@ -207,10 +218,22 @@ func buzz_win() -> void:
 func duck(seconds := 2.2) -> void:
 	if not _music.playing:
 		return
-	var tw := create_tween()
+	var tw := _music_tween()
 	tw.tween_property(_music, "volume_db", MUSIC_DB - 12.0, 0.15)
 	tw.tween_interval(seconds)
 	tw.tween_property(_music, "volume_db", MUSIC_DB, 1.2)
+
+
+## Starts the single music-level tween, stopping any earlier one (a duck, a
+## fade-in or a cross-fade), so two tweens never fight over the level and
+## leave the music stuck quiet.
+func _music_tween() -> Tween:
+	if _vol_tw and _vol_tw.is_valid():
+		_vol_tw.kill()
+		if _music_old.playing:
+			_music_old.stop()   # a cross-fade was cut short
+	_vol_tw = create_tween()
+	return _vol_tw
 
 
 func _apply_volumes() -> void:
@@ -227,7 +250,7 @@ func _apply_music() -> void:
 	if music_on and _music.stream and not _music.playing:
 		_music.volume_db = -40.0
 		_music.play()
-		create_tween().tween_property(_music, "volume_db", MUSIC_DB, 2.5)
+		_music_tween().tween_property(_music, "volume_db", MUSIC_DB, 2.5)
 	elif not music_on:
 		_music.stop()
 		_music_old.stop()
@@ -297,10 +320,11 @@ func _switch_to(stream: AudioStreamWAV) -> void:
 		return
 	_music.volume_db = -40.0
 	_music.play()
-	var tw := create_tween().set_parallel(true)
+	var old := _music_old
+	var tw := _music_tween().set_parallel(true)
 	tw.tween_property(_music, "volume_db", MUSIC_DB, 2.0)
-	tw.tween_property(_music_old, "volume_db", -40.0, 2.0)
-	tw.chain().tween_callback(_music_old.stop)
+	tw.tween_property(old, "volume_db", -40.0, 2.0)
+	tw.chain().tween_callback(old.stop)
 
 
 ## One mood's loop: eight soft seventh chords with slow swells, plus sparse
@@ -345,10 +369,24 @@ func _process(_delta: float) -> void:
 	if _music_job.is_empty():
 		set_process(false)
 		return
+	var until := Time.get_ticks_usec() + int(RENDER_BUDGET_MS * 1000.0)
+	while not _music_job.is_empty() and Time.get_ticks_usec() < until:
+		_render_step()
+
+
+## Renders music for the job until finished, without spreading over frames
+## (tests and tools).
+func render_now() -> void:
+	while not _music_job.is_empty():
+		_render_step()
+
+
+## One small slice of the current music render (a few milliseconds at most).
+func _render_step() -> void:
 	var j := _music_job
 	var buf: PackedFloat32Array = j["buf"]
 	var n: int = j["n"]
-	const SLICE := 4000
+	const SLICE := 1024
 	match int(j["phase"]):
 		0:
 			var start: int = j["i"]
@@ -378,13 +416,12 @@ func _process(_delta: float) -> void:
 			if int(j["bi"]) >= bells.size():
 				j["phase"] = 2
 				j["i"] = 0
-				var bytes: PackedByteArray = j["bytes"]
-				bytes.resize(n * 2)
+				j["peak"] = 0.0001
 				return
 			var b: Array = bells[j["bi"]]
 			var blen := int(1.6 * RATE)
 			var k0: int = j["i"]
-			var k1 := mini(blen, k0 + SLICE)
+			var k1 := mini(blen, k0 + SLICE * 2)
 			var w: float = b[1]
 			for k in range(k0, k1):
 				var tt := float(k) / RATE
@@ -395,11 +432,27 @@ func _process(_delta: float) -> void:
 				j["bi"] = int(j["bi"]) + 1
 				j["i"] = 0
 		2:
-			var bytes: PackedByteArray = j["bytes"]
+			# Normalise: find the loudest sample, then pack with that gain.
 			var start: int = j["i"]
-			var end := mini(n, start + SLICE * 4)
+			var end := mini(n, start + SLICE * 8)
+			var peak: float = j["peak"]
 			for i in range(start, end):
-				bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32767.0))
+				peak = maxf(peak, absf(buf[i]))
+			j["peak"] = peak
+			j["i"] = end
+			if end >= n:
+				j["gain"] = MUSIC_PEAK / peak
+				j["phase"] = 3
+				j["i"] = 0
+				var bytes: PackedByteArray = j["bytes"]
+				bytes.resize(n * 2)
+		3:
+			var bytes: PackedByteArray = j["bytes"]
+			var gain: float = j["gain"]
+			var start: int = j["i"]
+			var end := mini(n, start + SLICE * 8)
+			for i in range(start, end):
+				bytes.encode_s16(i * 2, int(clampf(buf[i] * gain, -1.0, 1.0) * 32767.0))
 			j["i"] = end
 			if end >= n:
 				var wav := AudioStreamWAV.new()
@@ -416,6 +469,13 @@ func _process(_delta: float) -> void:
 					_switch_to(wav)
 				if not _music_queue.is_empty():
 					_start_music_render(_music_queue.pop_front())
+				elif _music_cache.size() < MOODS.size():
+					# Idle: render the other moods ahead of time, so starting
+					# a level in another album switches music at once.
+					for k in MOODS.size():
+						if not _music_cache.has(k):
+							_start_music_render(k)
+							break
 
 
 func _pad(w: PackedFloat32Array, u: float, t: float, shine: float) -> float:
