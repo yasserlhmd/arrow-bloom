@@ -133,6 +133,27 @@ function M.merge(a, b)
     end
     out.free_run = fr
   end
+
+  -- Combo records (game/scripts/combo.gd merge): bests are maxima, medals union.
+  if type(a.combo) == "table" or type(b.combo) == "table" then
+    local ca = type(a.combo) == "table" and a.combo or {}
+    local cb = type(b.combo) == "table" and b.combo or {}
+    local c = { best = max_num(ca.best, cb.best) or 0, runs = max_num(ca.runs, cb.runs) or 0,
+      levels = {}, tiers = {}, medals = {} }
+    for _, key in ipairs({ "levels", "tiers" }) do
+      for _, src in ipairs({ ca[key], cb[key] }) do
+        if type(src) == "table" then
+          for k, v in pairs(src) do c[key][k] = math.max(c[key][k] or 0, num(v)) end
+        end
+      end
+    end
+    for _, src in ipairs({ ca.medals, cb.medals }) do
+      if type(src) == "table" then
+        for k, v in pairs(src) do if v then c.medals[k] = true end end
+      end
+    end
+    out.combo = c
+  end
   return out
 end
 

@@ -17,7 +17,7 @@ func check(ok: bool, what: String) -> int:
 func run(main) -> int:
 	var f := 0
 	var ac: Academy = main.academy
-	f += check(ac.skills.size() == 14, "14 skills loaded")
+	f += check(ac.skills.size() == 15, "15 skills loaded")
 	var saved: Dictionary = Save.data.duplicate(true)
 
 	# Lesson boards and demo targets.

@@ -59,6 +59,7 @@ func run(main) -> void:
 	failures += await _music_level()
 	failures += await _phase1(main)
 	failures += await load("res://tests/drops_test.gd").new().run_in(main, self)
+	failures += await load("res://tests/combo_test.gd").new().run_in(main, self)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
