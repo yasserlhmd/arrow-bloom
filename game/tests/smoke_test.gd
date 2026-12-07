@@ -50,6 +50,7 @@ func run(main) -> void:
 			print("FAIL album name level ", n, ": ", nm)
 	failures += await _round7(main)
 	failures += await _round8(main)
+	failures += await _replays(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -229,4 +230,12 @@ func _round8(main) -> int:
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
+	return f
+
+
+func _replays(main) -> int:
+	var t = load("res://tests/replay_test.gd").new()
+	add_child(t)
+	var f: int = await t.run(main)
+	t.queue_free()
 	return f

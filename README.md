@@ -31,6 +31,18 @@ Special pieces: chain (orange, clears touching arrows), coin (gold), two-way
 (blue, two heads, tap the end you want, from level 15) and lock/key (purple,
 from level 30; the key always leaves in an earlier wave, so boards stay solvable).
 
+## Replays and clips
+
+Every game records its moves (`game/scripts/replay.gd`). After a level, on
+the lose screen, or from Pause ("Clip this moment") the clip screen plays the
+game back on its own board (`replay_stage.gd`, `replay_studio.gd`): whole level
+or the last 10 seconds, with switches for taps, mistakes, timer, hints, sound
+and skipping long pauses. Web records a real video in the browser
+(MediaRecorder, MP4 where supported, else WebM, with game audio); Android and
+desktop make a GIF with the Rust encoder (`core/src/gif.rs`, `GifWriter` in the
+GDExtension) saved to Pictures/Arrow Bloom. A replay link (`#r-...`, about 100
+characters) carries the moves, so anyone can watch it in the browser.
+
 ## Build and test
 
 ```bash

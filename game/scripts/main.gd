@@ -90,6 +90,8 @@ func _ready() -> void:
 			_start_daily.call_deferred()
 		elif h.begins_with("#c-") and h.substr(3).is_valid_int():
 			_start_challenge.call_deferred(int(h.substr(3)))
+		elif h.begins_with(Replay.LINK_PREFIX):
+			_open_replay_link.call_deferred(h)
 	if not jump and not ("--smoke" in args or "--shots" in args or "--demo" in args or "--render-splash" in args):
 		_splash()
 	if "--render-splash" in args:
@@ -321,10 +323,12 @@ func _zen_cleared() -> void:
 	var msg := "No mistakes, full reward." if zen_mistakes == 0 else "%d mistake%s cost %d coins of this board's reward." % [zen_mistakes, "" if zen_mistakes == 1 else "s", lost]
 	get_tree().create_timer(0.9).timeout.connect(func():
 		Sfx.play("win")
-		_panel("Board cleared", msg, stars, "+%d coins" % got, [
+		var zb := [
 			["Next board", _start_zen, Color("#14B8A6")],
 			["Home", func(): _show(home), null],
-		]))
+		]
+		_add_replay_button(zb, 1)
+		_panel("Board cleared", msg, stars, "+%d coins" % got, zb))
 
 
 # ---------------------------------------------------------------- pause, back button, splash
@@ -349,6 +353,8 @@ func _pause() -> void:
 	buttons.append(["Home", func():
 		_track_quit()
 		_show(home), null])
+	if mode != "training" and board.replay and not board.replay.is_empty():
+		buttons.insert(1, ["Clip this moment", func(): ReplayStudio.open(self, board.replay, true), null, "replay"])
 	_panel("Paused", "", -1, "", buttons, box)
 
 
@@ -363,6 +369,8 @@ func _notification(what: int) -> void:
 		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
+	if get_node_or_null("ReplayStudio"):
+		return  # the clip screen closes itself
 	if guide and guide.busy():
 		guide.clear()
 	elif overlay.visible:
@@ -1155,6 +1163,7 @@ func _build_play() -> void:
 	board.offset_top = 236
 	board.offset_bottom = -250
 	play.add_child(board)
+	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
@@ -1342,6 +1351,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	Analytics.track("level_start", {"level": _level_key()})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
+	_replay_meta(title)
 	title_label.text = title
 	var calm := mode == "training" or mode == "zen"
 	hearts_view.visible = not calm
@@ -1662,6 +1672,7 @@ func _on_cleared() -> void:
 				["New challenge", func(): _start_challenge(randi_range(100000, 999999)), null],
 				["Menu", func(): _show(home), null],
 			]
+	_add_replay_button(buttons, mini(1, buttons.size()))
 	earned += bonus
 	Save.add_coins(earned)
 	Save.save()
@@ -1696,6 +1707,61 @@ func _streak_milestone(r: Dictionary, bonus: int) -> void:
 		Sfx.buzz_win()
 		_panel("%d-day streak!" % days, "You have played the daily puzzle %d days in a row. Streak freezes cover a missed day: you hold %d." % [days, Save.freezes()], -1, extra,
 			[["Menu", func(): _show(home), Color("#FF7A3D")]], flame))
+
+
+# ---------------------------------------------------------------- replays (replay*.gd)
+
+## What a replay link needs to rebuild this board.
+func _replay_meta(title: String) -> void:
+	if not board.replay:
+		return
+	var r := board.replay
+	r.title = title
+	r.mode = mode
+	r.max_hearts = MAX_HEARTS
+	match mode:
+		"level": r.source = {"kind": "level", "n": level_no}
+		"daily": r.source = {"kind": "daily", "seed": _today_seed()}
+		"challenge": r.source = {"kind": "challenge", "code": challenge_code}
+		"zen": r.source = {"kind": "zen", "n": _zen_no()}
+		_: r.source = {}
+
+
+func _add_replay_button(buttons: Array, at: int, text := "Replay & share") -> void:
+	if board.replay == null or board.replay.is_empty() or mode == "training":
+		return
+	var r := board.replay
+	buttons.insert(clampi(at, 0, buttons.size()), [text, func(): ReplayStudio.open(self, r), null, "replay"])
+
+
+func _open_replay_link(h: String) -> void:
+	var r := Replay.decode(h)
+	if r == null:
+		_toast("That replay link doesn't work")
+		return
+	ReplayStudio.open(self, r, false, true)
+
+
+## Puts an icon before a button's label.
+func _icon_label(btn: Button, kind: String, text: String, accent: bool) -> void:
+	btn.text = ""
+	btn.custom_minimum_size.y = maxf(btn.custom_minimum_size.y, 76)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	btn.add_child(h)
+	var fc: Color = Color.WHITE if accent else pal["button_text"]
+	var ic := ReplayStage.Icon.new(kind, fc, 34)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 30)
+	l.add_theme_color_override("font_color", fc)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(l)
 
 
 # ---------------------------------------------------------------- share
@@ -2032,6 +2098,7 @@ func _show_lose() -> void:
 				_spend_earned(CONTINUE_PRICE)
 			_revive(), null])
 	buttons.append(["Restart (free)", _restart, null])
+	_add_replay_button(buttons, buttons.size(), "See what happened")
 	_panel("Out of hearts", "That arrow was blocked. Keep going?", -1, "", buttons)
 
 
@@ -2050,6 +2117,8 @@ func _undo() -> void:
 	undo_btn.disabled = true
 	hearts = mini(MAX_HEARTS, hearts + 1)
 	hearts_lost = maxi(0, hearts_lost - 1)
+	if board.replay:
+		board.replay.add(elapsed, Replay.UNDO)
 	board.last_wrong = -1
 	board.locked = false
 	overlay.visible = false
@@ -2064,6 +2133,8 @@ func _revive() -> void:
 	overlay.visible = false
 	hearts = 1
 	board.locked = false
+	if board.replay:
+		board.replay.add(elapsed, Replay.REVIVE)
 	_refresh_hud()
 
 
@@ -2102,6 +2173,8 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 		v.add_child(custom)
 	for b in buttons:
 		var btn := _button(b[0], b[1], 30)
+		if b.size() > 3:
+			_icon_label(btn, b[3], b[0], b[2] != null)
 		if b[2] is Dictionary:
 			# Theme swatch: the button shows the theme's own colours.
 			for st in ["normal", "hover", "pressed"]:
