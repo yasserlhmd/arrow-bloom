@@ -73,6 +73,25 @@ var reduced_motion := false:
 	set(v):
 		reduced_motion = v
 		_store("reduced_motion", v)
+## Overall level (the Master bus), 0..1. Audio settings page.
+var master_volume := 1.0:
+	set(v):
+		master_volume = clampf(v, 0.0, 1.0)
+		_store("master_volume", master_volume)
+		_apply_volumes()
+## Vibration strength, 0..1. 0.5 is the designed feel; higher is stronger.
+var haptic_strength := 0.5:
+	set(v):
+		haptic_strength = clampf(v, 0.0, 1.0)
+		_store("haptic_strength", haptic_strength)
+## Fixed music mood picked in Audio settings, or -1 for the album's own mood.
+var music_pick := -1:
+	set(v):
+		music_pick = clampi(v, -1, MOODS.size() - 1)
+		_store("music_pick", music_pick)
+		if is_node_ready():
+			set_mood(_asked_mood)
+var _asked_mood := 0        # the mood the game asked for (before music_pick)
 
 
 func _ready() -> void:
@@ -83,7 +102,11 @@ func _ready() -> void:
 	reduced_motion = bool(s.get("reduced_motion", false))
 	for b in ["Music", "Sfx"]:
 		if AudioServer.get_bus_index(b) < 0:
-			AudioServer.add_bus()
+			# Grow the bus count instead of add_bus(): on the web (sample
+			# playback) Godot 4.7's add_bus() puts the new JS bus in front of
+			# Master, so nothing reaches the speakers. set_bus_count appends
+			# buses in order and keeps the web and engine bus lists in step.
+			AudioServer.bus_count = AudioServer.bus_count + 1
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
@@ -94,6 +117,11 @@ func _ready() -> void:
 		music_volume = 0.8
 		sound_volume = 1.0
 	muted = bool(s.get("muted", false))
+	master_volume = float(s.get("master_volume", 1.0))
+	if master_volume <= 0.01:
+		master_volume = 1.0
+	haptic_strength = float(s.get("haptic_strength", 0.5))
+	music_pick = int(s.get("music_pick", -1))
 
 	# Wooden marimba-like pluck: the escape note. Pitched per ladder step.
 	_streams["pop"] = _bell(523.25, 0.32, 0.42, [1.0, 0.0, 0.0, 0.42, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12], 9.0)
@@ -200,7 +228,10 @@ func _free_player() -> AudioStreamPlayer:
 func buzz(ms: int, strength := 0.5) -> void:
 	if not haptics or replaying:
 		return
-	Input.vibrate_handheld(ms, clampf(strength, 0.05, 1.0))
+	if haptic_strength <= 0.01:
+		return
+	var k := haptic_strength / 0.5
+	Input.vibrate_handheld(int(ms * clampf(k, 0.6, 1.6)), clampf(strength * k, 0.05, 1.0))
 
 
 ## A short celebratory pattern: three pulses that grow.
@@ -237,6 +268,7 @@ func _music_tween() -> Tween:
 
 
 func _apply_volumes() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, master_volume)))
 	for pair in [["Music", music_volume], ["Sfx", sound_volume]]:
 		var i := AudioServer.get_bus_index(pair[0])
 		if i >= 0:
@@ -291,6 +323,8 @@ func mood_for_album(album: int) -> int:
 
 
 func set_mood(m: int) -> void:
+	_asked_mood = clampi(m, 0, MOODS.size() - 1)
+	m = music_pick if music_pick >= 0 else _asked_mood
 	m = clampi(m, 0, MOODS.size() - 1)
 	mood = m
 	if _music_cache.has(m):
@@ -594,3 +628,92 @@ func _glide(f0: float, f1: float, length: float, volume: float) -> AudioStreamWA
 		var env := minf(1.0, u / 0.02) * pow(1.0 - u, 1.5)
 		buf[i] = (sin(phase) + 0.25 * sin(phase * 2.0)) * env * volume
 	return _wav(buf)
+
+
+# ---------------------------------------------------------------- audio check
+
+## A short, clear test tone through the effects channel (ignores "hush").
+func test_sound() -> void:
+	var was := hush
+	hush = false
+	var was_on := enabled
+	enabled = true
+	play("win", 1.0, 0.0, 0.0)
+	enabled = was_on
+	hush = was
+
+
+## Starts the music now (turning it on if needed) from the top of the loop.
+func test_music() -> void:
+	if not music_on:
+		music_on = true
+	if _music and _music.stream:
+		_music.stop()
+		_apply_music()
+
+
+## Is the music actually playing, still being made, or off?
+func music_state() -> String:
+	if not music_on:
+		return "off"
+	if _music and _music.playing:
+		return "playing %s" % MOODS[mood]["name"]
+	if not _music_job.is_empty():
+		return "preparing %s" % MOODS[int(_music_job.get("mood", mood))]["name"]
+	return "stopped"
+
+
+## Bus routing: every channel must lead to Master, and Master to the speakers.
+func routing_ok() -> bool:
+	if AudioServer.get_bus_name(0) != "Master":
+		return false
+	for b in ["Music", "Sfx"]:
+		var i := AudioServer.get_bus_index(b)
+		if i <= 0 or AudioServer.get_bus_send(i) != "Master":
+			return false
+	return true
+
+
+## Browser audio state on the web ("running 48000 Hz", "suspended"...),
+## "" elsewhere. The page's head script keeps the context in __abAudioCtx.
+func web_state() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var r = JavaScriptBridge.eval("(function(){var c=window.__abAudioCtx;return c?(c.state+' '+c.sampleRate+' Hz'):'not started';})()", true)
+	return str(r)
+
+
+## One line for the Audio settings page.
+func diagnostics() -> String:
+	var parts: Array[String] = []
+	var w := web_state()
+	if w != "":
+		parts.append("Browser audio: " + w)
+	parts.append("Engine %d Hz, %d channels" % [int(AudioServer.get_mix_rate()), AudioServer.bus_count])
+	parts.append("Routing " + ("OK" if routing_ok() else "BROKEN"))
+	parts.append("Music " + music_state())
+	if muted:
+		parts.append("All sound muted")
+	return " · ".join(parts)
+
+
+## "Fix audio": wake the browser audio, repair the channel routing, re-apply
+## levels and restart the music, then play a test sound.
+func fix_audio() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(){var c=window.__abAudioCtx;if(c&&c.state!=='running'){c.resume();}})()", true)
+	for b in ["Music", "Sfx"]:
+		var i := AudioServer.get_bus_index(b)
+		if i < 0:
+			AudioServer.bus_count = AudioServer.bus_count + 1
+			i = AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+		AudioServer.set_bus_send(i, "Master")
+	if muted:
+		muted = false
+	if not enabled:
+		enabled = true
+	_apply_volumes()
+	set_mood(_asked_mood)
+	test_music()
+	test_sound()

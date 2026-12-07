@@ -1,11 +1,19 @@
 [
  {
-  "version": "0.10.6",
+  "version": "0.10.7",
   "date": "2026-12-07",
   "notes": [
    "Every cleared board now blooms: arrows leave little petals behind, and the last one opens a flower.",
    "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
    "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ]
+ },
+ {
+  "version": "0.10.6",
+  "date": "2026-12-07",
+  "notes": [
+   "Sound fixed in the web version: music and tap sounds play again in the browser and the installed web app.",
+   "Settings, Audio: overall, music and effects volume, mute switches, pick a music mood, vibration strength, test buttons and a Fix audio button."
   ]
  },
  {
@@ -21,7 +29,7 @@
   "date": "2026-12-07",
   "notes": [
    "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.",
-   "Turn bloom seeds off any time in Pause or Settings."
+   "Turn surprise drops off any time in Pause or Settings."
   ]
  },
  {
