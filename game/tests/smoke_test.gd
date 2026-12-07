@@ -58,6 +58,8 @@ func run(main) -> void:
 	failures += await _gestures(main)
 	failures += await _music_level()
 	failures += await _phase1(main)
+	failures += await load("res://tests/drops_test.gd").new().run_in(main, self)
+	failures += await load("res://tests/pass_rate_test.gd").new().run(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -232,8 +234,7 @@ func _round8(main) -> int:
 		print("FAIL first Play should open training")
 	main._pause()
 	main.overlay.visible = false
-	main._open_settings()
-	main.overlay.visible = false
+	f += _settings_checks(main)
 	# Music volume: 0 mutes the Music bus, and it is remembered.
 	var mv: float = Sfx.music_volume
 	Sfx.music_volume = 0.0
@@ -977,4 +978,66 @@ func _phase1(main) -> int:
 		f += 1
 		print("FAIL phase1 analytics would send")
 	print("phase1 ok" if f == 0 else "phase1 FAILED")
+	return f
+
+
+## The full-screen Settings: every section builds, search finds options, a
+## switch saves, Back walks list <- section <- close.
+func _settings_checks(main) -> int:
+	var f := 0
+	main._open_settings()
+	var ss: SettingsScreen = main.settings_screen
+	if not ss or not is_instance_valid(ss):
+		print("FAIL settings screen did not open")
+		return 1
+	if ss._index.size() < 40:
+		f += 1
+		print("FAIL settings search index too small: ", ss._index.size())
+	for s in SettingsScreen.SECTIONS:
+		ss._open_section(s[0])
+		if ss._page().get_child_count() < 2:
+			f += 1
+			print("FAIL settings section empty: ", s[0])
+	ss._set_query("timer")
+	var found := false
+	for e in ss._index:
+		if "timer" in str(e[1]).to_lower():
+			found = true
+	if not found:
+		f += 1
+		print("FAIL settings search: no timer option")
+	ss._open_section("gameplay", tr("Show the timer"))
+	var row = ss._rows.get(tr("Show the timer"))
+	if not row is Button:
+		f += 1
+		print("FAIL settings timer row missing")
+	else:
+		row.button_pressed = true
+		if not bool(SettingsScreen.pref("show_timer", false)):
+			f += 1
+			print("FAIL settings switch did not save")
+		row.button_pressed = false
+	ss._open_section("controls")
+	var pd = ss._rows.get(tr("Hold-to-peek delay"))
+	if not pd:
+		f += 1
+		print("FAIL settings peek delay row missing")
+	else:
+		var seg: Array = pd.find_children("*", "Button", true, false)
+		seg[2].pressed.emit()
+		if absf(BoardView.peek_hold - SettingsScreen.PEEK_DELAYS[2]) > 0.001:
+			f += 1
+			print("FAIL peek delay not applied")
+		seg[1].pressed.emit()
+	ss._open_section("")
+	if not ss._two_pane:
+		ss._open_section("display")
+		ss.back()
+		if ss._current != "" or not is_instance_valid(main.settings_screen):
+			f += 1
+			print("FAIL settings back should return to the list")
+	ss.back()
+	if main.settings_screen != null:
+		f += 1
+		print("FAIL settings back should close")
 	return f
