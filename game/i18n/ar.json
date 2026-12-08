@@ -1471,5 +1471,6 @@
  "the host": "المضيف",
  "top": "الأعلى",
  "up": "للأعلى",
- "you won": "فزت"
+ "you won": "فزت",
+ "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button.": "إصلاح: نصيحة لأول مرة كانت قد تغطي بطاقة النتيجة، وبطاقة نفاد القلوب فيها الآن زر الرئيسية."
 }

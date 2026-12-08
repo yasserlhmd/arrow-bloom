@@ -3719,6 +3719,12 @@ func _show_lose() -> void:
 		buttons.append([tr("Get coins to continue"), _coin_offer, Color("#E9B10A")])
 	buttons.append([tr("Try again") if peak else tr("Restart (free)"), _restart, null])
 	_add_replay_button(buttons, buttons.size(), tr("See what happened"))
+	# Always a way out. The board is already lost, so no "leave?" question
+	# (its "Keep playing" would drop the player on a dead board).
+	buttons.append([tr("Home"), func():
+		overlay.visible = false
+		_show(home), null, "home"])
+	guide.clear()
 	if academy.fails_for(_level_key()) >= Academy.FAILS_FOR_HELP:
 		buttons.insert(0, [tr("Why did I lose?"), academy.explain_loss, Academy.ACCENT, "school"])
 	if peak:
@@ -3875,6 +3881,7 @@ var _win_coin_fmt := ""
 ## Celebration started on the board: a tap anywhere skips to the card.
 func _on_celebration_start() -> void:
 	win_skipped = false
+	guide.clear()
 	create_tween().tween_property(toast, "modulate:a", 0.0, 0.2)
 	for c in overlay.get_children():
 		c.queue_free()
@@ -3981,6 +3988,7 @@ var _win_last: Array = []   # the last result card's arguments, for Back from Sh
 ## such as the bonus tally; it is a builder so Back from Share can rebuild it.
 func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins", make_custom := Callable()) -> void:
 	_win_last = [title, body, stars, coins, buttons, coin_fmt, make_custom]
+	guide.clear()   # a first-time tip must never sit on the result card
 	for c in overlay.get_children():
 		c.queue_free()
 	var instant := win_skipped
