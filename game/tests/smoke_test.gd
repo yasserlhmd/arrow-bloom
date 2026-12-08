@@ -74,6 +74,7 @@ func run(main) -> void:
 	failures += await _music_level()
 	failures += await _phase1(main)
 	failures += await load("res://tests/drops_test.gd").new().run_in(main, self)
+	failures += await load("res://tests/pass_rate_test.gd").new().run(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.
@@ -248,8 +249,7 @@ func _round8(main) -> int:
 		print("FAIL first Play should open training")
 	main._pause()
 	main.overlay.visible = false
-	main._open_settings()
-	main.overlay.visible = false
+	f += _settings_checks(main)
 	# Music volume: 0 mutes the Music bus, and it is remembered.
 	var mv: float = Sfx.music_volume
 	Sfx.music_volume = 0.0
@@ -717,6 +717,27 @@ func _music_level() -> int:
 	var pop_db := linear_to_db(peak_of.call(Sfx._streams["pop"])) + linear_to_db(Sfx.sound_volume)
 	var gap := pop_db - music_db
 	print("music peak %.1f dB, tap note %.1f dB, gap %.1f dB, render %d ms" % [music_db, pop_db, gap, ms])
+	# Audio routing: Music and Sfx must lead to Master (see sfx.gd bus setup;
+	# add_bus() broke this on the web), and the Audio settings page builds.
+	if not Sfx.routing_ok():
+		f += 1
+		print("FAIL audio routing: " + Sfx.diagnostics())
+	if AudioServer.get_bus_index("Music") != 1 or AudioServer.get_bus_index("Sfx") != 2:
+		f += 1
+		print("FAIL audio buses out of order")
+	var ap := VBoxContainer.new()
+	AudioPanel.fill(ap)
+	if ap.get_child_count() < 12 or not Sfx.diagnostics().contains("Routing OK"):
+		f += 1
+		print("FAIL audio settings page: %d rows, %s" % [ap.get_child_count(), Sfx.diagnostics()])
+	ap.free()
+	var keep := Sfx.music_pick
+	Sfx.music_pick = 3
+	Sfx.set_mood(0)
+	if Sfx.mood != 3:
+		f += 1
+		print("FAIL music pick ignored")
+	Sfx.music_pick = keep
 	if gap > 14.0 or gap < 2.0:
 		f += 1
 		print("FAIL music level: %.1f dB under the effects (want 2 to 14)" % gap)
@@ -1039,4 +1060,63 @@ func _endless_checks(count: int) -> int:
 	Save.data["level"] = lvl
 	Save.data["level_rules"] = saved
 	print("endless checks failures=", f)
+## The full-screen Settings: every section builds, search finds options, a
+## switch saves, Back walks list <- section <- close.
+func _settings_checks(main) -> int:
+	var f := 0
+	main._open_settings()
+	var ss: SettingsScreen = main.settings_screen
+	if not ss or not is_instance_valid(ss):
+		print("FAIL settings screen did not open")
+		return 1
+	if ss._index.size() < 40:
+		f += 1
+		print("FAIL settings search index too small: ", ss._index.size())
+	for s in SettingsScreen.SECTIONS:
+		ss._open_section(s[0])
+		if ss._page().get_child_count() < 2:
+			f += 1
+			print("FAIL settings section empty: ", s[0])
+	ss._set_query("timer")
+	var found := false
+	for e in ss._index:
+		if "timer" in str(e[1]).to_lower():
+			found = true
+	if not found:
+		f += 1
+		print("FAIL settings search: no timer option")
+	ss._open_section("gameplay", tr("Show the timer"))
+	var row = ss._rows.get(tr("Show the timer"))
+	if not row is Button:
+		f += 1
+		print("FAIL settings timer row missing")
+	else:
+		row.button_pressed = true
+		if not bool(SettingsScreen.pref("show_timer", false)):
+			f += 1
+			print("FAIL settings switch did not save")
+		row.button_pressed = false
+	ss._open_section("controls")
+	var pd = ss._rows.get(tr("Hold-to-peek delay"))
+	if not pd:
+		f += 1
+		print("FAIL settings peek delay row missing")
+	else:
+		var seg: Array = pd.find_children("*", "Button", true, false)
+		seg[2].pressed.emit()
+		if absf(BoardView.peek_hold - SettingsScreen.PEEK_DELAYS[2]) > 0.001:
+			f += 1
+			print("FAIL peek delay not applied")
+		seg[1].pressed.emit()
+	ss._open_section("")
+	if not ss._two_pane:
+		ss._open_section("display")
+		ss.back()
+		if ss._current != "" or not is_instance_valid(main.settings_screen):
+			f += 1
+			print("FAIL settings back should return to the list")
+	ss.back()
+	if main.settings_screen != null:
+		f += 1
+		print("FAIL settings back should close")
 	return f
