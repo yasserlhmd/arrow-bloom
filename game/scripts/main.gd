@@ -3597,7 +3597,8 @@ func _undo() -> void:
 	hearts_lost = maxi(0, hearts_lost - 1)
 	if board.replay:
 		board.replay.add(elapsed, Replay.UNDO)
-	board.last_wrong = -1
+	board.last_wrong = -1   # clears the red mistake mark too
+	board.queue_redraw()
 	board.locked = false
 	overlay.visible = false
 	Sfx.play("unlock", 0.9)
