@@ -79,6 +79,19 @@ func run(main) -> int:
 	var again := SideSpots.on_clear(g2)
 	check(again["reward"].is_empty() and Save.coins() == coins_before + int(g2["reward"]["coins"]), "reward paid once")
 
+	# A garden with a skin reward unlocks that arrow skin (when skins exist).
+	if SideSpots.skins_available():
+		var og := SideSpots.spot("g-6")
+		check(str(og["reward"].get("skin", "")) == "magenta", "Orchid House gives the Orchid skin")
+		Save.data["coins"] = 5000
+		SideSpots.unlock(og, 200)
+		var got := {}
+		for k in int(og["boards"]):
+			got = SideSpots.on_clear(og)
+		check(got["reward"].get("skin", "") == "magenta", "skin reported")
+		var sk = SideSpots._global_script(&"Skins")
+		check(sk.owned(sk.by_id("magenta")), "skin owned after the garden")
+
 	# Treasure: coins and a hint, once.
 	var t1 := SideSpots.spot("t-1")
 	Save.data["coins"] = 2000
@@ -138,9 +151,8 @@ func run(main) -> int:
 	Save.data["level"] = 80
 	on_map = SideSpots.spots(count, 80).filter(func(s): return s["kind"] == "sponsored")
 	check(int(on_map[0]["anchor"]) == 39, "special garden stays where it was first seen")
-	if SideSpots._sponsors() == null:
-		SideSpots.demo_sponsor = null
-		check(SideSpots.specials().is_empty(), "no Sponsors module -> no sponsored garden")
+	SideSpots.demo_sponsor = null
+	check(SideSpots.specials().is_empty(), "real Sponsors gate: unknown age or no campaign -> no sponsored garden")
 	SideSpots.demo_sponsor = null
 	SideSpots.demo_today = ""
 	sample["enabled"] = false

@@ -30,7 +30,11 @@ const PRACTICE_PASS := 8
 const MASTERY_N := 5
 const MASTERY_T := 0.75
 const DAILY_N := 5
-const DAILY_COINS := 15
+const DAILY_COINS := 15   # fallback; the real value is in balance.json
+
+static func daily_coins() -> int:
+	return Balance.i("rewards.academy_daily", DAILY_COINS)
+
 const GOLD_SECONDS := 15.0   # average seconds per question for Gold
 const REVIEW_DAYS := [1, 3, 7, 14, 30]
 const RANKS := [[0, "Beginner"], [5, "Apprentice"], [12, "Board reader"], [22, "Planner"], [32, "Expert"], [42, "Arrow master"]]
@@ -166,6 +170,17 @@ func total_medals() -> int:
 	var n := 0
 	for s in skills:
 		n += medal(s["id"])
+	return n
+
+
+## Medals in a saved Academy dictionary (for avatar unlocks without an Academy node).
+static func medals_in(p) -> int:
+	var n := 0
+	if p is Dictionary and p.get("skills") is Dictionary:
+		for k in p["skills"]:
+			var e = p["skills"][k]
+			if e is Dictionary:
+				n += int(e.get("medal", 0))
 	return n
 
 
@@ -381,7 +396,7 @@ func _build_hub() -> Control:
 	body.add_child(rank)
 	var daily: Button
 	if daily_ready():
-		daily = main._button(tr("Daily drill: 5 questions, +%d coins") % DAILY_COINS, func(): start_session("daily", ""), 28)
+		daily = main._button(tr("Daily drill: 5 questions, +%d coins") % daily_coins(), func(): start_session("daily", ""), 28)
 		main._accent_button(daily, UiKit.GREEN)
 		main._icon_label(daily, "daily", true)
 	else:
@@ -1044,8 +1059,9 @@ func _finish_session() -> void:
 				_schedule(r[0], r[1])
 			_p()["daily"] = Save._date()
 			Save.next_key = "academy_daily_" + Save._date()
-			Save.add_coins(DAILY_COINS)
-			extra = tr("+%d coins") % DAILY_COINS
+			Save.add_coins(daily_coins())
+			SeasonPass.earn("academy")
+			extra = tr("+%d coins") % daily_coins()
 			body = tr("See you tomorrow for the next drill.")
 	Save.save()
 	buttons.append([tr("Back to Academy"), open, null, "school"])

@@ -113,6 +113,12 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 	match kind:
 		"coin":
 			draw_coin(ci, c, r * 0.9)
+		"mail":
+			# An envelope.
+			var env := Rect2(c + Vector2(-r * 0.8, -r * 0.55), Vector2(r * 1.6, r * 1.1))
+			ci.draw_rect(env, col)
+			var ink := Color(0, 0, 0, 0.35)
+			ci.draw_polyline(PackedVector2Array([env.position, c + Vector2(0, r * 0.12), env.position + Vector2(env.size.x, 0)]), ink, w, true)
 		"map":
 			# A winding path with a pin.
 			var pts := PackedVector2Array([c + Vector2(-r * 0.7, r * 0.75), c + Vector2(-r * 0.1, r * 0.35), c + Vector2(-r * 0.55, -r * 0.05), c + Vector2(r * 0.2, -r * 0.35)])
