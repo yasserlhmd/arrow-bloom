@@ -1,12 +1,32 @@
 [
  {
-  "version": "0.10.7",
+  "version": "0.10.9",
   "date": "2026-12-08",
   "notes": [
    "Combos are clear now: every tap that clears an arrow adds 1, the next clear must come within 1.5 seconds, and a blocked tap ends it. A counter at the top shows your combo and the time left.",
    "Combo tiers: x3 Combo, x5 Great, x8 Super, x12 Bloom. Bigger combos pay more coins (+1, +2, +3 per clear).",
    "Records: your best combo on every level and overall is kept, with a \"New best combo!\" moment when you beat it, and four combo medals to earn. See Stats > Combos.",
    "Learn combos in a new training board and a new Academy lesson with practice."
+  ]
+ },
+ {
+  "version": "0.10.8",
+  "date": "2026-12-08",
+  "notes": [
+   "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.",
+   "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm.",
+   "One Share button on the result card: share the replay video or the picture from one screen. Missed it? Tap a cleared level on the map to share it later.",
+   "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny."
+  ]
+ },
+ {
+  "version": "0.10.7",
+  "date": "2026-12-07",
+  "notes": [
+   "A welcome card on Home, once a day: it greets you by name and tells you when you last played.",
+   "Today's gift opens by itself and the coins fly into your wallet.",
+   "Your daily streak shows as a flickering flame with the day count and the freezes you hold.",
+   "Tap the card to skip it. It never covers PLAY, and Reduce motion keeps it still."
   ]
  },
  {

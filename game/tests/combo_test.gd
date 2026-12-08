@@ -147,7 +147,7 @@ func run(main) -> int:
 	b.combo_timer = 0.7
 	b.queue_redraw()
 	await get_tree().process_frame
-	b.celebrate("New best combo! x9", Combo.color(9))
+	b.shout("New best combo! x9", Combo.color(9))
 	await get_tree().process_frame
 
 	# Training's combo board: the coach follows the combo up to x5.
