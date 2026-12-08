@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.8",
+  "date": "2026-12-08",
+  "notes": [
+   "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.",
+   "Fixed an error after finishing the training a second time."
+  ]
+ },
+ {
   "version": "0.11.0",
   "date": "2026-12-07",
   "notes": [
