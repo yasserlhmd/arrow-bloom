@@ -1060,6 +1060,9 @@ func _endless_checks(count: int) -> int:
 	Save.data["level"] = lvl
 	Save.data["level_rules"] = saved
 	print("endless checks failures=", f)
+	return f
+
+
 ## The full-screen Settings: every section builds, search finds options, a
 ## switch saves, Back walks list <- section <- close.
 func _settings_checks(main) -> int:

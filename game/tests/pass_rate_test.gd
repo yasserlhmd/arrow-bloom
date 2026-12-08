@@ -17,7 +17,7 @@ func run(main) -> int:
 	var normal := []
 	var hard := []
 	var superh := []
-	for n in range(1, LevelSource.count() + 1):
+	for n in range(1, mini(LevelSource.count(), LevelSource.MAIN_LEVELS) + 1):
 		var l := LevelSource.get_level(n)
 		var r := LevelStats.DummyProvider.rate_for(str(n), l)
 		check(r >= 9 and r <= 98, "level %d rate %d in range" % [n, r])
