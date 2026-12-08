@@ -1,11 +1,35 @@
 [
  {
-  "version": "0.10.12",
+  "version": "0.11.2",
   "date": "2026-12-08",
   "notes": [
    "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
    "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
    "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
+  ]
+ },
+ {
+  "version": "0.11.0",
+  "date": "2026-12-07",
+  "notes": [
+   "Rebalanced coins and prices to match what you really earn. Shop prices follow your country.",
+   "Every player gets a silly name like Captain Noodle and a cool or silly avatar. Tap your avatar on the home screen to change them.",
+   "Boosters show how many you have. Out of one? Tap it for a quick shop, then carry on.",
+   "Finish a level fast, clean and without help for bonus coins, with a quick tally at the end. Bigger combos pay more.",
+   "New Privacy settings: personalised ads, play statistics, sponsored messages, and Delete my data.",
+   "New Inbox (the envelope on the home screen): gifts, news, friends and replies in one place.",
+   "Arrow skins: new looks for your arrows. Earn them with stars, medals and skin shards, or buy them. Find them in your profile or the shop.",
+   "Season pass: earn XP as you play for free rewards each month, with an optional premium track. Bloom Plus adds a daily gift and no ads, with a 7-day free trial.",
+   "Surprise drops can now hold skin shards."
+  ]
+ },
+ {
+  "version": "0.10.11",
+  "date": "2026-12-08",
+  "notes": [
+   "Fixed: picking a theme in Settings no longer leaves a blank page.",
+   "Fixed: changing the theme after visiting the Academy or Puzzle Hall works again.",
+   "Reset progress in Settings now needs a full 2-second hold, then asks to confirm."
   ]
  },
  {
