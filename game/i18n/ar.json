@@ -1521,6 +1521,8 @@
  "See your next reward at a glance, like a new picture coming up.": "اعرف مكافأتك التالية بنظرة، مثل صورة جديدة قادمة.",
  "Tap your coins for a quick Get coins sheet: free coins first, then coin packs and your recent coins. Shop is still the full store.": "اضغط على عملاتك لتفتح نافذة سريعة للحصول على العملات: العملات المجانية أولًا، ثم حزم العملات وآخر عملاتك. المتجر ما زال كاملًا.",
  "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes.": "شريط في الأسفل: المتجر والخريطة والرئيسية والأنماط والألبوم. نمط الهدوء واللعب الحر والأصدقاء وقاعة الألغاز والتحديات في الأنماط.",
+ "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.": "السهم المحجوب الذي ضغطته يبقى الآن أحمر حتى يخرج من اللوحة. إزالة الأسهم الأخرى لم تعد تمحو اللون الأحمر.",
+ "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo.": "وحين لا يعود شيء يسدّ طريقه، يطير السهم الأحمر وحده. يُحتسب في إنهاء اللوحة، لكنه لا يمنح عملات ولا كومبو.",
  "Clear level %d to open it.": "اجتز المستوى %d لتفتحها.",
  "Clear levels, play the daily puzzle and the Academy's Daily quiz to earn XP. Tiers can't be bought.": "اجتز المستويات والعب لغز اليوم وأسئلة اليوم في الأكاديمية لتكسب نقاط الخبرة. لا يمكن شراء الدرجات.",
  "The blocked arrow then stays red, with an outline and a cross, so you can see your mis-tap. It clears when you undo or another arrow leaves.": "ويبقى السهم المسدود بعدها أحمر، بإطار وعلامة ×، لترى ضغطتك الخاطئة. تزول العلامة عند التراجع أو عند خروج سهم آخر.",

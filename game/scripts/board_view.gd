@@ -55,11 +55,18 @@ var combo := 0
 var combo_timer := 0.0
 var floaters: Array = []  # {text, p, life}
 signal combo_reached(n: int)
-## The last blocked arrow tapped. It bounces back to its own cells and then
-## stays marked as the mistake (red, with an outline and a cross badge so it
-## reads without colour too) until the board changes, the player undoes, or
-## the level reloads. Tapping it again while marked is free.
+## The last blocked arrow tapped (tapping it again straight away is free).
 var last_wrong := -1
+## Every arrow tapped while blocked. It bounces back to its own cells and then
+## stays red for good (with an outline and a cross badge so it reads without
+## colour too) until that arrow itself leaves the board, the player undoes that
+## tap, or the level reloads. Other arrows leaving do not clear it.
+var mistakes := {}
+## Levels: a red (mistake) arrow flies away by itself once its way is clear,
+## like Zen's armed arrows: it still clears the board but earns no coins and
+## no combo. Off in training, Zen (has its own), replays and multiplayer.
+var fly_mistakes := false
+var _mistake_clear := {}  # arrow -> seconds its path has been clear
 var locked := false
 var slide_mode := false   # Slide booster armed: glowing arrows slide instead of leaving
 var slide_opts := {}      # arrow -> [ends] it may slide from (PuzzleState.slide_options)
@@ -216,6 +223,8 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	celebrate_t = -1.0
 	_fired.clear()
 	last_wrong = -1
+	mistakes.clear()
+	_mistake_clear.clear()
 	locked = false
 	armed.clear()
 	slide_mode = false
@@ -779,6 +788,8 @@ func _process(delta: float) -> void:
 				if armed[i] >= ARMED_DELAY:
 					armed.erase(i)
 					_tap(i, -1, true)
+	if fly_mistakes and not mistakes.is_empty() and not locked:
+		_tick_mistakes(delta)
 	if reveal >= 0 and reveal < 1.0 and celebrate_t < 0.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
 		dirty = true
@@ -980,6 +991,7 @@ func _tap(i: int, end := -1, auto := false) -> void:
 		combo = 0
 		var repeated := (last_wrong == i)
 		last_wrong = i
+		mistakes[i] = true
 		if arm_on_wrong:
 			repeated = repeated or armed.has(i)
 			armed[i] = -1.0
@@ -1023,7 +1035,7 @@ var last_tail := false
 
 func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	last_tail = tail
-	last_wrong = -1   # the board changed: the mistake mark goes
+	last_wrong = -1   # the board changed: the next blocked tap costs a heart again
 	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
@@ -1037,6 +1049,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	var exit_d := state.exit_distance(i, tail)
 	for g in gone:
 		state.remove(g)
+		mistakes.erase(g)
 		cells += int(state.arrows[g]["len"])
 		if state.arrows[g]["kind"] == "Coin":
 			coins += 1
@@ -1626,9 +1639,37 @@ func slide_offset(i: int) -> float:
 	return bounce_offset(anims[i]["dist"], anims[i]["t"] / anims[i]["dur"])
 
 
-## True while arrow i is marked as the last mistake.
+## True while arrow i is marked as a mistake (red until it leaves).
 func is_mistake(i: int) -> bool:
-	return i == last_wrong and not state.removed[i] and not armed.has(i)
+	return mistakes.has(i) and not state.removed[i] and not armed.has(i)
+
+
+## Red arrows whose path has stayed clear for ARMED_DELAY launch by themselves.
+func _tick_mistakes(delta: float) -> void:
+	for i in mistakes.keys():
+		if state.removed[i]:
+			mistakes.erase(i)
+			_mistake_clear.erase(i)
+			continue
+		if anims.has(i) or state.is_locked(i) or armed.has(i):
+			continue
+		var clear: bool = state.blocker(i).is_empty() or (state.arrows[i]["two_way"] and state.blocker(i, true).is_empty())
+		if not clear:
+			_mistake_clear.erase(i)
+			continue
+		_mistake_clear[i] = float(_mistake_clear.get(i, 0.0)) + delta
+		queue_redraw()
+		if _mistake_clear[i] >= ARMED_DELAY:
+			_mistake_clear.erase(i)
+			_tap(i, -1, true)
+
+
+## Undo of the last blocked tap: that arrow's mark goes, other marks stay.
+func undo_mistake() -> void:
+	if last_wrong >= 0:
+		mistakes.erase(last_wrong)
+	last_wrong = -1
+	queue_redraw()
 
 
 ## Slide mode: a soft pulsing glow around an arrow that can slide, plus small
