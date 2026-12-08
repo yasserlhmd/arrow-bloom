@@ -217,7 +217,7 @@
    },
    {
     "w": "Booster",
-    "d": "A special helper you buy with coins: Magnet or X-ray.",
+    "d": "A special helper you buy with coins: Magnet, X-ray or Slide.",
     "icon": "ui:shop",
     "needs": ""
    },
@@ -231,6 +231,12 @@
     "w": "X-ray",
     "d": "Shows every arrow's path for 5 seconds: green is free, red is blocked.",
     "icon": "lg:xray",
+    "needs": ""
+   },
+   {
+    "w": "Slide",
+    "d": "Moves one blocked arrow forward until it touches the arrow in its way. No heart lost.",
+    "icon": "lg:slide",
     "needs": ""
    },
    {

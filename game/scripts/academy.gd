@@ -633,6 +633,14 @@ func _play_demo(cmds: Array) -> void:
 				overlay.rays.clear()
 				board._tap(i, 1)
 				await _wait(1.0)
+			"slideGlow":
+				board.start_slide()
+				await _wait(1.4)
+			"slide":
+				overlay.rays.clear()
+				board.slide_arrow(i)
+				board.stop_slide()
+				await _wait(1.0)
 			"trace":
 				await overlay.trace(i, c.size() > 2 and bool(c[2]))
 				await _wait(0.3)
