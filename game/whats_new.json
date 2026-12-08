@@ -1,10 +1,37 @@
 [
  {
-  "version": "0.11.8",
+  "version": "0.11.9",
   "date": "2026-12-08",
   "notes": [
    "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.",
    "Fixed an error after finishing the training a second time."
+  ]
+ },
+ {
+  "version": "0.11.7",
+  "date": "2026-12-08",
+  "notes": [
+   "New booster: Slide. Tap it and blocked arrows glow, with their own music. Tap a glowing one and it slides forward until it touches the arrow in its way. No heart lost. Tap Slide again to cancel for free.",
+   "Slide is next to Hint in the tool row, in the shop (100 coins, or 3 for 250), in the ? guide and in the Academy lesson \"Who's in the way?\". It's off in friend challenges."
+  ]
+ },
+ {
+  "version": "0.11.6",
+  "date": "2026-12-08",
+  "notes": [
+   "A new Home: one big PLAY with the level's difficulty and bonus, and your album as a little garden that fills with flowers as you win.",
+   "See your next reward at a glance, like a new picture coming up.",
+   "Tap your coins for a quick Get coins sheet: free coins first, then coin packs and your recent coins. Shop is still the full store.",
+   "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes."
+  ]
+ },
+ {
+  "version": "0.11.4",
+  "date": "2026-12-08",
+  "notes": [
+   "Side spots on the level map: treasure chests and bloom gardens branch off the path. Open them with coins for extra boards and rewards.",
+   "Every price shows on the map before you tap, and nothing on the main path ever needs one.",
+   "Stuck on a Hard level? After two tries a Skip button appears beside it. The level stays open for its stars."
   ]
  },
  {

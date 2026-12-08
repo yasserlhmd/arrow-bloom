@@ -137,7 +137,7 @@ def check_rules(players, scen):
     need(tiers[next(p for p in prods if p["id"] == "remove_ads")["tier"]] < tiers[month["tier"]], "Remove Ads must cost less than a month of Plus")
     vals = list(tiers.values()); need(vals == sorted(vals), "price tiers must rise")
     # coin prices: bundles cheaper per item than singles, but not by more than 30%
-    per = {"hint3": ("hint", 3), "hint10": ("hint", 10), "magnet3": ("magnet", 3), "xray3": ("xray", 3)}
+    per = {"hint3": ("hint", 3), "hint10": ("hint", 10), "magnet3": ("magnet", 3), "xray3": ("xray", 3), "slide3": ("slide", 3)}
     for it in B["shop_items"]:
         if it["id"] in per:
             single, n = per[it["id"]]

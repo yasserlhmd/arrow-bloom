@@ -9,10 +9,10 @@ const PATH := "user://save.json"
 signal changed
 
 ## Wallet currencies the server owns (Nakama wallet).
-const WALLET := ["coins", "hints", "magnets", "xrays", "freezes"]
+const WALLET := ["coins", "hints", "magnets", "xrays", "slides", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
-	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile"]
+	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.
@@ -65,12 +65,33 @@ func _ready() -> void:
 
 
 func save() -> void:
+	_log_coins()
 	_journal()
 	data["t"] = int(Time.get_unix_time_from_system())
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
 	changed.emit()
+
+
+## The last 20 coin changes, newest last, for "Recent" in the Get coins sheet:
+## {d: change, r: reason, k: one-time key, t: unix time}.
+var _logged_coins := -1
+
+func _log_coins() -> void:
+	var now := int(data.get("coins", 0))
+	if _logged_coins < 0:
+		_logged_coins = int(data.get("coin_log_at", now))
+	var d := now - _logged_coins
+	_logged_coins = now
+	data["coin_log_at"] = now
+	if d == 0:
+		return
+	var log: Array = data.get("coin_log", [])
+	log.append({"d": d, "r": next_reason, "k": next_key, "t": int(Time.get_unix_time_from_system())})
+	while log.size() > 20:
+		log.pop_front()
+	data["coin_log"] = log
 
 
 # ---------------------------------------------------------------- cloud
@@ -268,6 +289,8 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 				stars[k] = maxi(int(stars.get(k, 0)), int(src[k]))
 	out["stars"] = stars
 	out["pictures"] = _union_map(a.get("pictures"), b.get("pictures"))
+	if a.has("side_spots") or b.has("side_spots"):
+		out["side_spots"] = SideSpots.merge(a.get("side_spots"), b.get("side_spots"))
 	out["tips"] = _union_map(a.get("tips"), b.get("tips"))
 	out["owned_themes"] = _union_list(a.get("owned_themes"), b.get("owned_themes"))
 	out["trained"] = a.get("trained", false) == true or b.get("trained", false) == true
@@ -330,7 +353,7 @@ func spend(n: int) -> bool:
 	return true
 
 
-## Booster inventory bought in the shop ("magnets", "xrays").
+## Booster inventory bought in the shop ("magnets", "xrays", "slides").
 func item(key: String) -> int:
 	return int(data.get(key, 0))
 

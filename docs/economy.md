@@ -13,11 +13,12 @@ Full revenue design, business model canvas and market research: [Arrow Bloom rev
 
 | Coins come from | Coins go to |
 | --- | --- |
-| Level wins (base, flawless bonus, 1 coin per 15 cells, coin arrows, combos) | Hints, magnets, X-rays, undo |
+| Level wins (base, flawless bonus, 1 coin per 15 cells, coin arrows, combos) | Hints, magnets, slides, X-rays, undo |
 | Daily puzzle and streak milestones | Continues (+1 heart) |
 | Daily gift, Academy daily drill, events | Streak freezes |
 | Rewarded ads (capped at 20 a day) | Themes and album packs |
 | Season pass, Plus daily bonus, coin packs | Event entry |
+| Treasure boards on the map (fixed payback) | Side spots on the map: treasures, bloom gardens, shortcuts (docs/side-spots.md) |
 
 ## Balance target
 
@@ -59,6 +60,7 @@ One level pays about 14 coins, plus 20 on Hard and 40 on Super hard levels, so a
 | Peek +5 s | 20 | 1 | Small top-up. |
 | Magnet / 3 magnets | 150 / 375 | 7 / 19 | Strongest booster. |
 | X-ray / 3 X-rays | 80 / 200 | 4 / 10 | |
+| Slide / 3 slides | 100 / 250 | 5 / 12 | Moves one blocked arrow up to its blocker, no heart lost. Between X-ray and Magnet: it helps one arrow, Magnet clears many. Off in competitive modes. |
 | Undo | 40 | 2 | |
 | Streak freeze | 150 | 7 | Cheaper than losing the 7-day milestone. |
 | Themes | 600 to 900 | 30 to 45 | Cosmetic goals for regular players. |
