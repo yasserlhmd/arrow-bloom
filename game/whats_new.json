@@ -13,7 +13,7 @@
   "date": "2026-12-08",
   "notes": [
    "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.",
-   "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves."
+   "The blocked arrow then stays red, with an outline and a cross, so you can see your mis-tap. It clears when you undo or another arrow leaves."
   ]
  },
  {
