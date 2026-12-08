@@ -1103,6 +1103,7 @@
  "Stuck on a level? After 2 tries you get a free hint, after 3 an easier start.": "عالق في مرحلة؟ بعد محاولتين تحصل على تلميح مجاني، وبعد ثلاث على بداية أسهل.",
  "Hard levels: peek time is limited, and running out of hearts is a real fail. Continue with coins or start again.": "المراحل الصعبة: وقت النظرة محدود، ونفاد القلوب خسارة حقيقية. أكمل بالعملات أو ابدأ من جديد.",
  "Faster win screen and tidier messages.": "شاشة فوز أسرع ورسائل أرتب.",
+ "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm.": "اضغط أثناء الاحتفال لتخطيه. المراحل التي تعيدها تحتفل بسرعة مضاعفة، وخيار تقليل الحركة يبقيه هادئًا.",
  "+%d coins, but here comes the fog!": "+%d عملة، لكن الضباب قادم!",
  "+1 heart": "+1 قلب",
  "A gift from %s": "هدية من %s",
@@ -1123,6 +1124,11 @@
  "Surprise drops": "هدايا مفاجئة",
  "Leave this board?": "مغادرة هذه اللوحة؟",
  "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة.",
+ "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.": "لحظة فوز جديدة: يرنّ السهم الأخير، وتعود الأسهم المُزالة نقاطًا ترقص في موجة ثم تتلاشى، ثم تظهر بطاقة النتيجة خطوة بخطوة.",
+ "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny.": "إصلاح: شاشة الفوز كانت قد تتوقف بلا بطاقة نتيجة، وبعض النوافذ كانت قد تظهر صغيرة جدًا.",
+ "Replay video": "فيديو الإعادة",
+ "Picture": "الصورة",
+ "Pick what to share.": "اختر ما تريد مشاركته.",
  "A freeze saved your streak. Play the daily today!": "أنقذ التجميد سلسلتك. العب لغز اليوم!",
  "A new gift every day": "هدية جديدة كل يوم",
  "Day streak": "سلسلة الأيام",
@@ -1204,5 +1210,6 @@
  "A new Home: one big PLAY with the level's difficulty and bonus, and your album as a little garden that fills with flowers as you win.": "شاشة رئيسية جديدة: زر لعب كبير يُظهر صعوبة المستوى ومكافأته، وألبومك كحديقة صغيرة تمتلئ بالزهور كلما فزت.",
  "See your next reward at a glance, like a new picture coming up.": "اعرف مكافأتك التالية بنظرة، مثل صورة جديدة قادمة.",
  "Tap your coins for a quick Get coins sheet: free coins first, then coin packs and your recent coins. Shop is still the full store.": "اضغط على عملاتك لتفتح نافذة سريعة للحصول على العملات: العملات المجانية أولًا، ثم حزم العملات وآخر عملاتك. المتجر ما زال كاملًا.",
- "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes.": "شريط في الأسفل: المتجر والخريطة والرئيسية والأنماط والألبوم. نمط الهدوء واللعب الحر والأصدقاء وقاعة الألغاز والتحديات في الأنماط."
+ "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes.": "شريط في الأسفل: المتجر والخريطة والرئيسية والأنماط والألبوم. نمط الهدوء واللعب الحر والأصدقاء وقاعة الألغاز والتحديات في الأنماط.",
+ "One Share button on the result card: share the replay video or the picture from one screen. Missed it? Tap a cleared level on the map to share it later.": "زر مشاركة واحد في بطاقة النتيجة: شارك فيديو الإعادة أو الصورة من شاشة واحدة. فاتتك؟ اضغط مرحلة منتهية في الخريطة لتشاركها لاحقًا."
 }

@@ -10,6 +10,16 @@
   ]
  },
  {
+  "version": "0.10.8",
+  "date": "2026-12-08",
+  "notes": [
+   "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.",
+   "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm.",
+   "One Share button on the result card: share the replay video or the picture from one screen. Missed it? Tap a cleared level on the map to share it later.",
+   "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny."
+  ]
+ },
+ {
   "version": "0.10.7",
   "date": "2026-12-07",
   "notes": [
