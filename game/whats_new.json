@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.10.9",
+  "date": "2026-12-08",
+  "notes": [
+   "No more \"Tap to start\": the opening animation plays right away and fades into Home. Press PLAY to start.",
+   "In the web version, sound and music start with your first tap anywhere."
+  ]
+ },
+ {
   "version": "0.10.6",
   "date": "2026-12-07",
   "notes": [

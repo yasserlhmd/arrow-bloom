@@ -92,6 +92,9 @@ var music_pick := -1:
 		if is_node_ready():
 			set_mood(_asked_mood)
 var _asked_mood := 0        # the mood the game asked for (before music_pick)
+## False on the web until the player's first tap: browsers keep audio off
+## until then, and sounds started before it would all burst out at once.
+var unlocked := not OS.has_feature("web")
 
 
 func _ready() -> void:
@@ -171,6 +174,22 @@ func _ready() -> void:
 		set_mood(0)
 
 
+## Web: the first tap anywhere (PLAY included) turns sound on. The browser
+## resumes audio on that same tap; the music then fades in gently.
+func _input(ev: InputEvent) -> void:
+	if unlocked:
+		set_process_input(false)
+		return
+	if (ev is InputEventMouseButton or ev is InputEventScreenTouch or ev is InputEventKey) and ev.pressed:
+		unlocked = true
+		set_process_input(false)
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("(function(){var c=window.__abAudioCtx;if(c&&c.state!=='running'){c.resume();}})()", true)
+		if _music and _music.playing:
+			_music.volume_db = -40.0
+			_music_tween().tween_property(_music, "volume_db", MUSIC_DB, 2.5)
+
+
 func _store(key: String, v) -> void:
 	if not is_node_ready() and not Save.data.has("settings"):
 		return
@@ -184,7 +203,7 @@ func _store(key: String, v) -> void:
 
 ## Play a sound. pitch is a ratio (1.0 = as made), vol in dB.
 func play(name: String, pitch := 1.0, vol := 0.0, drift := 0.02) -> void:
-	if not enabled or hush or not _streams.has(name):
+	if not enabled or hush or not _streams.has(name) or not unlocked:
 		return
 	var p := _free_player()
 	p.stream = _streams[name]
@@ -634,6 +653,7 @@ func _glide(f0: float, f1: float, length: float, volume: float) -> AudioStreamWA
 
 ## A short, clear test tone through the effects channel (ignores "hush").
 func test_sound() -> void:
+	unlocked = true
 	var was := hush
 	hush = false
 	var was_on := enabled

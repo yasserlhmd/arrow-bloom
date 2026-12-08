@@ -648,8 +648,10 @@ func _go_back() -> void:
 ## In-game splash: the boot image (same art) comes alive. The centre pops,
 ## eight arrows shoot out one by one, each with a whoosh and a rising note,
 ## the bloom lands with a chord, the name drops in letter by letter and the
-## tagline chimes. On the web, browsers keep sound off until the first tap, so
-## the splash waits on a "Tap to start" there. Tap later to skip.
+## tagline chimes. It plays straight away and fades into Home: no "Tap to
+## start" (Yaser, 2026-12-08: PLAY on Home is the start). On the web, browsers
+## keep sound off until the first tap, so there the splash runs silent and
+## sound starts on the first tap anywhere (see Sfx._input). Tap to skip.
 func _splash() -> void:
 	var sp := Control.new()
 	sp.name = "Splash"
@@ -677,14 +679,9 @@ func _splash() -> void:
 	art.finished.connect(done)
 	sp.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed:
-			if not art.started:
-				art.start()
-			elif art.k > 0.6:
+			if art.k > 0.6:
 				done.call())
-	if OS.has_feature("web"):
-		art.waiting = true   # first tap unlocks audio, then the show starts
-	else:
-		art.start()
+	art.start()
 
 
 ## The splash picture and its timeline. full = true draws the finished frame
@@ -693,7 +690,6 @@ class SplashArt extends Control:
 	signal finished
 	var full := true
 	var font: Font
-	var waiting := false
 	var started := false
 	var k := 0.0            # seconds since the show started
 	var _fired := {}
@@ -710,7 +706,6 @@ class SplashArt extends Control:
 
 	func start() -> void:
 		started = true
-		waiting = false
 		k = 0.0
 		Sfx.duck(END + 0.5)
 
@@ -770,13 +765,6 @@ class SplashArt extends Control:
 		# foldables, tablets, monitors), so the name and tagline always fit.
 		var r := minf(size.x * 0.3, size.y * 0.2)
 		var kk := 99.0 if full else k
-		if waiting:
-			# Closed bud, gently pulsing, and the prompt.
-			var p := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
-			draw_circle(c, r * 0.17 * p, CORAL)
-			draw_circle(c, r * 0.08 * p, Color("#FFD24A"))
-			_centered(tr("Tap to start"), c.y + r * 0.9, int(_w() * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
-			return
 		if not full and not started:
 			return
 		# The centre pops first.
