@@ -204,6 +204,13 @@ func _ready() -> void:
 			wt.shots(self, args[args.find("--welcome-shots") + 1])
 		else:
 			wt.run(self)
+	# End-to-end test (tests/e2e_test.gd); on the web, open the page with #e2e.
+	if "--e2e" in args or (OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)).begins_with("#e2e")):
+		load("res://tests/e2e_test.gd").start(self)
+	if "--unit" in args:
+		var ut = load("res://tests/unit_test.gd").new()
+		add_child(ut)
+		ut.run(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -526,7 +533,11 @@ func _train_cleared() -> void:
 	_after_win(func():
 		Sfx.play("win")
 		_panel(tr("Training complete!"), tr("You know the rules. Blocked taps now cost a heart, and you have 3 per level."), 3, tr("+%d coins") % reward if reward > 0 else "", [
-			[tr("Play level 1"), func(): _start_level(1) if int(Save.data["level"]) <= 1 else _open_map(), UiKit.CORAL],
+			[tr("Play level 1"), func():
+				if int(Save.data["level"]) <= 1:
+					_start_level(1)
+				else:
+					_open_map(), UiKit.CORAL],
 			["Home", func(): _show(home), null],
 		]))
 
@@ -2022,8 +2033,9 @@ func _layout_play() -> void:
 		var ar: float = c.anchor_right
 		var ol: float = c.offset_left
 		var orr: float = c.offset_right
-		c.set_anchor(SIDE_LEFT, 1.0 - ar, true, false)
-		c.set_anchor(SIDE_RIGHT, 1.0 - al, true, false)
+		# Side.*: main.gd's own SIDE_LEFT / SIDE_RIGHT are column widths.
+		c.set_anchor(Side.SIDE_LEFT, 1.0 - ar, true, false)
+		c.set_anchor(Side.SIDE_RIGHT, 1.0 - al, true, false)
 		c.offset_left = -orr
 		c.offset_right = -ol
 		if c.scale != Vector2.ONE:
