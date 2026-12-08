@@ -1,11 +1,19 @@
 [
  {
-  "version": "0.10.9",
+  "version": "0.10.12",
   "date": "2026-12-08",
   "notes": [
    "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
    "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
    "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
+  ]
+ },
+ {
+  "version": "0.10.9",
+  "date": "2026-12-08",
+  "notes": [
+   "One smooth opening screen: the flower blooms while the game loads, then \"Tap anywhere to start\" fades you straight into the game.",
+   "In the web version, sound and music start with that first tap."
   ]
  },
  {
