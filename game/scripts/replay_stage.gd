@@ -172,6 +172,10 @@ func _apply(k: int, live: bool) -> void:
 				board.hint_time = 0.0
 		Replay.XRAY:
 			board.start_xray(maxf(a, 10) / 10.0)
+		Replay.SLIDE:
+			if a >= 0 and a < board.state.arrows.size():
+				board.anims.erase(a)
+				board.slide_arrow(a, e[3])
 
 
 ## Real game time at the current playback moment (for the clip's timer).

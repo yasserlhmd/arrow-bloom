@@ -9,7 +9,7 @@ const PATH := "user://save.json"
 signal changed
 
 ## Wallet currencies the server owns (Nakama wallet).
-const WALLET := ["coins", "hints", "magnets", "xrays", "freezes"]
+const WALLET := ["coins", "hints", "magnets", "xrays", "slides", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
 	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots"]
@@ -353,7 +353,7 @@ func spend(n: int) -> bool:
 	return true
 
 
-## Booster inventory bought in the shop ("magnets", "xrays").
+## Booster inventory bought in the shop ("magnets", "xrays", "slides").
 func item(key: String) -> int:
 	return int(data.get(key, 0))
 
