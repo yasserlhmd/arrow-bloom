@@ -22,7 +22,51 @@ func run_in(main) -> int:
 	fails = 0
 	_texts()
 	await _live(main)
+	await _home(main)
 	return fails
+
+
+## Home v2: tab bar, coin sheet, strip rules, Modes screen.
+func _home(main) -> void:
+	var saved: Dictionary = Save.data.duplicate(true)
+	Save.data["trained"] = true
+	Save.data["gift_day"] = ""
+	main._show(main.home)
+	main.overlay.visible = false
+	await get_tree().process_frame
+	var bar: Node = main.home.find_child("TabBar", true, false)
+	_ok(bar != null and bar.get_child(0).get_child_count() == 5, "tab bar with 5 tabs")
+	_ok(main.home_strip.visible and main.home_strip.get_child_count() == 1, "free gift in the strip")
+	# Coin counter opens Get coins, not the shop.
+	main.home_coin[0].pressed.emit()
+	await get_tree().process_frame
+	_ok(main.overlay.visible and main.overlay.find_child("CoinSheet", true, false) != null, "coins open the Get coins sheet")
+	_ok(not main.shop.visible, "coins do not open the shop")
+	main.overlay.visible = false
+	main.play_coin[0].pressed.emit()
+	await get_tree().process_frame
+	_ok(main.overlay.find_child("CoinSheet", true, false) != null, "coin counter in play opens it too")
+	main.overlay.visible = false
+	# Fairness: never more than one offer in the strip.
+	HomeUI.strip_provide("offer", func(_m): return {"label": "A", "offer": true})
+	HomeUI.strip_provide("offer2", func(_m): return {"label": "B", "offer": true})
+	HomeUI.strip_provide("event", func(_m): return {"label": "E", "sponsored": true})
+	var e := HomeUI.strip_entries(main)
+	_ok(e.filter(func(x): return x.get("offer", false)).size() == 1, "one offer at a time")
+	_ok(e.size() == 3, "gift + event + one offer")
+	HomeUI.strip_providers.erase("offer")
+	HomeUI.strip_providers.erase("offer2")
+	HomeUI.strip_providers.erase("event")
+	main._claim_gift(true)
+	main._refresh_home()
+	await get_tree().process_frame
+	_ok(not main.home_strip.visible, "strip hides when nothing is live")
+	main._open_modes()
+	_ok(main.modes_screen.visible and main.modes_list.get_child_count() >= 5, "Modes screen lists the modes")
+	main._show(main.home)
+	Save.data = saved
+	Save.save()
+	main._show(main.home)
 
 
 func _texts() -> void:
@@ -80,7 +124,7 @@ func _live(main) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_ok(w.showing and w.visible, "shows")
-	_ok(not main.logo.visible and not main.greet.visible, "takes the place of the greeting")
+	_ok(not main.home_hero.visible, "takes the place of the album garden")
 	_ok(not w.due(), "not due again today")
 	_ok(main.home_play.visible and not main.home_play.disabled, "PLAY still there")
 	_ok(not w.get_global_rect().intersects(main.home_play.get_global_rect()), "card never covers PLAY")
@@ -98,7 +142,7 @@ func _live(main) -> void:
 	w._on_input(ev)
 	await get_tree().create_timer(0.4).timeout
 	_ok(not w.showing and not w.visible, "tap closes")
-	_ok(main.logo.visible and main.greet.visible, "greeting back after")
+	_ok(main.home_hero.visible, "album garden back after")
 	# Skipping early still gives the gift; PLAY ends the card at once.
 	Save.data["gift_day"] = ""
 	coins = Save.coins()
@@ -155,4 +199,46 @@ func shots(main, dir: String) -> void:
 			img.save_png("%s/welcome-%dx%d-%.2f.png" % [dir, size.x, size.y, at])
 		main.welcome.close(true)
 	print("WELCOME shots in ", dir)
+	get_tree().quit()
+
+
+## Stills of Home v2, the Modes screen and the Get coins sheet on a phone,
+## an open foldable and a TV-shaped screen (`-- --home-shots <dir>`).
+func home_shots(main, dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	Save.data["trained"] = true
+	Save.data["level"] = 28
+	Save.data["streak"] = 2
+	Save.data["daily_done"] = [Save._date(-1)]
+	for i in 27:
+		Save.data["stars"][str(i + 1)] = 1 + (i % 3)
+	Save.data["gift_day"] = ""
+	Save.data["welcome_day"] = Time.get_date_string_from_system()
+	for theme in ["dark", "light"]:
+		main._pick_theme(theme)
+		main._clear_toast()
+		for size in [Vector2i(540, 1170), Vector2i(1180, 1000), Vector2i(1280, 720)]:
+			get_window().size = size
+			for i in 8:
+				await get_tree().process_frame
+			main._show(main.home)
+			main.overlay.visible = false
+			for i in 8:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/home-%s-%dx%d.png" % [dir, theme, size.x, size.y])
+			if theme == "dark" and size.x == 540:
+				main._open_modes()
+				for i in 6:
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/modes.png" % dir)
+				main._show(main.home)
+				main.open_coins()
+				for i in 8:
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/coins.png" % dir)
+				main.overlay.visible = false
+	print("HOME shots in ", dir)
 	get_tree().quit()
