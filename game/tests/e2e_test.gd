@@ -362,7 +362,7 @@ func top_layer() -> Array:
 
 func _screen_list() -> Array:
 	var l := [[main.home, "home"], [main.map_screen, "map"], [main.shop, "shop"], [main.play, "play " + main.mode],
-		[main.album, "album"]]
+		[main.album, "album"], [main.get("modes_screen"), "modes"]]
 	var fr = main.free_run
 	if fr:
 		l.append([fr.screen, "free run setup"])

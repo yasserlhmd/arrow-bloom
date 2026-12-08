@@ -1513,6 +1513,12 @@ func _refresh_home() -> void:
 	_refresh_strip()
 
 
+## The avatar button in the home top bar (Profile calls this after a change).
+func _refresh_profile_button() -> void:
+	if home_avatar and home_avatar.get_child_count() > 0:
+		home_avatar.get_child(0).queue_redraw()
+
+
 func _process_home(delta: float) -> void:
 	# The Play button breathes so the next step is never in doubt.
 	var k := 1.0 + (0.0 if Sfx.reduced_motion else 0.02 * sin(Time.get_ticks_msec() / 260.0))
