@@ -23,6 +23,24 @@
   ]
  },
  {
+  "version": "0.10.7",
+  "date": "2026-12-07",
+  "notes": [
+   "A welcome card on Home, once a day: it greets you by name and tells you when you last played.",
+   "Today's gift opens by itself and the coins fly into your wallet.",
+   "Your daily streak shows as a flickering flame with the day count and the freezes you hold.",
+   "Tap the card to skip it. It never covers PLAY, and Reduce motion keeps it still."
+  ]
+ },
+ {
+  "version": "0.10.6",
+  "date": "2026-12-07",
+  "notes": [
+   "Sound fixed in the web version: music and tap sounds play again in the browser and the installed web app.",
+   "Settings, Audio: overall, music and effects volume, mute switches, pick a music mood, vibration strength, test buttons and a Fix audio button."
+  ]
+ },
+ {
   "version": "0.10.5",
   "date": "2026-12-07",
   "notes": [
