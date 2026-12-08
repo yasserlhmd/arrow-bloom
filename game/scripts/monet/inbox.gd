@@ -13,6 +13,7 @@ extends RefCounted
 
 const TABS := ["friends", "gifts", "news", "replies"]
 const MAX := 60
+const WIDE_WIDTH := 760.0   # card width on wide screens (units)
 
 
 static func _list() -> Array:
@@ -161,29 +162,38 @@ static func open(main, tab := "") -> void:
 				tab = t
 				break
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 14)
+	# Wider card on unfolded foldables, tablets and TVs so lines stay readable.
+	if Layout.wide:
+		box.custom_minimum_size.x = WIDE_WIDTH
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	box.add_child(tabs)
 	for t in TABS:
 		var tt: String = t
 		var n := badge(t)
-		var b: Button = main._button(main.tr(TAB_NAMES[t]) + (" · %d" % n if n > 0 else ""), func(): open(main, tt), 20)
+		var b: Button = main._button(main.tr(TAB_NAMES[t]) + (" · %d" % n if n > 0 else ""), func(): open(main, tt), 24)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if t == tab:
 			main._accent_button(b, UiKit.CORAL)
 		tabs.add_child(b)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(0, minf(620.0, Layout.size.y * 0.5))
+	var max_h := minf(680.0, Layout.size.y * 0.55)
+	sc.custom_minimum_size = Vector2(0, 160)
 	box.add_child(sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 10)
+	list.add_theme_constant_override("separation", 12)
 	sc.add_child(list)
+	# The list is only as tall as its messages (no big empty gap), up to max_h,
+	# then it scrolls.
+	list.resized.connect(func():
+		if is_instance_valid(sc):
+			sc.custom_minimum_size.y = clampf(list.size.y, 160.0, max_h), CONNECT_DEFERRED)
 	var msgs := messages(tab)
 	if msgs.is_empty():
-		var e: Label = main._label(main.tr(EMPTY[tab]), 22)
+		var e: Label = main._label(main.tr(EMPTY[tab]), 26)
 		e.modulate.a = 0.6
 		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		list.add_child(e)
@@ -204,16 +214,16 @@ static func _card(main, m: Dictionary, tab: String) -> Control:
 	var sponsored := str(m.get("sponsor", "")) != ""
 	sb.bg_color = Color(ink, 0.05)
 	sb.set_corner_radius_all(18)
-	sb.set_content_margin_all(14)
+	sb.set_content_margin_all(18)
 	if sponsored:
 		sb.border_color = Color("#E9B10A")
 		sb.set_border_width_all(2)
 	card.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
 	if sponsored:
-		var tag: Label = main._label(Sponsors.label(), 18)
+		var tag: Label = main._label(Sponsors.label(), 22)
 		tag.add_theme_color_override("font_color", Color("#B08800"))
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		v.add_child(tag)
@@ -222,20 +232,23 @@ static func _card(main, m: Dictionary, tab: String) -> Control:
 		title = title % str(m["arg"])
 	elif m.has("args"):
 		title = title % m["args"]
-	var t: Label = main._label(title, 24)
+	var t: Label = main._label(title, 30)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(t)
 	var body := str(m.get("body", ""))
 	if body != "":
-		var lines := []
-		for line in body.split("\n"):
-			lines.append(main.tr(line))
-		var b: Label = main._label("\n".join(lines), 20)
-		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.modulate.a = 0.8
-		v.add_child(b)
+		var lines: PackedStringArray = body.split("\n", false)
+		for line in lines:
+			# Several lines (like release notes) read as a bullet list.
+			var txt: String = main.tr(line)
+			if lines.size() > 1:
+				txt = "•  " + txt
+			var b: Label = main._label(txt, 26)
+			b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.modulate.a = 0.82
+			v.add_child(b)
 	var r: Dictionary = m.get("reward", {})
 	if not r.is_empty():
 		var what := []
@@ -251,7 +264,7 @@ static func _card(main, m: Dictionary, tab: String) -> Control:
 			if c > 0:
 				Sfx.play("coin")
 				main._toast(main.tr("+%d coins") % c)
-			open(main, tab), 22)
+			open(main, tab), 26)
 		btn.disabled = claimed
 		if not claimed:
 			main._accent_button(btn, Color("#E9B10A") if not sponsored else UiKit.CORAL)

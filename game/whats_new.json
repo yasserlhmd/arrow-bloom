@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.9",
+  "date": "2026-12-08",
+  "notes": [
+   "The Inbox is easier to read: bigger text, a bullet per change, a wider card on unfolded and big screens, and no empty space under short messages."
+  ]
+ },
+ {
   "version": "0.11.8",
   "date": "2026-12-08",
   "notes": [
