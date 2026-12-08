@@ -854,7 +854,7 @@ func modes() -> void:
 		"daily": func(): main._start_daily(),
 		"challenge": func(): main._start_challenge(424242),
 		"zen": func(): main._start_zen(),
-		"last level": func(): main._start_level(LevelSource.count()),
+		"last level": func(): main._start_level(mini(LevelSource.count(), LevelSource.MAIN_LEVELS)),
 	}
 	for m in starts:
 		await _mode_result(m, starts[m])
@@ -872,7 +872,7 @@ func _picture_level() -> int:
 
 
 func _peak_level() -> int:
-	for n in range(1, LevelSource.count() + 1):
+	for n in range(1, mini(LevelSource.count(), LevelSource.MAIN_LEVELS) + 1):
 		if str(LevelSource.get_level(n).get("peak", "")) != "":
 			return n
 	return 40

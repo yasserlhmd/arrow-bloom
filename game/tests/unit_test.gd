@@ -104,7 +104,7 @@ func _t_puzzle_state() -> void:
 
 ## Two separate implementations of the move rules must agree on every level.
 func _t_parity_with_academy_engine() -> void:
-	var n := LevelSource.count()
+	var n := mini(LevelSource.count(), LevelSource.MAIN_LEVELS)
 	ok(n >= 300, "level count %d" % n)
 	var bad := 0
 	for i in range(1, n + 1):

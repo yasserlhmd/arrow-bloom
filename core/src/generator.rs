@@ -34,6 +34,12 @@ pub struct GenParams {
     /// 0..1: how strongly a growing snake keeps turning the same way, which
     /// coils long bodies into hooks and spirals.
     pub curl: f32,
+    /// 0..1: how strongly a growing snake keeps going straight (endless
+    /// "straight" recipe). 0 = off, which leaves older levels unchanged.
+    pub straight: f32,
+    /// Arrows this short (or shorter) get merged into a neighbour's tail
+    /// when the board stays solvable. 0 = off (older levels unchanged).
+    pub absorb: usize,
 }
 
 impl Default for GenParams {
@@ -51,6 +57,8 @@ impl Default for GenParams {
             locks: 0,
             long_share: 0.0,
             curl: 0.0,
+            straight: 0.0,
+            absorb: 0,
         }
     }
 }
@@ -68,6 +76,22 @@ fn parse_mask(mask: &[String]) -> (i32, i32, Vec<bool>) {
 }
 
 pub fn generate(p: &GenParams) -> Level {
+    let mut level = generate_unscored(p);
+    score_with_bots(&mut level, p.seed);
+    level
+}
+
+/// Simulated casual players plus the difficulty score. Split out so the
+/// endless engine can run it only on the candidate it keeps.
+pub fn score_with_bots(level: &mut Level, seed: u64) {
+    let bot = crate::bots::simulate(level, 0.5, 30, seed);
+    level.stats.bot_hearts = bot.hearts;
+    level.stats.bot_fail = bot.fail_rate;
+    level.difficulty = difficulty::score(&level.stats);
+}
+
+/// The board and its structural stats, without the (slower) bot runs.
+pub fn generate_unscored(p: &GenParams) -> Level {
     let mut rng = Rng::new(p.seed);
     let (w, h, active) = parse_mask(&p.mask);
     let idx = |x: i32, y: i32| (y * w + x) as usize;
@@ -200,6 +224,15 @@ pub fn generate(p: &GenParams) -> Level {
             let cands: Vec<(i32, i32)> = if arrows[hi].cells.len() == 1 {
                 // Neck sits straight behind the head, so the head reads clearly.
                 vec![(head[0] - dx, head[1] - dy)]
+            } else if p.straight > 0.0 && rng.f32() < p.straight {
+                // Keep going the same way, else bend: long straight bars.
+                let prev = arrows[hi].cells[1];
+                let (ddx, ddy) = (tail[0] - prev[0], tail[1] - prev[1]);
+                let mut side = vec![(tail[0] - ddy, tail[1] + ddx), (tail[0] + ddy, tail[1] - ddx)];
+                rng.shuffle(&mut side);
+                let mut c = vec![(tail[0] + ddx, tail[1] + ddy)];
+                c.extend(side);
+                c
             } else if p.curl > 0.0 && rng.f32() < p.curl {
                 // Keep turning the snake's own way, else go straight, else
                 // the other way: long bodies coil into hooks and spirals.
@@ -266,6 +299,12 @@ pub fn generate(p: &GenParams) -> Level {
         .filter(|(k, _)| !dead[*k])
         .map(|(_, a)| a)
         .collect();
+
+    // 3b. Absorb short leftovers into a neighbour's tail, so boards read as
+    // long winding snakes instead of many stubs (endless "length" control).
+    if p.absorb > 0 {
+        absorb_short(&mut arrows, w, h, p, &mut rng);
+    }
 
     // 4. Special pieces: prefer longer arrows for chains, any for coins.
     let mut order: Vec<usize> = (0..arrows.len()).collect();
@@ -355,11 +394,118 @@ pub fn generate(p: &GenParams) -> Level {
     };
     let active_count = active.iter().filter(|&&a| a).count();
     level.stats = difficulty::stats(&level, active_count);
-    let bot = crate::bots::simulate(&level, 0.5, 30, p.seed);
-    level.stats.bot_hearts = bot.hearts;
-    level.stats.bot_fail = bot.fail_rate;
-    level.difficulty = difficulty::score(&level.stats);
     level
+}
+
+/// Merge arrows of `p.absorb` cells or fewer onto the tail of a touching
+/// arrow. The merged body must not cross the host's own head ray, stays
+/// under 1.5x max_len, and the whole board must stay solvable.
+fn absorb_short(arrows: &mut Vec<Arrow>, w: i32, h: i32, p: &GenParams, rng: &mut Rng) {
+    let cap = (p.max_len as f32 * 1.5) as usize;
+    for _pass in 0..3 {
+        let mut owner = vec![-1i32; (w * h) as usize];
+        for (i, a) in arrows.iter().enumerate() {
+            for c in &a.cells {
+                owner[(c[1] * w + c[0]) as usize] = i as i32;
+            }
+        }
+        let mut dead = vec![false; arrows.len()];
+        let mut shorts: Vec<usize> = (0..arrows.len()).filter(|&i| arrows[i].cells.len() <= p.absorb).collect();
+        rng.shuffle(&mut shorts);
+        let mut changed = false;
+        for s in shorts {
+            if dead[s] {
+                continue;
+            }
+            let ends = [*arrows[s].cells.last().unwrap(), arrows[s].cells[0]];
+            let mut hosts: Vec<(usize, u8)> = Vec::new();
+            for (e, end) in ends.iter().enumerate() {
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (x, y) = (end[0] + dx, end[1] + dy);
+                    if x < 0 || y < 0 || x >= w || y >= h {
+                        continue;
+                    }
+                    let o = owner[(y * w + x) as usize];
+                    if o < 0 || o as usize == s || dead[o as usize] {
+                        continue;
+                    }
+                    let k = o as usize;
+                    if arrows[k].cells.len() + arrows[s].cells.len() > cap {
+                        continue;
+                    }
+                    // Host's tail touches either end of the stub: the stub
+                    // becomes the host's new tail.
+                    if arrows[k].cells[0] == [x, y] {
+                        hosts.push((k, if e == 1 { 1 } else { 0 }));
+                    }
+                    // Stub's tail touches the host's head: the host becomes
+                    // the stub's body and the stub keeps its head.
+                    if e == 1 && arrows[k].head() == [x, y] {
+                        hosts.push((k, 2));
+                    }
+                }
+            }
+            rng.shuffle(&mut hosts);
+            for (k, mode) in hosts {
+                let merged = if mode == 2 {
+                    // Host body must stay off the stub's forward ray.
+                    let hd = arrows[s].head();
+                    let (dx, dy) = arrows[s].dir.delta();
+                    let on_ray = arrows[k].cells.iter().any(|c| {
+                        let (rx, ry) = (c[0] - hd[0], c[1] - hd[1]);
+                        (dx != 0 && ry == 0 && rx.signum() == dx) || (dy != 0 && rx == 0 && ry.signum() == dy)
+                    });
+                    if on_ray {
+                        continue;
+                    }
+                    let mut m = arrows[s].clone();
+                    let mut cells = arrows[k].cells.clone();
+                    cells.extend(m.cells.iter().copied());
+                    m.cells = cells;
+                    m
+                } else {
+                    let mut body: Vec<[i32; 2]> = arrows[s].cells.clone();
+                    if mode == 1 {
+                        body.reverse();
+                    }
+                    // Not on the host's forward ray, or it would block itself.
+                    let hd = arrows[k].head();
+                    let (dx, dy) = arrows[k].dir.delta();
+                    let on_ray = body.iter().any(|c| {
+                        let (rx, ry) = (c[0] - hd[0], c[1] - hd[1]);
+                        (dx != 0 && ry == 0 && rx.signum() == dx) || (dy != 0 && rx == 0 && ry.signum() == dy)
+                    });
+                    if on_ray {
+                        continue;
+                    }
+                    let mut m = arrows[k].clone();
+                    body.extend(m.cells.iter().copied());
+                    m.cells = body;
+                    m
+                };
+                let trial: Vec<Arrow> = arrows
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != s && !dead[*i])
+                    .map(|(i, a)| if i == k { merged.clone() } else { a.clone() })
+                    .collect();
+                if arrangement_solvable(w, h, &trial) {
+                    for c in &arrows[s].cells {
+                        owner[(c[1] * w + c[0]) as usize] = k as i32;
+                    }
+                    arrows[k] = merged;
+                    dead[s] = true;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        let keep: Vec<Arrow> = arrows.drain(..).enumerate().filter(|(i, _)| !dead[*i]).map(|(_, a)| a).collect();
+        *arrows = keep;
+        if !changed {
+            break;
+        }
+    }
 }
 
 #[cfg(test)]

@@ -4,7 +4,17 @@
   "date": "2026-12-08",
   "notes": [
    "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.",
-   "Fixed an error after finishing the training a second time."
+   "Fixed an error after finishing the training a second time.",
+   "Fixed an error when closing your profile."
+  ]
+ },
+ {
+  "version": "0.11.8",
+  "date": "2026-12-08",
+  "notes": [
+   "Levels never run out: after level 300 the path keeps going with new albums, built fresh for you by the game's rules.",
+   "New boards are made of long, winding arrows. Rest levels keep them untangled; tough levels knot them up.",
+   "New board shapes after level 300: flowers, rings, arches, islands and more, never the same twice in a row."
   ]
  },
  {
