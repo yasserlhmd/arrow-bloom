@@ -41,6 +41,7 @@ var hint_btn: Button
 var toast: Label
 var guide: Guide
 var tester: Tester   # feedback, what's new, web app updates (tester.gd)
+var welcome: Welcome # once-a-day welcome card on Home (welcome.gd)
 var undo_btn: Button
 var help_btn: Button
 var magnet_btn: Button
@@ -79,6 +80,7 @@ func _ready() -> void:
 	theme = ui_theme
 	_apply_theme()
 	_build_home()
+	welcome = Welcome.new(self)
 	_build_map()
 	_build_shop()
 	_build_play()
@@ -111,6 +113,10 @@ func _ready() -> void:
 	Online.invite_received.connect(_on_invite)
 	Online.request_received.connect(_on_friend_request)
 	var args := OS.get_cmdline_user_args()
+	for a in args:
+		# Tests, demos and screenshot runs never get the welcome card on their own.
+		if a.begins_with("--") and not a in ["--lang", "--colorblind"]:
+			Welcome.auto = false
 	var jump := false
 	# Web: open a page link ending in #level-12 to jump straight to a level.
 	if OS.has_feature("web"):
@@ -129,7 +135,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -186,6 +192,13 @@ func _ready() -> void:
 		var t9 = load("res://tests/side_spots_test.gd").new()
 		add_child(t9)
 		t9.shots(self, args[args.find("--side-shots") + 1])
+	if "--welcome-test" in args or "--welcome-shots" in args:
+		var wt = load("res://tests/welcome_test.gd").new()
+		add_child(wt)
+		if "--welcome-shots" in args:
+			wt.shots(self, args[args.find("--welcome-shots") + 1])
+		else:
+			wt.run(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -242,6 +255,8 @@ func _apply_theme() -> void:
 		logo.ink = pal["ink"]
 	for b in pills:
 		_pill_style(b)
+	if welcome:
+		welcome.restyle()
 	if progress_pill:
 		progress_pill.ink = _ink()
 	if hearts_view:
@@ -342,9 +357,13 @@ func _show(screen: Control) -> void:
 			_clear_toast()
 		s.visible = (s == screen)
 	overlay.visible = false
+	if welcome and screen != home:
+		welcome.close(true)
 	if screen == home:
 		_refresh_home()
 		_layout_home.call_deferred()
+		if welcome:
+			welcome.maybe_show.call_deferred()
 	if screen != play:
 		guide.clear()
 
@@ -1176,6 +1195,8 @@ func _trained() -> bool:
 
 
 func _home_play() -> void:
+	if welcome:
+		welcome.close(true)
 	if not _trained():
 		_start_training(0)
 	else:
@@ -1250,9 +1271,11 @@ func _gift_ready() -> bool:
 
 const GIFT_COINS := 25
 
-func _claim_gift() -> void:
+## quiet = the welcome card shows the reward itself (no toast).
+func _claim_gift(quiet := false) -> void:
 	if not _gift_ready():
-		_toast(tr("Come back tomorrow for another gift"))
+		if not quiet:
+			_toast(tr("Come back tomorrow for another gift"))
 		return
 	Save.data["gift_day"] = Time.get_date_string_from_system()
 	Save.next_key = "gift:" + Time.get_date_string_from_system()
@@ -1260,8 +1283,9 @@ func _claim_gift() -> void:
 	Sfx.play("coin")
 	Sfx.buzz(14, 0.4)
 	home_coin[2].pop()
-	Analytics.track("gift_claimed", {})
-	_toast(tr("+%d coins. A new gift every day") % GIFT_COINS)
+	Analytics.track("gift_claimed", {"from": "welcome" if quiet else "pill"})
+	if not quiet:
+		_toast(tr("+%d coins. A new gift every day") % GIFT_COINS)
 	_refresh_home()
 	if shop and shop.visible:
 		_refresh_shop()
@@ -2262,6 +2286,7 @@ func _start_challenge(code: int) -> void:
 
 func _start_board(l: Dictionary, title: String) -> void:
 	var n := level_no
+	Save.mark_played()
 	hearts = MAX_HEARTS
 	hearts_lost = 0
 	earned = 0
