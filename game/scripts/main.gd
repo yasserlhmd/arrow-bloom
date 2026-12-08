@@ -11,7 +11,8 @@ var XRAY_PRICE: int = Balance.i("prices.xray", 60)
 var AD_COINS: int = Balance.i("rewards.rewarded_ad", 50)
 
 var level_no := 1
-var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
+var mode := "level"      # "level", "daily", "challenge", "training", "zen", "free" or "side"
+var side_spot := {}      # the side spot being played in mode "side" (side_spots.gd)
 var free_run: FreeRun    # custom free run: setup screen + run rules (free_run.gd)
 var academy: Academy     # lessons and practice for advanced techniques (academy.gd)
 var train_step := 0
@@ -138,7 +139,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--words-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -201,6 +202,17 @@ func _ready() -> void:
 		var t7 = load("res://tests/drops_test.gd").new()
 		add_child(t7)
 		t7.demo(self)
+	if "--side-test" in args:
+		var t8 = load("res://tests/side_spots_test.gd").new()
+		add_child(t8)
+		(func():
+			await get_tree().process_frame
+			var nf: int = await t8.run(self)
+			get_tree().quit(1 if nf > 0 else 0)).call()
+	if "--side-shots" in args:
+		var t9 = load("res://tests/side_spots_test.gd").new()
+		add_child(t9)
+		t9.shots(self, args[args.find("--side-shots") + 1])
 	if "--welcome-test" in args or "--welcome-shots" in args:
 		var wt = load("res://tests/welcome_test.gd").new()
 		add_child(wt)
@@ -589,7 +601,7 @@ func _pause() -> void:
 			overlay.visible = false
 			_restart(), null],
 	]
-	if mode == "level":
+	if mode == "level" or mode == "side":
 		buttons.append([tr("Level map"), func(): _leave_play(_open_map), null])
 	if mode == "free":
 		buttons.append([tr("Change settings"), func():
@@ -1416,6 +1428,7 @@ func _build_map() -> void:
 	map_screen.resized.connect(_fit_map_view)
 	map_view.overview_changed.connect(_on_map_overview)
 	map_view.level_tapped.connect(_map_tap)
+	map_view.spot_tapped.connect(_spot_tap)
 	map_view.locked_tapped.connect(func(n):
 		Sfx.play("tick")
 		Sfx.buzz(10, 0.2)
@@ -1491,7 +1504,8 @@ func _open_map(just_won := -1) -> void:
 	map_view.dot = pal["dot"]
 	map_view.panel = pal["panel"]
 	map_view.just_unlocked = just_won
-	map_view.setup(LevelSource.count(), lv, Save.data["stars"])
+	map_view.skipped = SideSpots._p()["skipped"]
+	map_view.setup(LevelSource.count(), lv, Save.data["stars"], SideSpots.spots(LevelSource.count(), lv))
 	(map_screen.get_node("Band") as ColorRect).color = Color(pal["bg"], 0.92)
 	map_coin[1].text = str(Save.coins())
 	_fit_pill(map_coin)
@@ -1537,6 +1551,138 @@ func _store_replay(n: int, r: Replay) -> void:
 func _saved_replay(n: int) -> Replay:
 	var code := str(Save.data.get("replays", {}).get(str(n), ""))
 	return Replay.decode(Replay.LINK_PREFIX + code) if code != "" else null
+
+
+# ---------------------------------------------------------------- side spots
+
+## A side spot on the map: what it is, its price and what it gives, then one
+## button that spends the coins (the confirm step) or plays it.
+func _spot_tap(id: String) -> void:
+	var lv := mini(int(Save.data["level"]), LevelSource.count())
+	var s := SideSpots.spot(id)
+	if s.is_empty():
+		return
+	var st := SideSpots.state(s, lv)
+	Sfx.play("tick")
+	var kind := str(s["kind"])
+	var title := tr(str(s["name"]))
+	var body := ""
+	var r: Dictionary = s.get("reward", {})
+	match kind:
+		"treasure":
+			body = tr("One special board. Clear it once for +%d coins and %d free hint.") % [int(r.get("coins", 0)), int(r.get("hints", 0))]
+		"shortcut":
+			title = tr("Skip level %d?") % int(s["anchor"])
+			body = tr("Stuck on this tough level? Skip it and play on. It stays on the map, so you can come back for its stars any time.")
+		_:
+			body = tr("A side garden of %d bloom boards. Finish them all for +%d coins.") % [int(s["boards"]), int(r.get("coins", 0))]
+			if int(r.get("hints", 0)) > 0:
+				body += " " + tr("Plus %d free hints.") % int(r["hints"])
+			if str(r.get("skin", "")) != "" and SideSpots.skins_available():
+				body += " " + tr("Plus a new arrow skin.")
+	if kind == "event" and str(s.get("end", "")) != "":
+		body += "\n" + tr("Here for a limited time, until %s.") % str(s["end"])
+	if kind == "sponsored":
+		var who := str(s.get("sponsor_name", ""))
+		body += "\n" + tr("Sponsored by %s. Turn sponsors off in Settings to hide it; every normal reward stays.") % who
+		SideSpots.sponsor_shown(s)
+	var art := _spot_art(s, st)
+	match st:
+		"teaser":
+			_panel(title, body + "\n" + tr("Clear level %d to open it.") % int(s["anchor"]), -1, tr("Price: %d coins") % int(s["price"]), [
+				[tr("Close"), func(): overlay.visible = false, null],
+			], art)
+		"locked":
+			var price := int(s["price"])
+			if SideSpots.can_afford(s):
+				var label := tr("Skip for %d coins") % price if kind == "shortcut" else (tr("Open for %d coins") % price if price > 0 else tr("Open free"))
+				_panel(title, body, -1, tr("You have %d coins") % Save.coins(), [
+					[label, func(): _buy_spot(s), UiKit.CORAL, "coin"],
+					[tr("Not now"), func(): overlay.visible = false, null],
+				], art)
+			else:
+				_panel(title, body, -1, tr("You need %d more coins") % (price - Save.coins()), [
+					[tr("Get coins"), func():
+						overlay.visible = false
+						_open_shop(), Color("#E9B10A"), "shop"],
+					[tr("Not now"), func(): overlay.visible = false, null],
+				], art)
+		"open":
+			var k := SideSpots.step(id)
+			var lead := (tr("Board %d of %d.") % [k + 1, int(s["boards"])] + " ") if int(s["boards"]) > 1 else ""
+			_panel(title, lead + body, -1, "", [
+				[tr("Play board %d") % (k + 1), func(): _start_side(s), UiKit.CORAL, "play"],
+				[tr("Close"), func(): overlay.visible = false, null],
+			], art)
+		_:
+			_panel(title, tr("Treasure found.") if kind == "treasure" else tr("Finished. This garden is in full bloom."), -1, "", [
+				[tr("Close"), func(): overlay.visible = false, null],
+			], art)
+
+
+## Spends the coins for a spot and plays it (a shortcut moves the path on).
+func _buy_spot(s: Dictionary) -> void:
+	var lv := mini(int(Save.data["level"]), LevelSource.count())
+	if not SideSpots.unlock(s, lv):
+		_toast(tr("Not enough coins"))
+		overlay.visible = false
+		return
+	Sfx.play("unlock")
+	Sfx.buzz(18, 0.4)
+	overlay.visible = false
+	if s["kind"] == "shortcut":
+		var n := int(s["anchor"])
+		Save.data["fail_streak"] = 0
+		Save.save()
+		_toast(tr("Level %d skipped. Come back for its stars any time.") % n)
+		_open_map(n + 1)
+		return
+	_start_side(s)
+
+
+## A spot's picture for its panel: the flower or chest, large.
+func _spot_art(s: Dictionary, st: String) -> Control:
+	var c := SpotArt.new()
+	c.spot = s
+	c.state = st
+	c.custom_minimum_size = Vector2(0, 130)
+	return c
+
+
+class SpotArt extends Control:
+	var spot := {}
+	var state := ""
+	var _t := 0.0
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size / 2
+		var col := Color(str(spot.get("color", "#F2A900")))
+		draw_circle(c, 60, Color(col, 0.16))
+		match str(spot.get("kind", "")):
+			"treasure": UiKit.draw_icon(self, "chest", c + Vector2(0, 4), 48.0, col.darkened(0.1))
+			"shortcut": UiKit.draw_icon(self, "skip", c, 40.0, Color("#22A06B"))
+			_:
+				var open := 1.0 if state == "done" else 0.45 + 0.1 * sin(_t * 2.0)
+				UiKit.draw_flower(self, c, 52.0, col, int(spot.get("petals", 5)), open, sin(_t * 1.4) * 0.1)
+
+
+func _start_side(s: Dictionary) -> void:
+	side_spot = s
+	var k := SideSpots.step(str(s["id"]))
+	var l := SideSpots.board(s, k)
+	if l.is_empty():
+		_toast(tr("More levels coming soon"))
+		return
+	overlay.visible = false
+	mode = "side"
+	var title := tr(str(s["name"]))
+	if int(s["boards"]) > 1:
+		title += "  ·  %d/%d" % [k + 1, int(s["boards"])]
+	_start_board(l, title)
 
 
 # ---------------------------------------------------------------- shop
@@ -2309,6 +2455,7 @@ func _level_key() -> String:
 		"training": return "training-%d" % (train_step + 1)
 		"zen": return "zen-%d" % _zen_no()
 		"free": return "free"
+		"side": return "side-%s-%d" % [str(side_spot.get("id", "")), SideSpots.step(str(side_spot.get("id", "")))]
 	return str(level_no)
 
 
@@ -2376,6 +2523,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 		"daily": Sfx.set_mood(_today_seed() % Sfx.MOODS.size())
 		"zen": Sfx.set_mood(1)
 		"free": Sfx.set_mood(2 % Sfx.MOODS.size())
+		"side": Sfx.set_mood(absi(hash(str(side_spot.get("id", "")))) % Sfx.MOODS.size())
 		_: Sfx.set_mood(challenge_code % Sfx.MOODS.size())
 	Analytics.track("level_start", {"level": _level_key(), "mode": mode, "arrows": int(l.get("arrows", []).size()),
 		"size": "%dx%d" % [int(l.get("width", 0)), int(l.get("height", 0))], "beat": LevelSource.beat(n) if mode == "level" else ""})
@@ -2770,6 +2918,7 @@ func _restart() -> void:
 		"training": _start_training(train_step)
 		"zen": _start_zen()
 		"free": free_run.start(false)
+		"side": _start_side(side_spot)
 		_: _start_level(level_no)
 
 
@@ -2937,10 +3086,12 @@ func _on_cleared() -> void:
 		if new_picture:
 			msg += tr(" New picture for your album.")
 	var buttons := []
+	var paid_elsewhere := 0
 	match mode:
 		"level":
 			Save.data["fail_streak"] = 0
 			var was_new := level_no == int(Save.data["level"])
+			SideSpots.on_level_won(level_no)
 			Save.record_win(level_no, stars)
 			_store_replay(level_no, board.replay)
 			var lv := level_no
@@ -2960,6 +3111,28 @@ func _on_cleared() -> void:
 					return
 			else:
 				msg = tr("Already counted today. New board tomorrow.")
+		"side":
+			var res := SideSpots.on_clear(side_spot)
+			var sname := tr(str(side_spot["name"]))
+			var rw: Dictionary = res["reward"]
+			if res["finished"] and not rw.is_empty():
+				paid_elsewhere = int(rw.get("coins", 0))   # SideSpots paid the spot's reward
+				if side_spot["kind"] == "treasure":
+					title = tr("Treasure found!")
+					msg = tr("+%d coins and %d free hint.") % [int(rw.get("coins", 0)), int(rw.get("hints", 0))]
+				else:
+					title = tr("%s in full bloom!") % sname
+					msg = tr("Garden finished: +%d coins.") % int(rw.get("coins", 0))
+					if int(rw.get("hints", 0)) > 0:
+						msg += " " + tr("Plus %d free hints.") % int(rw["hints"])
+					if str(rw.get("skin", "")) != "":
+						msg += " " + tr("New arrow skin unlocked.")
+				buttons = [[tr("Level map"), func(): _open_map(), Color("#FF7A3D")], ["Menu", func(): _show(home), null]]
+			else:
+				var k := SideSpots.step(str(side_spot["id"]))
+				title = tr("Board %d of %d cleared") % [k, int(side_spot["boards"])]
+				msg = sname
+				buttons = [[tr("Next board"), func(): _win_transition(_start_side.bind(side_spot)), Color("#FF7A3D")], [tr("Level map"), func(): _open_map(), null]]
 		"challenge":
 			title = tr("Challenge %d cleared") % challenge_code
 			var share := tr("I cleared Arrow Bloom challenge %d in %d s with %d of 3 stars. Can you beat it? Open Challenge and enter %d.") % [challenge_code, int(elapsed), stars, challenge_code]
@@ -2995,7 +3168,7 @@ func _on_cleared() -> void:
 	earned += bonus
 	Save.add_coins(earned)
 	Save.save()
-	var earned_now := earned
+	var earned_now := earned + paid_elsewhere
 	earned = 0
 	_refresh_hud()
 	_after_win(func():
