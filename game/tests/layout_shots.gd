@@ -55,9 +55,12 @@ func run(main, out: String, live: bool) -> void:
 		return
 	main._splash()
 	await _snap(main, "00-splash", 3.0)
+	await _snap(main, "00b-splash-ready", 2.5)
 	if "--splash-only" in args:
 		get_tree().quit()
 		return
+	if main.has_node("Splash"):
+		main.get_node("Splash").free()   # the loader waits for a tap
 	main._show(main.home)
 	await _snap(main, "01-home", 3.0)
 	main._open_map()
