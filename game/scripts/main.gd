@@ -676,11 +676,13 @@ func _go_back() -> void:
 		get_tree().quit()
 
 
-## In-game splash: the boot image (same art) comes alive. The centre pops,
-## eight arrows shoot out one by one, each with a whoosh and a rising note,
-## the bloom lands with a chord, the name drops in letter by letter and the
-## tagline chimes. On the web, browsers keep sound off until the first tap, so
-## the splash waits on a "Tap to start" there. Tap later to skip.
+## The loader (one screen, Yaser 2026-12-08): the boot picture (the closed
+## bud) comes alive at once. The centre pulses, eight arrows shoot out, the
+## bloom lands, the name drops in and the tagline chimes, while a thin bar
+## shows loading (the music being made). When both are done a gently pulsing
+## "Tap anywhere to start" appears; that tap turns sound on (browsers keep it
+## off until a tap, so on the web the show itself is silent) and the loader
+## fades straight into the game.
 func _splash() -> void:
 	var sp := Control.new()
 	sp.name = "Splash"
@@ -698,24 +700,18 @@ func _splash() -> void:
 	art.full = false
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(art)
-	var done := func():
-		if not is_instance_valid(sp) or sp.get_meta("closing", false):
+	sp.gui_input.connect(func(ev):
+		var down: bool = (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed
+		if not down or not art.ready_to_start or sp.get_meta("closing", false):
 			return
 		sp.set_meta("closing", true)
+		Sfx.unlocked = true
+		Sfx.play("sting", 1.0, -3.0, 0.0)
+		Sfx.buzz(18, 0.4)
 		var tw := create_tween()
-		tw.tween_property(sp, "modulate:a", 0.0, 0.4)
-		tw.tween_callback(sp.queue_free)
-	art.finished.connect(done)
-	sp.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed:
-			if not art.started:
-				art.start()
-			elif art.k > 0.6:
-				done.call())
-	if OS.has_feature("web"):
-		art.waiting = true   # first tap unlocks audio, then the show starts
-	else:
-		art.start()
+		tw.tween_property(sp, "modulate:a", 0.0, 0.35)
+		tw.tween_callback(sp.queue_free))
+	art.start()
 
 
 ## The splash picture and its timeline. full = true draws the finished frame
@@ -724,8 +720,9 @@ class SplashArt extends Control:
 	signal finished
 	var full := true
 	var font: Font
-	var waiting := false
 	var started := false
+	var ready_to_start := false   # show done and loading done: tap to start
+	var bud := false        # draw only the closed bud (the boot picture)
 	var k := 0.0            # seconds since the show started
 	var _fired := {}
 	var _sparks: Array = []
@@ -738,10 +735,10 @@ class SplashArt extends Control:
 	const LETTERS := 1.55
 	const TAG := 2.35
 	const END := 3.3
+	const WAIT_MAX := 3.0   # longest wait for loading after the show
 
 	func start() -> void:
 		started = true
-		waiting = false
 		k = 0.0
 		Sfx.duck(END + 0.5)
 
@@ -785,7 +782,10 @@ class SplashArt extends Control:
 			s["v"] *= 0.93
 			s["v"].y += 220.0 * delta
 		_sparks = _sparks.filter(func(s): return s["life"] > 0)
-		if k >= END and _once("end"):
+		# Ready once the show is done and loading is done, or at most
+		# WAIT_MAX later (slow phones): the music then fades in when made.
+		if k >= END and (Sfx.load_progress() >= 1.0 or k >= END + WAIT_MAX) and _once("end"):
+			ready_to_start = true
 			finished.emit()
 
 	## Text scale: the width of a phone-shaped screen of this height.
@@ -801,20 +801,15 @@ class SplashArt extends Control:
 		# foldables, tablets, monitors), so the name and tagline always fit.
 		var r := minf(size.x * 0.3, size.y * 0.2)
 		var kk := 99.0 if full else k
-		if waiting:
-			# Closed bud, gently pulsing, and the prompt.
-			var p := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
-			draw_circle(c, r * 0.17 * p, CORAL)
-			draw_circle(c, r * 0.08 * p, Color("#FFD24A"))
-			_centered(tr("Tap to start"), c.y + r * 0.9, int(_w() * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
-			return
 		if not full and not started:
 			return
-		# The centre pops first.
+		# The centre (the bud from the boot picture) pulses first.
 		var cp := clampf(kk / 0.25, 0.0, 1.0)
-		var ce := 1.0 + 2.7 * pow(cp - 1.0, 3.0) + 1.7 * pow(cp - 1.0, 2.0)
+		var ce := 1.0 + 0.35 * sin(PI * cp)
 		draw_circle(c, r * 0.17 * ce, CORAL)
 		draw_circle(c, r * 0.08 * ce, Color("#FFD24A"))
+		if bud:
+			return
 		# Arrows shoot out; after landing the flower slowly turns and breathes.
 		var tb := clampf((kk - SHOOT) / 1.5, 0.0, 1.0)
 		var clock := maxf(0.0, kk - LANDED) if not full else 0.0
@@ -844,6 +839,23 @@ class SplashArt extends Control:
 			x += w
 		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
 		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, int(_w() * 0.042), Color(CORAL, ta))
+		if full:
+			return
+		var low_y := minf(size.y - _w() * 0.12, base_y + fs * 2.6)
+		if ready_to_start:
+			# Gently pulsing prompt, fading in.
+			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 380.0)
+			var fin := clampf((kk - END) / 0.4, 0.0, 1.0) if kk < END + 0.4 else 1.0
+			_centered(tr("Tap anywhere to start"), low_y, int(_w() * 0.05), Color(INK, pulse * fin))
+		else:
+			# Loading bar: the slower of the show and the loading.
+			var p := minf(clampf(kk / END, 0.0, 1.0), maxf(Sfx.load_progress(), kk / (END + WAIT_MAX)))
+			var bw := _w() * 0.42
+			var bh := maxf(4.0, _w() * 0.012)
+			var r0 := Rect2((size.x - bw) / 2, low_y - bh * 3.0, bw, bh)
+			draw_rect(r0, Color(INK, 0.12))
+			if p > 0.0:
+				draw_rect(Rect2(r0.position, Vector2(bw * p, bh)), CORAL)
 
 	func _centered(t: String, y: float, fs: int, col: Color) -> void:
 		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
