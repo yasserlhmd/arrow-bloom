@@ -1,11 +1,19 @@
 [
  {
-  "version": "0.11.9",
+  "version": "0.11.12",
   "date": "2026-12-08",
   "notes": [
    "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
    "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
    "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
+  ]
+ },
+ {
+  "version": "0.11.11",
+  "date": "2026-12-08",
+  "notes": [
+   "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.",
+   "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo."
   ]
  },
  {

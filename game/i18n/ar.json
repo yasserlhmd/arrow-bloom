@@ -1566,6 +1566,8 @@
  "See your next reward at a glance, like a new picture coming up.": "اعرف مكافأتك التالية بنظرة، مثل صورة جديدة قادمة.",
  "Tap your coins for a quick Get coins sheet: free coins first, then coin packs and your recent coins. Shop is still the full store.": "اضغط على عملاتك لتفتح نافذة سريعة للحصول على العملات: العملات المجانية أولًا، ثم حزم العملات وآخر عملاتك. المتجر ما زال كاملًا.",
  "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes.": "شريط في الأسفل: المتجر والخريطة والرئيسية والأنماط والألبوم. نمط الهدوء واللعب الحر والأصدقاء وقاعة الألغاز والتحديات في الأنماط.",
+ "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.": "السهم المحجوب الذي ضغطته يبقى الآن أحمر حتى يخرج من اللوحة. إزالة الأسهم الأخرى لم تعد تمحو اللون الأحمر.",
+ "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo.": "وحين لا يعود شيء يسدّ طريقه، يطير السهم الأحمر وحده. يُحتسب في إنهاء اللوحة، لكنه لا يمنح عملات ولا كومبو.",
  "This one can leave": "هذا السهم يستطيع الخروج",
  "No moves left, so one arrow was cleared for you": "لا توجد حركة متاحة، فأزلنا لك سهمًا واحدًا",
  "%s fills the whole board, so some arrows will be up to %d long.": "مستوى %s يملأ اللوحة كلها، لذا قد يصل طول بعض الأسهم إلى %d.",

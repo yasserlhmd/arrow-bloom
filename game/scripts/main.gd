@@ -2808,6 +2808,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 		"size": "%dx%d" % [int(l.get("width", 0)), int(l.get("height", 0))], "beat": LevelSource.beat(n) if mode == "level" else ""})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
+	board.fly_mistakes = not (mode in ["zen", "training", "free"])
 	# Replaying a level you've beaten: the same celebration, twice as fast.
 	# Free run and editor test plays get the short version too.
 	board.celebrate_quick = mode == "free" or (mode == "level" and level_no < int(Save.data["level"])) or (mode == "daily" and Save.daily_done_today())
@@ -4064,8 +4065,7 @@ func _undo() -> void:
 	hearts_lost = maxi(0, hearts_lost - 1)
 	if board.replay:
 		board.replay.add(elapsed, Replay.UNDO)
-	board.last_wrong = -1   # clears the red mistake mark too
-	board.queue_redraw()
+	board.undo_mistake()   # that tap's red mark goes; earlier marks stay
 	board.locked = false
 	overlay.visible = false
 	Sfx.play("unlock", 0.9)
