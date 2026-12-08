@@ -1,11 +1,19 @@
 [
  {
-  "version": "0.11.9",
+  "version": "0.11.12",
   "date": "2026-12-08",
   "notes": [
    "No more \"When were you born?\" question after a level. The game never asks your age or name by itself.",
    "Want to add your birth month and year? It's optional, in Settings, Privacy, and you can clear it any time. Left empty, the game stays child-safe: no offers and no personalised ads.",
    "Play with friends and Puzzle Hall publish open straight away. Change your silly name any time in your Profile."
+  ]
+ },
+ {
+  "version": "0.11.11",
+  "date": "2026-12-08",
+  "notes": [
+   "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.",
+   "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo."
   ]
  },
  {
