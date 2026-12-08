@@ -1076,6 +1076,7 @@
  "Sponsored": "برعاية",
  "free hint": "تلميح مجاني",
  "Surprise drops: now and then a bloom seed floats past the top of the screen. Tap it for coins, a free hint, a heart or a shield. Purple seeds are a surprise.": "بذور الزهرة: بين حين وآخر تطفو بذرة زهرة أعلى الشاشة. اضغطها لتحصل على عملات أو تلميح مجاني أو قلب أو درع. البذور البنفسجية مفاجأة.",
+ "Turn surprise drops off any time in Pause or Settings.": "أوقف بذور الزهرة متى شئت من الإيقاف المؤقت أو الإعدادات.",
  "+%d skin shard": "+%d قطعة مظهر",
  "+%d skin shards": "+%d قطع مظهر",
  "Leave this board?": "مغادرة هذه اللوحة؟",
@@ -1135,6 +1136,7 @@
  "Snow": "ثلج",
  "Warm": "دافئ",
  "One Share button on the result card: share the replay video or the picture from one screen. Missed it? Tap a cleared level on the map to share it later.": "زر مشاركة واحد في بطاقة النتيجة: شارك فيديو الإعادة أو الصورة من شاشة واحدة. فاتتك؟ اضغط مستوى اجتزته في الخريطة لتشاركها لاحقًا.",
+ "Tap anywhere to start": "اضغط في أي مكان للبدء",
  "Now and then a bloom seed floats past. Tap it for a surprise.": "بين حين وآخر تطفو بذرة زهرة. اضغطها لتحصل على مفاجأة.",
  "A bloom seed! Tap it to collect it": "بذرة زهرة! اضغطها لتجمعها",
  "Bloom seeds": "بذور الزهرة",
@@ -1261,6 +1263,5 @@
  "Play live against anyone online.": "العب مباشرة ضد أي أحد عبر الإنترنت.",
  "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.": "جديد في الأكاديمية: «كلمات تعرّفها»، كل كلمات اللعبة ومعنى كل واحدة. وتجدها أيضًا من زر ؟ أثناء اللعب.",
  "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz.": "كلمات أوضح في كل مكان، بالعربية والإنجليزية: اسم واحد لكل شيء، مثل الضغطة الخاطئة وسهم العملة وأسئلة اليوم.",
- "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.": "الأسهم تترك الآن بتلات صغيرة خلفها، وتتجمّع في الزهرة عندما تنهي اللوحة.",
- "Turn surprise drops off any time in Pause or Settings.": "أوقف بذور الزهرة متى شئت من الإيقاف المؤقت أو الإعدادات."
+ "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.": "الأسهم تترك الآن بتلات صغيرة خلفها، وتتجمّع في الزهرة عندما تنهي اللوحة."
 }
