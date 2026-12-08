@@ -507,6 +507,7 @@ func _board_area(v: VBoxContainer) -> void:
 	area.custom_minimum_size.y = 360
 	v.add_child(area)
 	board = BoardView.new()
+	board.full_celebration = false
 	board.recording = false
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	area.add_child(board)
