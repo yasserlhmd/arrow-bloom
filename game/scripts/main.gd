@@ -56,6 +56,8 @@ var ui_theme := Theme.new()
 
 
 func _ready() -> void:
+	# The Settings screen's Audio section is the full Audio settings page.
+	SettingsScreen.provide("audio", AudioPanel.fill)
 	var st: Dictionary = Save.data.get("settings", {})
 	I18n.setup(str(st.get("lang", "auto")))
 	Analytics.track("app_open", {"at_level": int(Save.data.get("level", 1)), "coins": Save.coins()})
