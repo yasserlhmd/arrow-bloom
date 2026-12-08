@@ -32,6 +32,8 @@ jobs:
         run: cargo test -p arrow_core --release
       - name: Every translated string has a translation
         run: python3 tools/check_i18n.py
+      - name: Economy simulation and fairness rules
+        run: python3 tools/economy_sim.py --check --out build/economy_report.md
       - name: Check the level pack is up to date
         run: |
           cargo run -q -p arrow_core --release --bin levelgen -- pack 300 /tmp/levels.json
@@ -72,6 +74,8 @@ jobs:
           python3 server/tests/test_hall.py /tmp/hall_codes.json
       - name: Feedback server module (Lua, mock Nakama)
         run: python3 server/tests/test_feedback.py
+      - name: Purchases and Delete my data server module (Lua, mock Nakama)
+        run: python3 server/tests/test_iap.py
 
   web:
     name: Web build

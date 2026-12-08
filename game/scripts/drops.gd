@@ -40,7 +40,7 @@ const DEFAULTS := {
 	"leak": 5,
 	"fog_seconds": 4.0,
 	"mystery_good": 0.65,
-	"weights": {"coins": 30, "hint": 15, "heart": 15, "gamble": 15, "mystery": 25, "shard": 0},
+	"weights": {"coins": 25, "hint": 15, "heart": 15, "gamble": 15, "mystery": 20, "shard": 10},
 	"shards": 1,              # skin shards per shard seed (A6l arrow skins)
 }
 const SKINS_PATH := "res://scripts/monet/skins.gd"
@@ -140,11 +140,9 @@ func _hard() -> bool:
 func _sponsor() -> Dictionary:
 	if int(_today().get("sponsor", 0)) >= int(cfg("sponsor_per_day")):
 		return {}
-	var sp = get_node_or_null("/root/Sponsors")
-	if sp and sp.has_method("pick"):
-		var c = sp.pick("drop")
-		return c if c is Dictionary else {}
-	return demo_sponsor
+	if not demo_sponsor.is_empty():
+		return demo_sponsor
+	return Sponsors.pick("drop")
 
 
 ## Picks what this board's seed will be (or {} for none).
@@ -272,9 +270,8 @@ func spawn(info: Dictionary) -> Pod:
 		_count("mystery")
 	if info["kind"] == "sponsor":
 		_count("sponsor")
-		var sp = get_node_or_null("/root/Sponsors")
-		if sp and sp.has_method("shown"):
-			sp.shown(info["sponsor"], "drop")
+		if demo_sponsor.is_empty():
+			Sponsors.shown(info["sponsor"], "drop")
 	Analytics.track("drop_shown", {"kind": info["kind"], "level": main._level_key(), "sponsor": str(info.get("sponsor", {}).get("id", ""))})
 	Sfx.play("pop", 1.5, -12.0)
 	if not Save.data.get("tips", {}).has("drops"):
@@ -372,9 +369,8 @@ func _collect(p: Pod) -> void:
 	p.popped = 0.0
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if info["kind"] == "sponsor":
-		var sp = get_node_or_null("/root/Sponsors")
-		if sp and sp.has_method("clicked"):
-			sp.clicked(info["sponsor"], "drop")
+		if demo_sponsor.is_empty():
+			Sponsors.clicked(info["sponsor"], "drop")
 	Analytics.track("drop_tap", {"kind": info["kind"], "outcome": outcome, "level": main._level_key(), "sponsor": str(info.get("sponsor", {}).get("id", ""))})
 	main._refresh_hud()
 
@@ -455,12 +451,7 @@ func _heart() -> String:
 
 func _shard() -> String:
 	var n := int(cfg("shards"))
-	var sk = get_node_or_null("/root/Skins")
-	if sk == null and skins_ready():
-		sk = load(SKINS_PATH)
-	if sk == null or not sk.has_method("add_shards"):
-		return _coins(int(cfg("coins")))
-	sk.add_shards(n)
+	Skins.add_shards(n)
 	Sfx.play("coin", 1.3)
 	main._toast(tr("+%d skin shard") % n if n == 1 else tr("+%d skin shards") % n)
 	return "shard"
