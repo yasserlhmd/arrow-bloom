@@ -1500,7 +1500,10 @@ func _open_map(just_won := -1) -> void:
 	map_view.panel = pal["panel"]
 	map_view.just_unlocked = just_won
 	map_view.skipped = SideSpots._p()["skipped"]
-	map_view.setup(LevelSource.count(), lv, Save.data["stars"], SideSpots.spots(LevelSource.count(), lv))
+	# The map shows up to one album past the player's (the path is endless),
+	# so only place side spots that far.
+	var shown := mini(LevelSource.count(), ((lv - 1) / LevelSource.ALBUM_SIZE + 2) * LevelSource.ALBUM_SIZE)
+	map_view.setup(LevelSource.count(), lv, Save.data["stars"], SideSpots.spots(shown, lv))
 	(map_screen.get_node("Band") as ColorRect).color = Color(pal["bg"], 0.92)
 	map_coin[1].text = str(Save.coins())
 	_fit_pill(map_coin)
