@@ -68,6 +68,8 @@ func run(main) -> void:
 	failures += await _round8(main)
 	failures += await _replays(main)
 	failures += await _academy(main)
+	failures += await _economy(main)
+	failures += await _monet(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
 	failures += await _hall(main)
@@ -309,12 +311,13 @@ func _round8(main) -> int:
 	Save.data["coins"] = 1000
 	main._open_shop()
 	main._buy("magnet3")
-	if Save.item("magnets") < 3 or Save.coins() != 700:
+	var after_shop := 1000 - int(Balance.shop_item("magnet3")["price"])
+	if Save.item("magnets") < 3 or Save.coins() != after_shop:
 		f += 1
 		print("FAIL shop magnet ", Save.item("magnets"), " ", Save.coins())
 	Save.data["gift_day"] = ""
 	main._claim_gift()
-	if Save.coins() != 700 + main.GIFT_COINS:
+	if Save.coins() != after_shop + main.GIFT_COINS:
 		f += 1
 		print("FAIL gift")
 	main._start_level(30)
@@ -356,13 +359,44 @@ func _round8(main) -> int:
 	art._process(0.0)
 	for step in 40:
 		art._process(0.1)
-	if not art._fired.has("end"):
+	if not art._fired.has("end") or not art.ready_to_start:
 		f += 1
-		print("FAIL splash timeline")
+		print("FAIL splash timeline (loader never ready)")
+	# The loader waits for a tap, then fades into the game.
+	var sp: Control = main.get_node_or_null("Splash")
+	await get_tree().create_timer(0.5).timeout
+	if not is_instance_valid(sp) or sp.get_meta("closing", false):
+		f += 1
+		print("FAIL loader closed without a tap")
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	if is_instance_valid(sp):
+		sp.gui_input.emit(tap)
+	await get_tree().create_timer(0.6).timeout
+	if is_instance_valid(sp) and sp.is_inside_tree():
+		f += 1
+		print("FAIL loader did not close on tap")
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
 	return f
+
+
+func _economy(main) -> int:
+	var t = load("res://tests/economy_test.gd").new()
+	add_child(t)
+	var n: int = t.run(main)
+	t.queue_free()
+	return n
+
+
+func _monet(main) -> int:
+	var t = load("res://tests/monet_test.gd").new()
+	add_child(t)
+	var n: int = await t.run(main)
+	t.queue_free()
+	return n
 
 
 func _academy(main) -> int:

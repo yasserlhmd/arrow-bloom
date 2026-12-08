@@ -30,6 +30,8 @@ var mask: Array[bool] = []
 var ink := Color("#2B2D42")
 var dot := Color("#E3DDD2")
 var accent := Color("#2B2D42")
+var skin: Dictionary = {}
+var skin_on := false   # the player's arrow skin applies (levels, daily, zen; not training or multiplayer)
 
 var cell := 40.0
 var origin := Vector2.ZERO
@@ -49,6 +51,10 @@ var combo := 0
 var combo_timer := 0.0
 var floaters: Array = []  # {text, p, life}
 signal combo_reached(n: int)
+## The last blocked arrow tapped. It bounces back to its own cells and then
+## stays marked as the mistake (red, with an outline and a cross badge so it
+## reads without colour too) until the board changes, the player undoes, or
+## the level reloads. Tapping it again while marked is free.
 var last_wrong := -1
 var locked := false
 ## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
@@ -922,6 +928,7 @@ var last_tail := false
 
 func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	last_tail = tail
+	last_wrong = -1   # the board changed: the mistake mark goes
 	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
@@ -981,7 +988,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	combo += 1
 	combo_timer = 1.4
 	if combo >= 3:
-		floaters.append({"text": tr("Combo x%d") % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
+		floaters.append({"text": tr("Combo x%d") % combo + "  +%d" % Perf.combo_coins(combo), "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
 		combo_reached.emit(combo)
 	if state.remaining == 0 and full_celebration:
 		_last_arrow(i, tail)
@@ -1323,8 +1330,17 @@ func _draw() -> void:
 		var fp: Vector2 = f["p"]
 		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
 		f["p"] = fp
-		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(6, fs / 6), Color(bgc.darkened(0.3) if bgc.get_luminance() < 0.5 else Color.WHITE, c.a))
-		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+		# A solid coral pill with white text reads on light and dark boards alike.
+		var asc := font.get_ascent(fs)
+		var pad := Vector2(fs * 0.45, fs * 0.18)
+		var pill := Rect2(f["p"] - Vector2(tsz.x / 2, asc) - pad, tsz + pad * 2)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(c, c.a * 0.95)
+		sb.set_corner_radius_all(int(pill.size.y / 2))
+		sb.shadow_color = Color(0, 0, 0, 0.25 * c.a)
+		sb.shadow_size = 6
+		draw_style_box(sb, pill)
+		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, c.a))
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
 		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
 	draw_set_transform(Vector2.ZERO)
@@ -1420,9 +1436,17 @@ func _col(key: String) -> Color:
 	return ink
 
 
+## Regular arrows can wear a cosmetic skin (monet/skins.gd); special arrows never do.
+func _regular(i: int) -> bool:
+	var kind: String = state.arrows[i]["kind"]
+	return not state.arrows[i]["two_way"] and kind != "Chain" and kind != "Coin" and level.get("shape", "rect") == "rect" and not _is_key(i)
+
+
 func _arrow_color(i: int) -> Color:
 	var kind: String = state.arrows[i]["kind"]
 	var c := ink
+	if skin_on and _regular(i):
+		c = Skins.body_color(skin, ink, pal["bg"], Palette.is_dark(pal))
 	if level.get("shape", "rect") != "rect":
 		c = accent.lerp(ink, 0.25)
 	if state.arrows[i]["two_way"]:
@@ -1431,7 +1455,9 @@ func _arrow_color(i: int) -> Color:
 		c = _col("chain")
 	elif kind == "Coin":
 		c = _col("coin")
-	if flashes.has(i):
+	if is_mistake(i):
+		c = _col("error")
+	elif flashes.has(i):
 		c = c.lerp(_col("error"), clampf(flashes[i] / 0.45, 0.0, 1.0))
 	if anims.has(i) and anims[i].get("spin", false):
 		c = c.lerp(_col("chain"), 0.7)
@@ -1440,6 +1466,26 @@ func _arrow_color(i: int) -> Color:
 	if i == hint_arrow:
 		c = c.lerp(_col("hint"), 0.55 + 0.45 * sin(hint_time * 6.0))
 	return c
+
+
+## How far (in cells) a bouncing arrow has slid at time t (0..1): out to the
+## blocker, a nudge into it, then back. Exactly 0 at both ends, so the arrow
+## always lands back on its own cells.
+static func bounce_offset(dist: int, t: float) -> float:
+	var tt := clampf(t, 0.0, 1.0)
+	return (float(dist) + 0.28) * (1.0 - absf(1.0 - 2.0 * tt))
+
+
+## Cells an arrow is drawn shifted along its path right now (0 = at rest).
+func slide_offset(i: int) -> float:
+	if not anims.has(i) or anims[i]["type"] != "bounce":
+		return 0.0
+	return bounce_offset(anims[i]["dist"], anims[i]["t"] / anims[i]["dur"])
+
+
+## True while arrow i is marked as the last mistake.
+func is_mistake(i: int) -> bool:
+	return i == last_wrong and not state.removed[i] and not armed.has(i)
 
 
 ## Point at distance u along the arrow's path (cells, then the head's ray).
@@ -1504,8 +1550,7 @@ func _draw_arrow(i: int) -> void:
 					s = an["dist"] * tt * tt
 				alpha = 1.0 - clampf((t - 0.55) / 0.45, 0.0, 1.0)
 			"bounce":
-				var peak: float = an["dist"] + 0.28
-				s = peak * (1.0 - absf(1.0 - 2.0 * t))
+				s = bounce_offset(an["dist"], t)
 			"pop":
 				alpha = 1.0 - t
 				scale = 1.0 + t * 0.6
@@ -1548,11 +1593,34 @@ func _draw_arrow(i: int) -> void:
 	var head := _center(_path_pos(cells, d, u1))
 	pts.append(head)
 
-	if pts.size() >= 2:
-		draw_polyline(pts, col, width, true)
-	for p in pts:
-		draw_circle(p, width * 0.5, col)
+	var marked := is_mistake(i)
+	if marked:
+		# Outline in the board's contrast colour: the mistake reads by shape
+		# as well as by red (colour-blind safe).
+		var oc := Color(1, 1, 1, 0.95 * alpha) if Palette.is_dark(pal) else Color(ink, 0.9 * alpha)
+		var ow := width + cell * 0.12
+		if pts.size() >= 2:
+			draw_polyline(pts, oc, ow, true)
+		for p in pts:
+			draw_circle(p, ow * 0.5, oc)
+		_draw_head(head, d, oc, scale * 1.25)
+	if skin_on and str(skin.get("style", "")) != "" and _regular(i) and not locked_now and not marked:
+		Skins.draw_body(self, pts, col, width, skin, pal["bg"])
+	else:
+		if pts.size() >= 2:
+			draw_polyline(pts, col, width, true)
+		for p in pts:
+			draw_circle(p, width * 0.5, col)
 	_draw_head(head, d, col, scale)
+	if marked:
+		# A cross badge on the tail end: "this one was blocked".
+		var bp := pts[0]
+		var br := cell * 0.2
+		draw_circle(bp, br, Color(1, 1, 1, alpha))
+		draw_arc(bp, br, 0, TAU, 20, col, cell * 0.04, true)
+		var xr := br * 0.5
+		draw_line(bp + Vector2(-xr, -xr), bp + Vector2(xr, xr), col, cell * 0.06, true)
+		draw_line(bp + Vector2(-xr, xr), bp + Vector2(xr, -xr), col, cell * 0.06, true)
 	if armed.has(i) and pts.size() >= 2:
 		# A dashed white core marks an armed arrow on any colour of board.
 		for q in range(pts.size() - 1):

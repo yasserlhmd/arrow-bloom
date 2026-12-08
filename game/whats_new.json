@@ -1,11 +1,51 @@
 [
  {
-  "version": "0.10.17",
+  "version": "0.11.7",
   "date": "2026-12-08",
   "notes": [
    "Levels never run out: after level 300 the path keeps going with new albums, built fresh for you by the game's rules.",
    "New boards are made of long, winding arrows. Rest levels keep them untangled; tough levels knot them up.",
    "New board shapes after level 300: flowers, rings, arches, islands and more, never the same twice in a row."
+  ]
+ },
+ {
+  "version": "0.11.0",
+  "date": "2026-12-07",
+  "notes": [
+   "Rebalanced coins and prices to match what you really earn. Shop prices follow your country.",
+   "Every player gets a silly name like Captain Noodle and a cool or silly avatar. Tap your avatar on the home screen to change them.",
+   "Boosters show how many you have. Out of one? Tap it for a quick shop, then carry on.",
+   "Finish a level fast, clean and without help for bonus coins, with a quick tally at the end. Bigger combos pay more.",
+   "New Privacy settings: personalised ads, play statistics, sponsored messages, and Delete my data.",
+   "New Inbox (the envelope on the home screen): gifts, news, friends and replies in one place.",
+   "Arrow skins: new looks for your arrows. Earn them with stars, medals and skin shards, or buy them. Find them in your profile or the shop.",
+   "Season pass: earn XP as you play for free rewards each month, with an optional premium track. Bloom Plus adds a daily gift and no ads, with a 7-day free trial.",
+   "Surprise drops can now hold skin shards."
+  ]
+ },
+ {
+  "version": "0.10.11",
+  "date": "2026-12-08",
+  "notes": [
+   "Fixed: picking a theme in Settings no longer leaves a blank page.",
+   "Fixed: changing the theme after visiting the Academy or Puzzle Hall works again.",
+   "Reset progress in Settings now needs a full 2-second hold, then asks to confirm."
+  ]
+ },
+ {
+  "version": "0.10.10",
+  "date": "2026-12-08",
+  "notes": [
+   "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.",
+   "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves."
+  ]
+ },
+ {
+  "version": "0.10.9",
+  "date": "2026-12-08",
+  "notes": [
+   "One smooth opening screen: the flower blooms while the game loads, then \"Tap anywhere to start\" fades you straight into the game.",
+   "In the web version, sound and music start with that first tap."
   ]
  },
  {
