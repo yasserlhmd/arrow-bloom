@@ -18,6 +18,7 @@ Full revenue design, business model canvas and market research: [Arrow Bloom rev
 | Daily gift, Academy daily drill, events | Streak freezes |
 | Rewarded ads (capped at 20 a day) | Themes and album packs |
 | Season pass, Plus daily bonus, coin packs | Event entry |
+| Treasure boards on the map (fixed payback) | Side spots on the map: treasures, bloom gardens, shortcuts (docs/side-spots.md) |
 
 ## Balance target
 
