@@ -102,6 +102,15 @@ function M.merge(a, b)
   out.level = max_num(a.level, b.level) or 1
   out.zen_n = max_num(a.zen_n, b.zen_n)
 
+  -- Endless level rules: version -> first level; the later start wins.
+  if a.level_rules ~= nil or b.level_rules ~= nil then
+    local lr = {}
+    for _, src in ipairs({ a.level_rules or {}, b.level_rules or {} }) do
+      for k, v in pairs(src) do lr[k] = math.max(lr[k] or 0, num(v)) end
+    end
+    out.level_rules = lr
+  end
+
   local stars = {}
   for k, v in pairs(a.stars or {}) do stars[k] = num(v) end
   for k, v in pairs(b.stars or {}) do stars[k] = math.max(stars[k] or 0, num(v)) end

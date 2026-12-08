@@ -7,18 +7,32 @@ func run(main) -> void:
 	await get_tree().process_frame
 	var failures := 0
 	var count: int = LevelSource.count()
-	for n in range(1, count + 1 + 21):
-		if n <= count:
+	# The fixed path, a stretch of the endless path, a few far levels, then
+	# the daily and 20 challenges.
+	var plan: Array = []
+	for n in range(1, mini(count, LevelSource.MAIN_LEVELS) + 1):
+		plan.append(n)
+	if count > LevelSource.MAIN_LEVELS:
+		for n in range(301, 341):
+			plan.append(n)
+		plan.append_array([777, 2500, 10000])
+	var levels := plan.size()
+	plan.append(-1)
+	for k in 20:
+		plan.append(-2 - k)
+	for idx in plan.size():
+		var n: int = plan[idx]
+		if n > 0:
 			main._start_level(n)
-		elif n == count + 1:
+		elif n == -1:
 			main._start_daily()
 		else:
-			main._start_challenge(100000 + n * 3571)
+			main._start_challenge(100000 + (levels + 1 - n) * 3571)
 		var b: BoardView = main.board
 		var s: PuzzleState = b.state
 		var guard := 0
 		var wrong_done := false
-		if n > count + 1:
+		if n < -1:
 			b.magnet()
 			b.start_xray()
 		while s.remaining > 0 and guard < 2000:
@@ -42,8 +56,9 @@ func run(main) -> void:
 			failures += 1
 			print("FAIL level ", n, " remaining ", s.remaining)
 		await get_tree().process_frame
+	failures += _endless_checks(count)
 	# Album names on levels match the album list in level_source.gd.
-	for n in [1, 20, 21, 140, 281, 300]:
+	for n in ([1, 20, 21, 140, 281, 300] + ([301, 320, 321, 1301, 1321] if count > 300 else [])):
 		var nm := str(LevelSource.get_level(n).get("name", ""))
 		if not nm.begins_with(LevelSource.album_of(n)):
 			failures += 1
@@ -77,7 +92,7 @@ func run(main) -> void:
 	main.level_no = count
 	main._next_level()
 	print("analytics levels tracked: ", Analytics.levels.size())
-	print("SMOKE backend=", LevelSource.backend(), " levels=", count, " +daily +20 challenges", " failures=", failures)
+	print("SMOKE backend=", LevelSource.backend(), " levels=", levels, " of ", count, " +daily +20 challenges", " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)
 
 
@@ -1122,6 +1137,52 @@ func _phase1(main) -> int:
 		f += 1
 		print("FAIL phase1 analytics would send")
 	print("phase1 ok" if f == 0 else "phase1 FAILED")
+	return f
+
+
+## Endless path: no cap, rules versioning, background prefetch, replay links.
+func _endless_checks(count: int) -> int:
+	if count <= LevelSource.MAIN_LEVELS:
+		print("endless: no live core, pack only")
+		return 0
+	var f := 0
+	var r := LevelSource.rules()
+	if not r.has(str(LevelSource.engine_version())):
+		f += 1
+		print("FAIL endless rules ", r)
+	# Prefetch then fetch gives the same board as a direct build.
+	LevelSource.prefetch(4321)
+	var a := LevelSource.get_level(4321)
+	var b := LevelSource._parse(LevelSource._core.call("make_endless", 4321, LevelSource.rules_version(4321))) if LevelSource._core else a
+	if a.is_empty() or JSON.stringify(a["arrows"]) != JSON.stringify(b["arrows"]):
+		f += 1
+		print("FAIL endless prefetch")
+	# Outlines are not album pictures.
+	if BoardView.is_picture("outline") or not BoardView.is_picture("heart"):
+		f += 1
+		print("FAIL is_picture")
+	# Replay links keep the rules version of an endless level.
+	var rp := Replay.new()
+	rp.source = {"kind": "level", "n": 555, "v": 1}
+	rp.mode = "level"
+	rp.events = [[0.5, 0, 3, 0]]
+	var code := rp.encode()
+	var back := Replay.decode(code)
+	if code != "" and (back == null or int(back.source.get("n", 0)) != 555 or int(back.source.get("v", 0)) != 1):
+		f += 1
+		print("FAIL endless replay link ", back.source if back else null)
+	# A newer rules version starts after the player's furthest level.
+	var saved = Save.data.get("level_rules")
+	var lvl = Save.data["level"]
+	Save.data["level"] = 420
+	Save.data["level_rules"] = {"0": 301}
+	var r2 := LevelSource.rules()
+	if int(r2.get(str(LevelSource.engine_version()), 0)) != 421 or LevelSource.rules_version(400) != 0 or LevelSource.rules_version(421) != LevelSource.engine_version():
+		f += 1
+		print("FAIL endless rules epoch ", r2)
+	Save.data["level"] = lvl
+	Save.data["level_rules"] = saved
+	print("endless checks failures=", f)
 	return f
 
 

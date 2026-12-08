@@ -29,6 +29,18 @@ pub extern "C" fn make_level(n: u32) -> u32 {
     put(serde_json::to_string(&pack::make_level(n.max(1))).unwrap_or_default())
 }
 
+/// Endless level `n` (> 300) under rules `version`.
+#[no_mangle]
+pub extern "C" fn make_endless(n: u32, version: u32) -> u32 {
+    let n = n.max(arrow_core::endless::FIRST_ENDLESS);
+    put(serde_json::to_string(&arrow_core::endless::make_endless(n, version.max(1))).unwrap_or_default())
+}
+
+#[no_mangle]
+pub extern "C" fn engine_version() -> u32 {
+    arrow_core::endless::ENGINE_VERSION
+}
+
 #[no_mangle]
 pub extern "C" fn make_seeded(seed_hi: u32, seed_lo: u32) -> u32 {
     let seed = ((seed_hi as u64) << 32) | seed_lo as u64;
