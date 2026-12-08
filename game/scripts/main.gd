@@ -1,12 +1,14 @@
 extends Control
 ## Screens and game flow: splash, home, level map, play, win/lose, shop.
 
-const HINT_PRICE := 40
-const CONTINUE_PRICE := 100
+# Prices and rewards come from res://balance.json (Balance autoload).
+var HINT_PRICE: int = Balance.i("prices.hint", 40)
+var CONTINUE_PRICE: int = Balance.i("prices.continue", 100)
 const MAX_HEARTS := 3
 const IDLE_HINT_SECONDS := 9.0
-const MAGNET_PRICE := 120
-const XRAY_PRICE := 60
+var MAGNET_PRICE: int = Balance.i("prices.magnet", 120)
+var XRAY_PRICE: int = Balance.i("prices.xray", 60)
+var AD_COINS: int = Balance.i("rewards.rewarded_ad", 50)
 
 var level_no := 1
 var mode := "level"      # "level", "daily", "challenge", "training", "zen" or "free"
@@ -44,12 +46,14 @@ var welcome: Welcome # once-a-day welcome card on Home (welcome.gd)
 var undo_btn: Button
 var help_btn: Button
 var magnet_btn: Button
+var aids_used := 0     # hints, boosters, peek top-ups, undos this board (performance bonus)
+var combos_hit := 0
 var xray_btn: Button
 var can_undo := false
 var restart_btn: Button
 var undos_used := 0
 var tour_pending := false
-const UNDO_PRICE := 30
+var UNDO_PRICE: int = Balance.i("prices.undo", 30)
 
 var pal := Palette.get_theme("light")
 var ui_theme := Theme.new()
@@ -135,12 +139,16 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args or "--home-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
 		add_child(it)
 		it.run(self)
+	if "--settings-test" in args:
+		var st2 = load("res://tests/settings_test.gd").new()
+		add_child(st2)
+		st2.run(self)
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
 		add_child(tt)
@@ -149,6 +157,11 @@ func _ready() -> void:
 		var mt = load("res://tests/mp_test.gd").new()
 		add_child(mt)
 		mt.run(self, args)
+	Sponsors.demo = "--sponsor-demo" in args or "--profile-shots" in args
+	if "--profile-shots" in args:
+		var psh = load("res://tests/profile_shots.gd").new()
+		add_child(psh)
+		psh.run(self, args[args.find("--profile-shots") + 1])
 	if "--academy-shots" in args:
 		var ash = load("res://tests/academy_shots.gd").new()
 		add_child(ash)
@@ -248,6 +261,8 @@ func _apply_theme() -> void:
 		board.set_palette(pal)
 	if logo:
 		logo.ink = pal["ink"]
+	# Pills on screens that were closed and freed (Academy, Hall, ...) drop out.
+	pills = pills.filter(func(b): return is_instance_valid(b))
 	for b in pills:
 		_pill_style(b)
 	if welcome:
@@ -296,6 +311,9 @@ var settings_screen: SettingsScreen = null   # full-screen Settings (settings_sc
 func open_online() -> void:
 	if online_screen:
 		return
+	if not Profile._p().get("social_asked", false) and not Profile.has_custom():
+		Profile.social_moment(self, open_online)
+		return
 	_show(null)
 	online_screen = load("res://scripts/mp/party_screen.gd").new()
 	online_screen.main = self
@@ -315,6 +333,7 @@ func _on_invite(from: String, who: String, room: String, mode: String) -> void:
 			open_online()
 		online_screen.join(room, from)
 	var text := tr("%s invites you to play %s.") % [who, title]
+	Inbox.add("friends", "inv:%s:%s" % [from, room], "%s invites you to play %s.", "")["args"] = [who, title]
 	if online_screen:
 		online_screen.popup(tr("Game invite"), text, [
 			["Join", join, UiKit.CORAL, "play"], [tr("Not now"), func(): online_screen._close_popup(), null, "close"]])
@@ -324,6 +343,7 @@ func _on_invite(from: String, who: String, room: String, mode: String) -> void:
 
 func _on_friend_request(from: String, who: String) -> void:
 	var text := tr("%s wants to add you as a friend, so you can invite each other to play.") % who
+	Inbox.add("friends", "req:" + from, "%s wants to add you as a friend, so you can invite each other to play.", "")["args"] = [who]
 	if online_screen:
 		online_screen.popup(tr("Friend request"), text, [
 			["Accept", func():
@@ -505,7 +525,7 @@ func _train_cleared() -> void:
 		return
 	var first := not bool(Save.data.get("trained", false))
 	Save.data["trained"] = true
-	var reward := 50 if first else 0
+	var reward := Balance.i("rewards.training_first", 50) if first else 0
 	if reward > 0:
 		Save.next_key = "trained"
 		Save.add_coins(reward)
@@ -536,8 +556,9 @@ func _start_zen() -> void:
 func _zen_cleared() -> void:
 	var stars := 3 if zen_mistakes == 0 else (2 if zen_mistakes <= 2 else 1)
 	# Mistakes take from this board's reward only, never from coins you own.
-	var reward := maxi(2, 12 - 3 * zen_mistakes)
-	var lost := 12 - reward
+	var full := Balance.i("rewards.zen_full", 12)
+	var reward := maxi(Balance.i("rewards.zen_min", 2), full - Balance.i("rewards.zen_per_mistake", 3) * zen_mistakes)
+	var lost := full - reward
 	earned += reward
 	Save.data["zen_n"] = _zen_no()
 	Save.add_coins(earned)
@@ -1047,6 +1068,18 @@ const HOME_WIDE := 1700.0
 ## Home v2 (Yaser approved 2026-12-08): top bar, reward strip, album garden,
 ## PLAY with difficulty, Daily + Academy cards, bottom tab bar. Secondary
 ## modes live on the Modes screen; mute, version and help are in Settings.
+
+var home_inbox_badge: Label = null
+
+
+func _refresh_inbox_button() -> void:
+	if not home_inbox_badge:
+		return
+	var n := Inbox.badge()
+	home_inbox_badge.visible = n > 0
+	home_inbox_badge.text = str(mini(n, 9)) + ("+" if n > 9 else "")
+
+
 func _build_home() -> void:
 	home = Control.new()
 	home.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1094,8 +1127,21 @@ func _build_home() -> void:
 	plus_bg.add_child(plus)
 	home_coin[0].get_child(0).add_child(plus_bg)
 	top.add_child(home_coin[0])
-	home_inbox = _top_icon("inbox", _open_inbox)
-	home_inbox.visible = _inbox_class() != null
+	home_inbox = _top_icon("mail", func(): Inbox.open(self))
+	home_inbox.tooltip_text = tr("Inbox")
+	home_inbox_badge = Label.new()
+	home_inbox_badge.add_theme_font_size_override("font_size", 16)
+	home_inbox_badge.add_theme_color_override("font_color", Color.WHITE)
+	home_inbox_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home_inbox_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color("#E5484D")
+	bsb.set_corner_radius_all(12)
+	home_inbox_badge.add_theme_stylebox_override("normal", bsb)
+	home_inbox_badge.size = Vector2(24, 24)
+	home_inbox_badge.position = Vector2(42, -4)
+	home_inbox_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_inbox.add_child(home_inbox_badge)
 	top.add_child(home_inbox)
 	top.add_child(_top_icon("gear", _open_settings))
 
@@ -1362,6 +1408,14 @@ func _greeting() -> String:
 
 
 func _refresh_home() -> void:
+	Inbox.refresh(self)
+	_refresh_inbox_button()
+	if home_avatar:
+		home_avatar.get_child(0).queue_redraw()
+	if _trained() and not overlay.visible and Profile.help_card_due():
+		Profile.open_help_card.call_deferred(self)
+	elif _trained() and not overlay.visible and Offers.due() != "":
+		Offers.maybe_show.call_deferred(self)
 	var n := mini(int(Save.data["level"]), LevelSource.count())
 	var first := not _trained()
 	home_academy_dot.visible = academy.has_news() and not first
@@ -1496,7 +1550,7 @@ func _gift_ready() -> bool:
 	return str(Save.data.get("gift_day", "")) != Time.get_date_string_from_system()
 
 
-const GIFT_COINS := 25
+var GIFT_COINS: int = Balance.i("rewards.gift", 25)
 
 ## quiet = the welcome card shows the reward itself (no toast).
 func _claim_gift(quiet := false) -> void:
@@ -1685,14 +1739,11 @@ func _saved_replay(n: int) -> Replay:
 var shop: Control
 var shop_list: VBoxContainer
 var shop_coin: Array
-const SHOP_ITEMS := [
-	# [id, icon, title, description, price]
-	["hint3", "hint", "3 hints", "Each shows one arrow that can leave.", 100],
-	["hint10", "hint", "10 hints", "Best value for tricky albums.", 300],
-	["magnet3", "magnet", "3 magnets", "Pull out every free arrow at once.", 300],
-	["xray3", "xray", "3 X-rays", "See every path for 5 seconds.", 150],
-	["freeze", "freeze", "Streak freeze", "Covers one missed daily. Hold up to 2.", 200],
-]
+## Coin-bought items: id, icon, title, desc, price, grants (balance.json "shop_items").
+func _i18n_shop_keys() -> Array:
+	return [tr("3 hints"), tr("Each shows one arrow that can leave."), tr("10 hints"), tr("Best value for tricky albums."),
+		tr("3 magnets"), tr("Pull out every free arrow at once."), tr("3 X-rays"), tr("See every path for 5 seconds."),
+		tr("Streak freeze"), tr("Covers one missed daily. Hold up to 2.")]
 
 
 func _build_shop() -> void:
@@ -1805,52 +1856,92 @@ func _refresh_shop() -> void:
 	_shop_section(tr("Free"))
 	var gift := _gift_ready()
 	_shop_card("gift", tr("Daily gift"), tr("%d coins, once a day.") % GIFT_COINS, tr("Claim") if gift else tr("Tomorrow"), _claim_gift, false, gift)
-	_shop_card("play", tr("Watch a video"), tr("50 coins for a short ad (placeholder)."), "+50", func(): _fake_ad(func():
-		Save.add_coins(50)
-		Sfx.play("coin")
-		_refresh_shop()), false)
+	if Entitlements.rewarded_allowed():
+		var vid_left := Ads.rewarded_available()
+		_shop_card("play", tr("Watch a video"), tr("%d coins for a short ad (placeholder).") % AD_COINS, "+%d" % AD_COINS if vid_left else tr("Tomorrow"), func(): Ads.show_rewarded(self, "shop", func():
+			Save.next_reason = "rewarded_ad"
+			Save.add_coins(AD_COINS)
+			Sfx.play("coin")
+			_refresh_shop()), false, vid_left)
+	_shop_section(tr("Bloom Plus and the season pass"))
+	_shop_card("star", tr("Bloom Plus"), tr("No ads, the premium pass track and a daily gift.") if not Plus.active() else tr("Plus is on"), tr("Open"), func(): Plus.open(self), false)
+	_shop_card("trophy", tr("Season pass"), tr("Tier %d of %d · %d days left") % [SeasonPass.tier(), SeasonPass.tiers(), SeasonPass.days_left()], tr("Open"), func(): SeasonPass.open(self), false)
+	_shop_section(tr("Looks"))
+	_shop_card("custom", tr("Arrow skins"), tr("New looks for your arrows. Earn them, buy them or get them from sponsors."), tr("Open"), func(): Skins.open(self), false)
 	_shop_section(tr("Boosters"))
-	for it in SHOP_ITEMS:
+	for it in Balance.list("shop_items"):
 		var have := ""
-		match it[0]:
+		match str(it["id"]):
 			"hint3", "hint10": have = tr("  ·  you have %d") % Save.hints()
 			"magnet3": have = tr("  ·  you have %d") % Save.item("magnets")
 			"xray3": have = tr("  ·  you have %d") % Save.item("xrays")
 			"freeze": have = tr("  ·  you have %d") % Save.freezes()
-		var id: String = it[0]
+		var id: String = it["id"]
 		var ok := not (id == "freeze" and Save.freezes() >= Save.MAX_FREEZES)
-		_shop_card(it[1], tr(it[2]), tr(it[3]) + have, str(it[4]), func(): _buy(id), true, ok)
+		_shop_card(str(it["icon"]), tr(str(it["title"])), tr(str(it["desc"])) + have, str(int(it["price"])), func(): _buy(id), true, ok)
 	_shop_section(tr("Themes"))
 	var owned: Array = Save.data.get("owned_themes", [])
 	for key in Palette.THEMES:
 		var t: Dictionary = Palette.THEMES[key]
-		var have: bool = t["price"] == 0 or key in owned
+		var have: bool = _theme_price(key) == 0 or key in owned
 		var in_use: bool = Save.data.get("theme", "light") == key
 		var k: String = key
 		_shop_card("palette", tr(t["title"]), tr("In use") if in_use else (tr("Yours") if have else tr("Colours for the whole game.")),
-			tr("Use") if have else str(t["price"]), func(): _pick_theme(k), not have, not in_use, t)
+			tr("Use") if have else str(_theme_price(key)), func(): _pick_theme(k), not have, not in_use, t)
 	_shop_section(tr("Coin packs (test build: nothing is charged)"))
-	_shop_card("coin", tr("Starter pack"), tr("1,000 coins, 5 hints and no ads."), "$1.99", func():
-		Save.next_reason = "purchase"
-		Save.data["hints"] = Save.hints() + 5
-		Save.add_coins(1000)
-		Save.data["no_ads"] = true
-		Save.save()
-		Analytics.track("purchase_stub", {"item": "starter_pack"})
-		_bought(tr("Starter pack added (test only)")))
-	_shop_card("coin", tr("Bag of coins"), tr("500 coins."), "$0.99", func():
-		Save.next_reason = "purchase"
-		Save.add_coins(500)
-		_bought(tr("+500 test coins")))
-	_shop_card("coin", tr("Chest of coins"), tr("1,500 coins."), "$2.99", func():
-		Save.next_reason = "purchase"
-		Save.add_coins(1500)
-		_bought(tr("+1,500 test coins")))
-	var no_ads: bool = Save.data.get("no_ads", false)
-	_shop_card("noads", tr("Remove ads"), tr("No more ads between levels.") if not no_ads else tr("Ads are off."), "$2.99" if not no_ads else tr("Done"), func():
-		Save.data["no_ads"] = true
-		Save.save()
-		_bought(tr("Ads removed (test only)")), false, not no_ads)
+	var bought: Array = Save.data.get("bought", [])
+	var first_buy := bought.is_empty()
+	for pr in Balance.list("products"):
+		var pid: String = pr["id"]
+		var kind: String = pr.get("kind", "")
+		var g: Dictionary = pr.get("grants", {})
+		if kind == "consumable":
+			var n := int(g.get("coins", 0))
+			var desc := tr("%s coins.") % _thousands(n)
+			if first_buy:
+				desc += " " + tr("First purchase: double coins.")
+			_shop_card("coin", tr(str(pr["title"])), desc, Balance.price_text(pid), func(): _buy_product(pid))
+		elif pid == "starter" and not pid in bought and level_no >= int(pr.get("show_after_level", 0)):
+			_shop_card("coin", tr("Starter pack"), tr("%s coins, %d hints, a theme and no ads.") % [_thousands(int(g.get("coins", 0))), int(g.get("hints", 0))],
+				Balance.price_text(pid), func(): _buy_product(pid))
+	var no_ads: bool = Entitlements.has("no_ads")
+	_shop_card("noads", tr("Remove ads"), tr("No more ads between levels.") if not no_ads else tr("Ads are off."),
+		Balance.price_text("remove_ads") if not no_ads else tr("Done"), func(): _buy_product("remove_ads"), false, not no_ads)
+
+
+func _i18n_product_keys() -> Array:
+	return [tr("Bag of coins"), tr("Box of coins"), tr("Chest of coins"), tr("Vault of coins"), tr("Treasury of coins")]
+
+
+static func _thousands(n: int) -> String:
+	var t := str(n)
+	var out := ""
+	while t.length() > 3:
+		out = "," + t.substr(t.length() - 3) + out
+		t = t.substr(0, t.length() - 3)
+	return t + out
+
+
+## Buys a product through the Store plug (stub provider in Phase A). Children
+## answer a parent check first.
+func _buy_product(pid: String) -> void:
+	if not Store.can_buy():
+		_toast(tr("Purchases are off in this edition"))
+		return
+	if Privacy.is_child():
+		Privacy.parent_gate(self, func(): _buy_product_now(pid))
+		return
+	_buy_product_now(pid)
+
+
+func _buy_product_now(pid: String) -> void:
+	var pr := Balance.product(pid)
+	Store.buy(pid, func(ok: bool, coins: int):
+		if not ok:
+			_toast(tr("The purchase didn't go through"))
+			return
+		var g: Dictionary = pr.get("grants", {})
+		_bought(tr("+%s coins (test only)") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added (test only)") % tr(str(pr["title"]))))
 
 
 func _bought(msg: String) -> void:
@@ -1862,13 +1953,10 @@ func _bought(msg: String) -> void:
 
 
 func _buy(id: String) -> void:
-	var price := 0
-	for it in SHOP_ITEMS:
-		if it[0] == id:
-			price = it[4]
-	if not Save.spend(price):
-		_offer_ad(tr("Not enough coins"), tr("Watch a short ad for 50 coins?"), func():
-			Save.add_coins(50)
+	var price := int(Balance.shop_item(id).get("price", 0))
+	if price <= 0 or not Save.spend(price):
+		_offer_ad(tr("Not enough coins"), tr("Watch a short ad for %d coins?") % AD_COINS, func():
+			Save.add_coins(AD_COINS)
 			_refresh_shop())
 		return
 	match id:
@@ -2020,7 +2108,8 @@ func _build_play() -> void:
 	board.locked_tap.connect(func(_i): _toast(tr("Locked: clear the arrow with the key first")))
 	board.auto_escaped.connect(_on_auto_escaped)
 	board.combo_reached.connect(func(n):
-		earned += 1
+		combos_hit += 1
+		earned += Perf.combo_coins(n)
 		Sfx.play("coin")
 		_refresh_hud())
 	board.zoomed.connect(_on_zoomed)
@@ -2317,8 +2406,8 @@ func _cap(b: Button, text: String) -> void:
 
 func _pay(price: int) -> bool:
 	if Save.coins() + earned < price:
-		_offer_ad(tr("Not enough coins"), tr("Watch an ad for 50 coins?"), func():
-			Save.add_coins(50)
+		_offer_ad(tr("Not enough coins"), tr("Watch a short ad for %d coins?") % AD_COINS, func():
+			Save.add_coins(AD_COINS)
 			_refresh_hud())
 		return false
 	if Save.coins() >= price:
@@ -2334,8 +2423,10 @@ func _use_magnet() -> void:
 		return
 	if Save.item("magnets") > 0:
 		Save.add_item("magnets", -1)
-	elif not _pay(MAGNET_PRICE):
+	else:
+		_quick_shop("magnet")
 		return
+	aids_used += 1
 	var n := board.magnet()
 	Analytics.track("booster_used", {"level": _level_key(), "booster": "magnet", "cleared": n})
 	_toast(tr("Magnet pulled out %d arrows") % n)
@@ -2346,11 +2437,64 @@ func _use_xray() -> void:
 		return
 	if Save.item("xrays") > 0:
 		Save.add_item("xrays", -1)
-	elif not _pay(XRAY_PRICE):
+	else:
+		_quick_shop("xray")
 		return
+	aids_used += 1
 	board.start_xray(5.0)
 	Analytics.track("booster_used", {"level": _level_key(), "booster": "xray"})
 	_toast(tr("Green paths are clear, red ones are blocked"))
+
+
+## Out of a booster: the game pauses (the overlay stops the clock) and a small
+## shop for that booster opens. Buy and you're back where you were.
+const QUICK_SHOP := {
+	"hint": {"title": "Get more hints", "items": [["", 1, "hint"], ["hint3", 3, ""], ["hint10", 10, ""]], "one": "1 hint", "many": "%d hints"},
+	"magnet": {"title": "Get more magnets", "items": [["", 1, "magnet"], ["magnet3", 3, ""]], "one": "1 magnet", "many": "%d magnets"},
+	"xray": {"title": "Get more X-rays", "items": [["", 1, "xray"], ["xray3", 3, ""]], "one": "1 X-ray", "many": "%d X-rays"},
+}
+
+
+func _i18n_quick_shop() -> Array:
+	return [tr("Get more hints"), tr("Get more magnets"), tr("Get more X-rays"), tr("1 hint"), tr("%d hints"),
+		tr("1 magnet"), tr("%d magnets"), tr("1 X-ray"), tr("%d X-rays")]
+
+
+func _quick_shop(kind: String) -> void:
+	var q: Dictionary = QUICK_SHOP[kind]
+	var have := Save.coins() + earned
+	var buttons := []
+	for it in q["items"]:
+		var shop_id: String = it[0]
+		var n: int = it[1]
+		var price := int(Balance.shop_item(shop_id).get("price", 0)) if shop_id != "" else int(Balance.i("prices." + str(it[2]), 0))
+		var label := (tr(q["one"]) if n == 1 else tr(q["many"]) % n) + "  ·  " + tr("%d coins") % price
+		if price > have:
+			continue
+		buttons.append([label, func():
+			if not _pay(price):
+				return
+			match kind:
+				"hint": Save.data["hints"] = Save.hints() + n
+				"magnet": Save.add_item("magnets", n)
+				"xray": Save.add_item("xrays", n)
+			Save.save()
+			Analytics.track("quick_buy", {"item": kind, "n": n, "price": price, "level": _level_key()})
+			Sfx.play("coin")
+			overlay.visible = false
+			_refresh_hud()
+			_toast(tr("Bought! Tap it again to use it")), Color("#E9B10A")])
+	if kind == "hint" and Ads.rewarded_available():
+		buttons.append([tr("Watch a video: 1 free hint"), func():
+			Ads.show_rewarded(self, "hint", func():
+				Save.data["hints"] = Save.hints() + 1
+				Save.save()
+				_refresh_hud()), Color("#22A06B")])
+	if Store.can_buy():
+		buttons.append([tr("Get coins"), func(): _coin_offer(func(): _quick_shop(kind)), null])
+	buttons.append([tr("Resume"), func(): overlay.visible = false, UiKit.CORAL])
+	var body := tr("You have %d coins.") % have
+	_panel(tr(q["title"]), body, -1, "", buttons)
 
 
 func _level_key() -> String:
@@ -2415,6 +2559,10 @@ func _start_board(l: Dictionary, title: String) -> void:
 	wrong_streak = 0
 	can_undo = false
 	undos_used = 0
+	aids_used = 0
+	combos_hit = 0
+	board.skin = Skins.current()
+	board.skin_on = mode in ["level", "daily", "zen", "challenge", "free"]
 	undo_btn.disabled = true
 	guide.clear()
 	zen_mistakes = 0
@@ -2581,11 +2729,12 @@ func _refresh_hud() -> void:
 	else:
 		progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
 	mistakes_label.text = tr("Mistakes: %d") % (free_run.mistakes if mode == "free" else zen_mistakes)
-	_cap(hint_btn, tr("Hint ×%d") % Save.hints() if Save.hints() > 0 else tr("Hint · %d") % HINT_PRICE)
+	# Boosters show only how many you own; at 0 a tap opens the quick shop.
+	_cap(hint_btn, tr("Hint ×%d") % Save.hints())
 	if mode == "training" or mode == "free" or free_hints > 0:
 		_cap(hint_btn, tr("Hint · free"))
-	_cap(magnet_btn, tr("Magnet ×%d") % Save.item("magnets") if Save.item("magnets") > 0 else tr("Magnet · %d") % MAGNET_PRICE)
-	_cap(xray_btn, tr("X-ray ×%d") % Save.item("xrays") if Save.item("xrays") > 0 else tr("X-ray · %d") % XRAY_PRICE)
+	_cap(magnet_btn, tr("Magnet ×%d") % Save.item("magnets"))
+	_cap(xray_btn, tr("X-ray ×%d") % Save.item("xrays"))
 	_cap(undo_btn, tr("Undo") if undos_used == 0 else tr("Undo · %d") % UNDO_PRICE)
 	hearts_view.queue_redraw()
 
@@ -2662,6 +2811,7 @@ func _use_hint() -> void:
 	if free_hints > 0:
 		free_hints -= 1
 		board.show_hint()
+		aids_used += 1
 		Analytics.track("hint_used", {"level": _level_key(), "free": true})
 		idle = 0.0
 		wrong_streak = 0
@@ -2670,15 +2820,11 @@ func _use_hint() -> void:
 	if Save.hints() > 0:
 		Save.data["hints"] = Save.hints() - 1
 		Save.save()
-	elif Save.coins() + earned >= HINT_PRICE:
-		Save.spend(HINT_PRICE) if Save.coins() >= HINT_PRICE else _spend_earned(HINT_PRICE)
 	else:
-		_offer_ad(tr("Out of hints"), tr("Watch an ad for a free hint?"), func():
-			Save.data["hints"] = Save.hints() + 1
-			Save.save()
-			_refresh_hud())
+		_quick_shop("hint")
 		return
 	board.show_hint()
+	aids_used += 1
 	Analytics.track("hint_used", {"level": _level_key()})
 	idle = 0.0
 	wrong_streak = 0
@@ -2764,10 +2910,11 @@ func _on_escaped(ids: Array, cells: int, coin_arrows: int, chain: bool) -> void:
 			if board.state.remaining > 0:
 				_toast(tr("Now find the free arrows yourself"))
 	# Coins from arrow length: 1 coin per 5 cells, plus coin arrows.
-	earned += cells / 5 + coin_arrows * 5
+	var per_coin_arrow := Balance.i("rewards.coin_arrow", 5)
+	earned += cells / maxi(1, Balance.i("rewards.cells_per_coin", 5)) + coin_arrows * per_coin_arrow
 	if coin_arrows > 0:
 		Sfx.play("coin")
-		_toast(tr("+%d coins") % (coin_arrows * 5))
+		_toast(tr("+%d coins") % (coin_arrows * per_coin_arrow))
 	elif chain:
 		_toast(tr("Chain combo!"))
 	_refresh_hud()
@@ -2788,13 +2935,15 @@ func _next_level() -> void:
 			["Menu", func(): _show(home), null],
 		])
 		return
-	if level_no >= 15 and level_no % 3 == 0 and not Save.data.get("no_ads", false):
-		Analytics.track("ad_interstitial", {"level": str(level_no)})
-		_panel(tr("Ad placeholder"), tr("An interstitial ad shows here in the real build. Remove Ads in the shop turns these off."), -1, "", [
-			["Continue", func(): _start_level(n), Color("#FF7A3D")],
-		])
+	if _interstitial_due(n):
+		Ads.show_interstitial(self, level_no, func(): _start_level(n))
 		return
 	_start_level(n)
+
+
+## Short ads between levels: the rules live in the Ads plug (monet/ads.gd).
+func _interstitial_due(_next_level: int) -> bool:
+	return Ads.interstitial_due(level_no, mode)
 
 
 func _restart() -> void:
@@ -2810,20 +2959,20 @@ func _restart() -> void:
 
 ## Hard and Super hard levels (every 5th and 10th, see LevelSource.beat):
 ## a banner before the board and a bonus on a win.
-const CONTINUE_PRICE_HARD := 150
-const CONTINUE_PRICE_SUPER := 250
+var CONTINUE_PRICE_HARD: int = Balance.i("prices.continue_hard", 150)
+var CONTINUE_PRICE_SUPER: int = Balance.i("prices.continue_super_hard", 250)
 ## Hold-to-peek on tough boards: seconds of peeking per attempt, and the
 ## price of 5 more seconds.
 const PEEK_HARD := 6.0
 const PEEK_SUPER := 4.0
 const PEEK_REFILL := 5.0
-const PEEK_REFILL_PRICE := 20
+var PEEK_REFILL_PRICE: int = Balance.i("prices.peek_refill", 20)
 var free_hints := 0
 var lose_ad_used := false
 var failed_this_level := false
 
-const HARD_BONUS := 25
-const SUPER_HARD_BONUS := 50
+var HARD_BONUS: int = Balance.i("rewards.hard_bonus", 25)
+var SUPER_HARD_BONUS: int = Balance.i("rewards.super_hard_bonus", 50)
 var level_peak := ""
 var peek_chip: Button
 var _peek_shown := -2.0
@@ -2871,6 +3020,7 @@ func _buy_peek() -> void:
 		return
 	if not _pay(PEEK_REFILL_PRICE):
 		return
+	aids_used += 1
 	board.peek_budget = PEEK_REFILL
 	Analytics.track("peek_refill", {"level": _level_key()})
 	_refresh_peek()
@@ -2935,7 +3085,8 @@ func _peak_banner() -> void:
 
 
 func _on_cleared() -> void:
-	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost, "beat": level_peak, "undos": undos_used})
+	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost, "beat": level_peak, "undos": undos_used, "aids": aids_used})
+	_record_time()
 	if mode == "training":
 		_train_cleared()
 		return
@@ -2946,9 +3097,15 @@ func _on_cleared() -> void:
 		_after_win(free_run.finish)
 		return
 	var stars := 3 - mini(hearts_lost, 2)
-	var bonus := 10 + (5 if hearts_lost == 0 else 0)
+	var bonus := Balance.i("rewards.win_base", 10) + (Balance.i("rewards.win_flawless", 5) if hearts_lost == 0 else 0)
 	var peak_bonus := _peak_bonus()
 	bonus += peak_bonus
+	SeasonPass.earn("level_win" if mode == "level" else ("daily" if mode == "daily" and not Save.daily_done_today() else ""))
+	var perf := {}
+	if mode == "level" or mode == "daily":
+		perf = Perf.score({"arrows": board.state.arrows.size(), "seconds": elapsed, "mistakes": hearts_lost,
+			"aids": aids_used, "combos": combos_hit, "peak": level_peak if mode == "level" else ""})
+		bonus += int(perf["coins"])
 	var shape: String = board.level.get("shape", "rect")
 	var picture := shape != "rect"
 	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
@@ -2958,7 +3115,7 @@ func _on_cleared() -> void:
 	var msg := tr("Board cleared")
 	if peak_bonus > 0:
 		title = tr("Super hard level beaten!") if level_peak == "super_hard" else tr("Hard level beaten!")
-		msg = tr("Bonus for a tough board: +%d coins.") % peak_bonus
+		msg = tr("Bonus for a tough board: +%d coins.") % peak_bonus if mode != "level" else ""
 	if picture:
 		msg = tr("You revealed the %s!") % _shape_title(shape)
 		if new_picture:
@@ -2978,7 +3135,7 @@ func _on_cleared() -> void:
 			if not Save.daily_done_today():
 				var r := Save.record_daily_full()
 				var streak: int = r["streak"]
-				bonus += 30 + 5 * mini(streak, 10) + int(r["coins"])
+				bonus += Balance.i("rewards.daily_base", 30) + Balance.i("rewards.daily_per_streak_day", 5) * mini(streak, Balance.i("rewards.daily_streak_cap", 10)) + int(r["coins"])
 				msg = tr("Streak: %d. Come back tomorrow for a new board.") % streak
 				if int(r["used_freezes"]) > 0:
 					msg = tr("A streak freeze kept your streak alive. ") + msg
@@ -2998,6 +3155,26 @@ func _on_cleared() -> void:
 				[tr("New challenge"), func(): _start_challenge(randi_range(100000, 999999)), null],
 				["Menu", func(): _show(home), null],
 			]
+	var make_tally := Callable()
+	if not perf.is_empty():
+		Analytics.track("perf_bonus", {"level": _level_key(), "score": perf["total"], "coins": perf["coins"], "time": int(elapsed)})
+		var rows := []
+		if earned > 0:
+			rows.append([tr("Arrows and combos"), "+%d" % earned, "coin"])
+		var clear := bonus - peak_bonus - int(perf["coins"])
+		rows.append([tr("Board cleared") if hearts_lost > 0 else tr("Flawless clear"), "+%d" % clear, "coin"])
+		if peak_bonus > 0:
+			rows.append([_peak_name(level_peak), "+%d" % peak_bonus, "coin"])
+		rows.append([tr("Time %s") % Perf.time_text(elapsed), "%d/%d" % [perf["speed"], int(Balance.f("perf.w_speed", 40))], "pts"])
+		rows.append([tr("Mistakes: %d") % hearts_lost, "%d/%d" % [perf["clean"], int(Balance.f("perf.w_clean", 35))], "pts"])
+		rows.append([tr("Help used: %d") % aids_used, "%d/%d" % [perf["solo"], int(Balance.f("perf.w_solo", 15))], "pts"])
+		rows.append([tr("Combos: %d") % combos_hit, "%d/%d" % [perf["combo"], int(Balance.f("perf.w_combo", 10))], "pts"])
+		rows.append([tr("%s play") % Perf.grade(int(perf["total"])), "+%d" % int(perf["coins"]), "coin"])
+		var total := earned + bonus
+		make_tally = func() -> Control:
+			var t := Perf.Tally.new(rows, total, ui_theme.default_font, _ink())
+			t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			return t
 	_add_replay_button(buttons, mini(1, buttons.size()))
 	earned += bonus
 	Save.add_coins(earned)
@@ -3007,7 +3184,23 @@ func _on_cleared() -> void:
 	_refresh_hud()
 	_after_win(func():
 		Sfx.play("win", 1.0, -3.0, 0.0)
-		_win_panel(title, msg, stars, earned_now, buttons))
+		_win_panel(title, msg, stars, earned_now, buttons, "+%d coins", make_tally))
+
+
+## Every mode keeps time (stats only for now): last and best seconds per board.
+func _record_time() -> void:
+	var key := _level_key()
+	var times = Save.data.get("times")
+	if not times is Dictionary:
+		times = {}
+		Save.data["times"] = times
+	var e: Dictionary = times.get(key, {})
+	e["last"] = int(elapsed)
+	e["best"] = mini(int(e.get("best", 1 << 30)), int(elapsed))
+	e["n"] = int(e.get("n", 0)) + 1
+	times[key] = e
+	while times.size() > 400:
+		times.erase(times.keys()[0])
 
 
 ## A streak milestone gets its own celebration: a flame that grows, a ring
@@ -3433,23 +3626,28 @@ func _open_themes() -> void:
 	var buttons := []
 	for key in Palette.THEMES:
 		var t: Dictionary = Palette.THEMES[key]
-		var have: bool = t["price"] == 0 or key in owned
+		var have: bool = _theme_price(key) == 0 or key in owned
 		var label: String = tr(t["title"])
 		if Save.data.get("theme", "light") == key:
 			label += tr("  (in use)")
 		elif not have:
-			label += tr("  ·  %d coins") % t["price"]
+			label += tr("  ·  %d coins") % _theme_price(key)
 		var k: String = key
 		buttons.append([label, func(): _pick_theme(k), t])
 	buttons.append(["Close", func(): overlay.visible = false, null])
 	_panel(tr("Themes"), tr("Light, dark and high contrast are free. Earn coins to unlock the others."), -1, tr("Coins: %d") % Save.coins(), buttons)
 
 
+## Theme price in coins: balance.json "theme_prices" wins over palette.gd.
+func _theme_price(key: String) -> int:
+	return Balance.i("theme_prices." + key, int(Palette.THEMES.get(key, {}).get("price", 0)))
+
+
 func _pick_theme(key: String) -> void:
 	var t: Dictionary = Palette.THEMES[key]
 	var owned: Array = Save.data.get("owned_themes", [])
-	if t["price"] > 0 and not key in owned:
-		if not Save.spend(t["price"]):
+	if _theme_price(key) > 0 and not key in owned:
+		if not Save.spend(_theme_price(key)):
 			_toast(tr("Not enough coins yet"))
 			return
 		owned.append(key)
@@ -3565,19 +3763,21 @@ func _continue_price() -> int:
 
 
 ## Coin packs without leaving the level (test purchases until billing lands).
-func _coin_offer() -> void:
-	var grant := func(n: int, item: String):
-		Save.next_reason = "purchase"
-		Save.add_coins(n)
-		Analytics.track("purchase_stub", {"item": item, "from": "continue"})
-		_refresh_hud()
-		_toast(tr("+%d test coins") % n)
-		_show_lose()
-	_panel(tr("Get coins"), tr("Test purchases: no money is charged in this build."), -1, "", [
-		[tr("500 coins · $0.99"), func(): grant.call(500, "coins500"), Color("#E9B10A")],
-		[tr("1,500 coins · $2.99"), func(): grant.call(1500, "coins1500"), Color("#E9B10A")],
-		[tr("Back"), _show_lose, null],
-	])
+func _coin_offer(back: Callable = Callable()) -> void:
+	if not back.is_valid():
+		back = _show_lose
+	var buttons := []
+	for pid in ["coins_s", "coins_m"]:
+		var pr := Balance.product(pid)
+		var id: String = pid
+		buttons.append([tr("%s coins · %s") % [_thousands(int(pr["grants"]["coins"])), Balance.price_text(pid)], func():
+			Store.buy(id, func(ok: bool, coins: int):
+				_refresh_hud()
+				if ok:
+					_toast(tr("+%s coins (test only)") % _thousands(coins))
+				back.call()), Color("#E9B10A")])
+	buttons.append([tr("Back"), back, null])
+	_panel(tr("Get coins"), tr("Test purchases: no money is charged in this build."), -1, "", buttons)
 
 
 func _undo_label() -> String:
@@ -3591,6 +3791,7 @@ func _undo() -> void:
 	if undos_used > 0 and not _pay(UNDO_PRICE):
 		return
 	undos_used += 1
+	aids_used += 1
 	can_undo = false
 	undo_btn.disabled = true
 	hearts = mini(MAX_HEARTS, hearts + 1)
@@ -3803,8 +4004,10 @@ func _run_after_win(cb: Callable) -> void:
 var _win_last: Array = []   # the last result card's arguments, for Back from Share
 
 
-func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins") -> void:
-	_win_last = [title, body, stars, coins, buttons, coin_fmt]
+## make_custom (optional) builds a Control shown in place of the coin row,
+## such as the bonus tally; it is a builder so Back from Share can rebuild it.
+func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins", make_custom := Callable()) -> void:
+	_win_last = [title, body, stars, coins, buttons, coin_fmt, make_custom]
 	for c in overlay.get_children():
 		c.queue_free()
 	var instant := win_skipped
@@ -3853,6 +4056,11 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 	_win_coin_total = coins
 	_win_coin_fmt = coin_fmt
 	var coin_at := (0.35 + 0.24 * maxi(stars, 0) + 0.1) * sp
+	if make_custom.is_valid():
+		var cu: Control = make_custom.call()
+		v.add_child(cu)
+		_win_items.append([cu, coin_at - 0.1 * sp])
+		coins = 0
 	if coins > 0:
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -4030,16 +4238,31 @@ func _refit_overlay_panels() -> void:
 			c.scale = Vector2(k, k)
 
 
-## Stub for a rewarded ad (AppLovin MAX comes later).
-func _fake_ad(reward: Callable) -> void:
-	_panel(tr("Ad placeholder"), tr("A rewarded video plays here in the real build."), -1, "", [
-		[tr("Finish ad"), func():
-			overlay.visible = false
-			reward.call(), Color("#22A06B")],
-	])
+## Rewarded ads go through the Ads plug (daily cap, editions, age check).
+func _fake_ad(reward: Callable, placement := "game") -> void:
+	Ads.show_rewarded(self, placement, reward)
+
+
+## Placeholder the stub ad provider shows in place of a real ad.
+func _stub_ad(rewarded: bool, done: Callable) -> void:
+	if rewarded:
+		_panel(tr("Ad placeholder"), tr("A rewarded video plays here in the real build."), -1, "", [
+			[tr("Finish ad"), func():
+				overlay.visible = false
+				done.call(), Color("#22A06B")],
+		])
+	else:
+		_panel(tr("Ad placeholder"), tr("An interstitial ad shows here in the real build. Remove Ads in the shop turns these off."), -1, "", [
+			[tr("Continue"), func():
+				overlay.visible = false
+				done.call(), Color("#FF7A3D")],
+		])
 
 
 func _offer_ad(title: String, body: String, reward: Callable) -> void:
+	if not Ads.rewarded_available():
+		_panel(title, tr("Earn coins by winning levels and the daily puzzle."), -1, "", [[tr("OK"), func(): overlay.visible = false, null]])
+		return
 	_panel(title, body, -1, "", [
 		[tr("Watch ad"), func(): _fake_ad(reward), Color("#22A06B")],
 		[tr("Not now"), func(): overlay.visible = false, null],

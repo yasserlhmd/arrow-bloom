@@ -12,7 +12,7 @@ signal changed
 const WALLET := ["coins", "hints", "magnets", "xrays", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
-	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy"]
+	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.
@@ -40,7 +40,8 @@ var data := {
 
 const MAX_FREEZES := 2
 ## Streak milestones: days -> [bonus coins, freezes granted].
-const MILESTONES := {3: [50, 0], 7: [100, 1], 14: [150, 0], 30: [300, 1], 50: [400, 1], 100: [1000, 2], 365: [3000, 2]}
+## Read from balance.json ("streak_milestones").
+var MILESTONES: Dictionary = Balance.milestones()
 
 
 func _ready() -> void:
@@ -56,6 +57,7 @@ func _ready() -> void:
 	# One free hint per day.
 	var today := Time.get_date_string_from_system()
 	if data["last_day"] != today:
+		data["prev_day"] = data["last_day"]   # for the comeback offer (offers.gd)
 		if data["last_day"] != "":
 			data["hints"] = int(data["hints"]) + 1
 		data["last_day"] = today
@@ -291,6 +293,8 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 	out["owned_themes"] = _union_list(a.get("owned_themes"), b.get("owned_themes"))
 	out["trained"] = a.get("trained", false) == true or b.get("trained", false) == true
 	out["no_ads"] = a.get("no_ads", false) == true or b.get("no_ads", false) == true
+	if a.has("ent") or b.has("ent"):
+		out["ent"] = load("res://scripts/monet/entitlements.gd").merge(a.get("ent"), b.get("ent"))
 	out["gift_day"] = maxs(str(a.get("gift_day", "")), str(b.get("gift_day", "")))
 	var da: Array = a.get("daily_done", []) if a.get("daily_done") is Array else []
 	var db: Array = b.get("daily_done", []) if b.get("daily_done") is Array else []

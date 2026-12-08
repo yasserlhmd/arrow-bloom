@@ -453,6 +453,9 @@ func share() -> void:
 	name_field.add_theme_font_size_override("font_size", 22)
 	box.add_child(name_field)
 	var publisher := func():
+		if not Profile._p().get("social_asked", false) and not Profile.has_custom():
+			Profile.social_moment(main, func(): main._toast(main.tr("Now tap Publish again")))
+			return
 		if not fr.hall.online():
 			main._toast(tr("The Puzzle Hall needs an internet connection"))
 			return

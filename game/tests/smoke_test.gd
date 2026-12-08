@@ -53,6 +53,8 @@ func run(main) -> void:
 	failures += await _round8(main)
 	failures += await _replays(main)
 	failures += await _academy(main)
+	failures += await _economy(main)
+	failures += await _monet(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
 	failures += await _hall(main)
@@ -294,12 +296,13 @@ func _round8(main) -> int:
 	Save.data["coins"] = 1000
 	main._open_shop()
 	main._buy("magnet3")
-	if Save.item("magnets") < 3 or Save.coins() != 700:
+	var after_shop := 1000 - int(Balance.shop_item("magnet3")["price"])
+	if Save.item("magnets") < 3 or Save.coins() != after_shop:
 		f += 1
 		print("FAIL shop magnet ", Save.item("magnets"), " ", Save.coins())
 	Save.data["gift_day"] = ""
 	main._claim_gift()
-	if Save.coins() != 700 + main.GIFT_COINS:
+	if Save.coins() != after_shop + main.GIFT_COINS:
 		f += 1
 		print("FAIL gift")
 	main._start_level(30)
@@ -363,6 +366,22 @@ func _round8(main) -> int:
 	Save.data = saved
 	Save.save()
 	return f
+
+
+func _economy(main) -> int:
+	var t = load("res://tests/economy_test.gd").new()
+	add_child(t)
+	var n: int = t.run(main)
+	t.queue_free()
+	return n
+
+
+func _monet(main) -> int:
+	var t = load("res://tests/monet_test.gd").new()
+	add_child(t)
+	var n: int = await t.run(main)
+	t.queue_free()
+	return n
 
 
 func _academy(main) -> int:

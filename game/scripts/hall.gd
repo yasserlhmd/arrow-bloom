@@ -62,8 +62,7 @@ func _rpc(id: String, payload: Dictionary) -> Dictionary:
 
 
 func creator_name() -> String:
-	var n := str(Save.data.get("mp_name", ""))
-	return n if n != "" else tr("Player")
+	return Online.my_name()
 
 
 # ---------------------------------------------------------------- data
