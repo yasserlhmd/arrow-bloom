@@ -599,6 +599,8 @@ func _sec_gameplay(box: VBoxContainer) -> void:
 		func(): return BoardView.peek_on, func(on: bool):
 			BoardView.peek_on = on
 			set_pref("peek", on))
+	_toggle(c, tr("Welcome card"), tr("Once a day on Home: your gift, your streak and when you last played."),
+		func(): return bool(pref("welcome_card", true)), func(on: bool): set_pref("welcome_card", on))
 	_toggle(c, tr("Bloom seeds"), tr("Now and then a bloom seed floats past. Tap it for a surprise."),
 		func(): return Drops.enabled(), func(on: bool):
 			Drops.set_enabled(on)
