@@ -133,6 +133,67 @@ func demo(main) -> void:
 	get_tree().quit()
 
 
+## The level-clear celebration: a new picture level at full length into
+## "Next level", then a replay of a beaten level (quick) with a tap to skip.
+## With a folder, saves stills of the card instead.
+##   godot --path game --resolution 1080x1920 --write-movie /tmp/win.avi --fixed-fps 30 -- --win-demo
+func win_demo(main, out: String) -> void:
+	await get_tree().process_frame
+	Save.data["trained"] = true
+	Save.data["coins"] = 640
+	if out != "":
+		dir = out
+		DirAccess.make_dir_recursive_absolute(dir)
+		if OS.get_environment("WIN_THEME") != "":
+			Save.data["theme"] = OS.get_environment("WIN_THEME")
+			main.pal = Palette.get_theme(Save.data["theme"])
+			main._apply_theme()
+		if OS.get_environment("WIN_CALM") != "":
+			Sfx.reduced_motion = true
+		Save.data["level"] = 36
+		main._start_level(36)
+		await get_tree().create_timer(1.0).timeout
+		await _clear(main, 0.05)
+		await _snap(main, "win-1-wave", 0.75)
+		await _snap(main, "win-2-card", 1.9)
+		get_tree().quit()
+		return
+	Save.data["level"] = 52
+	main._start_level(52)
+	await get_tree().create_timer(1.3).timeout
+	await _clear(main, 0.2)
+	await get_tree().create_timer(4.2).timeout
+	main._win_transition(main._next_level)
+	await get_tree().create_timer(2.0).timeout
+	main._start_level(4)
+	await get_tree().create_timer(1.1).timeout
+	await _clear(main, 0.18)
+	await get_tree().create_timer(2.6).timeout
+	main._start_level(8)
+	await get_tree().create_timer(1.1).timeout
+	await _clear(main, 0.14)
+	await get_tree().create_timer(0.35).timeout
+	# A tap during the celebration jumps straight to the card.
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = main.size / 2
+	main.get_viewport().push_input(ev)
+	await get_tree().create_timer(2.2).timeout
+	get_tree().quit()
+
+
+func _clear(main, gap: float) -> void:
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	while s.remaining > 0:
+		var h := s.best_hint()
+		if h < 0:
+			break
+		b._tap(h)
+		await get_tree().create_timer(gap if s.remaining > 2 else gap * 2.2).timeout
+
+
 ## Free run setup, Infinite play, the editor and its share panel.
 ##   godot --path game -- --shots-free /tmp/free
 func free_run(main, out: String) -> void:
