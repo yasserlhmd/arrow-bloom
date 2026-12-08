@@ -309,6 +309,7 @@ fn one_board(p: &CustomParams, seed: u64) -> Level {
             coins: share(p.coin, 9),
             two_way: share(p.two_way, 6),
             locks: share(p.lock, 10),
+            ..Default::default()
         })
     };
     let mut best: Option<Level> = None;
