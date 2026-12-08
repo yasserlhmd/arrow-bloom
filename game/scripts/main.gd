@@ -723,6 +723,7 @@ class SplashArt extends Control:
 	const LETTERS := 1.55
 	const TAG := 2.35
 	const END := 3.3
+	const WAIT_MAX := 3.0   # longest wait for loading after the show
 
 	func start() -> void:
 		started = true
@@ -769,7 +770,9 @@ class SplashArt extends Control:
 			s["v"] *= 0.93
 			s["v"].y += 220.0 * delta
 		_sparks = _sparks.filter(func(s): return s["life"] > 0)
-		if k >= END and Sfx.load_progress() >= 1.0 and _once("end"):
+		# Ready once the show is done and loading is done, or at most
+		# WAIT_MAX later (slow phones): the music then fades in when made.
+		if k >= END and (Sfx.load_progress() >= 1.0 or k >= END + WAIT_MAX) and _once("end"):
 			ready_to_start = true
 			finished.emit()
 
@@ -834,7 +837,7 @@ class SplashArt extends Control:
 			_centered(tr("Tap anywhere to start"), low_y, int(_w() * 0.05), Color(INK, pulse * fin))
 		else:
 			# Loading bar: the slower of the show and the loading.
-			var p := minf(clampf(kk / END, 0.0, 1.0), Sfx.load_progress())
+			var p := minf(clampf(kk / END, 0.0, 1.0), maxf(Sfx.load_progress(), kk / (END + WAIT_MAX)))
 			var bw := _w() * 0.42
 			var bh := maxf(4.0, _w() * 0.012)
 			var r0 := Rect2((size.x - bw) / 2, low_y - bh * 3.0, bw, bh)
