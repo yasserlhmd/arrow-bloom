@@ -16,6 +16,7 @@ func run(main, out: String) -> void:
 	art.font = main.ui_theme.default_font
 	art.size = Vector2(vp.size)
 	art.full = true
+	art.bud = true   # boot picture = the loader's first frame (the closed bud)
 	vp.add_child(art)
 	add_child(vp)
 	for i in 4:
