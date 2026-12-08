@@ -1,9 +1,17 @@
 [
  {
-  "version": "0.11.10",
+  "version": "0.11.12",
   "date": "2026-12-08",
   "notes": [
    "New tick box on the level result card: Go to the next level by itself. When it is on, Next level counts down 3, 2, 1 and moves on. Tap anywhere to stay, share or open the map. It is the same switch as in Settings."
+  ]
+ },
+ {
+  "version": "0.11.11",
+  "date": "2026-12-08",
+  "notes": [
+   "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.",
+   "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo."
   ]
  },
  {
