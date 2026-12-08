@@ -16,7 +16,8 @@ func check(ok: bool, what: String) -> void:
 func run(main) -> int:
 	var saved := Save.data.duplicate(true)
 	var tree: SceneTree = main.get_tree()
-	var count := LevelSource.count()
+	# The path is endless when the core is live: check the fixed 300.
+	var count := mini(LevelSource.count(), LevelSource.MAIN_LEVELS)
 
 	# Placement: every album has a treasure and a garden, by rule (also past
 	# the hand-made levels), never on a level that does not exist.

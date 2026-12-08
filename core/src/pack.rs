@@ -132,6 +132,8 @@ fn params_for(n: u32, seed: u64) -> (GenParams, String) {
         max_len: (blen.round() as usize + if bt == Beat::SuperHard { 4 } else { 0 }).max(2),
         long_share: (blong + if hard { 0.08 } else { 0.0 }).min(0.5),
         curl: bcurl,
+        straight: 0.0,
+        absorb: 0,
         chains: if n >= 10 { (if n % 2 == 0 { 1 } else { 0 }) + est_arrows / 60 } else { 0 },
         coins: if n >= 5 { 1 + (est_arrows / 40).min(4) } else { 0 },
         two_way: if n >= 15 { 1 + (est_arrows / 30).min(6) } else { 0 },

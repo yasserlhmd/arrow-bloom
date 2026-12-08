@@ -1,10 +1,14 @@
 //! GDExtension bridge: exposes arrow_core to Godot as the `ArrowCore` class.
 
 use arrow_core::generator::{generate, GenParams};
-use arrow_core::{custom, pack, shapes, solver, Level};
+use arrow_core::{custom, endless, pack, shapes, solver, Level};
 use godot::prelude::*;
 
 struct ArrowEscapeExtension;
+
+/// Endless levels being built (None) or ready (Some json) by (n, version).
+static BUILDS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(u32, u32), Option<String>>>> =
+    std::sync::LazyLock::new(Default::default);
 
 #[gdextension]
 unsafe impl ExtensionLibrary for ArrowEscapeExtension {}
@@ -22,6 +26,61 @@ impl ArrowCore {
     fn make_level(&self, n: i64) -> GString {
         let level = pack::make_level(n.max(1) as u32);
         GString::from(serde_json::to_string(&level).unwrap_or_default().as_str())
+    }
+
+    /// Endless level `n` (> 300) under rules `version` (see endless.rs), as JSON.
+    #[func]
+    fn make_endless(&self, n: i64, version: i64) -> GString {
+        let level = endless::make_endless(n.max(endless::FIRST_ENDLESS as i64) as u32, version.max(1) as u32);
+        GString::from(serde_json::to_string(&level).unwrap_or_default().as_str())
+    }
+
+    /// Start building endless level `n` on a background Rust thread (pure
+    /// arrow_core, no Godot calls), so it is ready when the player gets there.
+    #[func]
+    fn start_endless(&self, n: i64, version: i64) {
+        let key = (n.max(endless::FIRST_ENDLESS as i64) as u32, version.max(1) as u32);
+        {
+            let mut m = BUILDS.lock().unwrap();
+            if m.contains_key(&key) {
+                return;
+            }
+            // Keep the map small: drop finished boards far from this one.
+            m.retain(|k, v| v.is_none() || k.0 + 4 >= key.0);
+            m.insert(key, None);
+        }
+        std::thread::spawn(move || {
+            let json = serde_json::to_string(&endless::make_endless(key.0, key.1)).unwrap_or_default();
+            BUILDS.lock().unwrap().insert(key, Some(json));
+        });
+    }
+
+    /// A background-built level: "" if it was never started; waits for it
+    /// when `wait` is true and it is still being built.
+    #[func]
+    fn take_endless(&self, n: i64, version: i64, wait: bool) -> GString {
+        let key = (n.max(endless::FIRST_ENDLESS as i64) as u32, version.max(1) as u32);
+        loop {
+            {
+                let mut m = BUILDS.lock().unwrap();
+                match m.get(&key) {
+                    None => return GString::new(),
+                    Some(Some(_)) => {
+                        let json = m.remove(&key).flatten().unwrap_or_default();
+                        return GString::from(json.as_str());
+                    }
+                    Some(None) if !wait => return GString::new(),
+                    Some(None) => {}
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Newest endless rules version this build knows.
+    #[func]
+    fn engine_version(&self) -> i64 {
+        endless::ENGINE_VERSION as i64
     }
 
     /// A board from a free seed (daily puzzle, friend challenge), as JSON.
