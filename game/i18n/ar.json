@@ -1125,5 +1125,8 @@
  "Leave this board?": "مغادرة هذه اللوحة؟",
  "Your progress on this board will be lost.": "سيضيع تقدّمك في هذه اللوحة.",
  "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.": "لحظة فوز جديدة: يرنّ السهم الأخير، وتعود الأسهم المُزالة نقاطًا ترقص في موجة ثم تتلاشى، ثم تظهر بطاقة النتيجة خطوة بخطوة.",
- "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny.": "إصلاح: شاشة الفوز كانت قد تتوقف بلا بطاقة نتيجة، وبعض النوافذ كانت قد تظهر صغيرة جدًا."
+ "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny.": "إصلاح: شاشة الفوز كانت قد تتوقف بلا بطاقة نتيجة، وبعض النوافذ كانت قد تظهر صغيرة جدًا.",
+ "Replay video": "فيديو الإعادة",
+ "Picture": "الصورة",
+ "Pick what to share.": "اختر ما تريد مشاركته."
 }

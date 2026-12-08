@@ -1396,10 +1396,28 @@ func _map_tap(n: int) -> void:
 	sv.stars = s
 	sv.radius = 30.0
 	sv.custom_minimum_size.y = 80
-	_panel(tr("Level %d") % n, tr("%s  ·  best: %d of 3 stars") % [LevelSource.album_of(n), s], -1, "", [
-		[tr("Play again"), func(): _start_level(n), UiKit.CORAL],
-		["Close", func(): overlay.visible = false, null],
-	], sv)
+	var opts := [[tr("Play again"), func(): _start_level(n), UiKit.CORAL]]
+	# Share later: the latest replay of this level and its picture, if any.
+	var r := _saved_replay(n)
+	var shape: String = LevelSource.get_level(n).get("shape", "rect")
+	if r != null or shape != "rect":
+		opts.append([tr("Share"), func(): _open_share(r, shape if shape != "rect" else "", _map_tap.bind(n)), null, "share"])
+	opts.append(["Close", func(): overlay.visible = false, null])
+	_panel(tr("Level %d") % n, tr("%s  ·  best: %d of 3 stars") % [LevelSource.album_of(n), s], -1, "", opts, sv)
+
+
+## Only the latest win of each level is kept, as a compact replay code.
+func _store_replay(n: int, r: Replay) -> void:
+	if r == null or r.is_empty():
+		return
+	var all: Dictionary = Save.data.get("replays", {})
+	all[str(n)] = r.encode(ReplayStage.DEFAULT_OPTS)
+	Save.data["replays"] = all
+
+
+func _saved_replay(n: int) -> Replay:
+	var code := str(Save.data.get("replays", {}).get(str(n), ""))
+	return Replay.decode(Replay.LINK_PREFIX + code) if code != "" else null
 
 
 # ---------------------------------------------------------------- shop
@@ -1733,6 +1751,11 @@ func _build_play() -> void:
 	board.cleared.connect(_on_cleared)
 	board.celebration_skippable.connect(_on_celebration_start)
 	board.celebration_handover.connect(_on_win_handover)
+	var keeper := Timer.new()
+	keeper.wait_time = 0.5
+	keeper.autostart = true
+	keeper.timeout.connect(_keep_win_card)
+	add_child(keeper)
 	board.touched.connect(func(): idle = 0.0)
 	board.locked_tap.connect(func(_i): _toast(tr("Locked: clear the arrow with the key first")))
 	board.auto_escaped.connect(_on_auto_escaped)
@@ -2685,10 +2708,9 @@ func _on_cleared() -> void:
 			Save.data["fail_streak"] = 0
 			var was_new := level_no == int(Save.data["level"])
 			Save.record_win(level_no, stars)
+			_store_replay(level_no, board.replay)
 			var lv := level_no
 			buttons = [[tr("Next level"), func(): _win_transition(_next_level), Color("#FF7A3D")], [tr("Level map"), func(): _open_map(lv + 1 if was_new else -1), null]]
-			if picture:
-				buttons.insert(1, [tr("Share picture"), func(): _share_picture(shape), null])
 		"daily":
 			title = tr("Daily puzzle done")
 			buttons = [["Menu", func(): _show(home), Color("#FF7A3D")]]
@@ -2770,11 +2792,81 @@ func _replay_meta(title: String) -> void:
 		_: r.source = {}
 
 
-func _add_replay_button(buttons: Array, at: int, text := tr("Replay & share")) -> void:
-	if board.replay == null or board.replay.is_empty() or mode in ["training", "free"]:
-		return
+func _add_replay_button(buttons: Array, at: int, text := "") -> void:
 	var r := board.replay
-	buttons.insert(clampi(at, 0, buttons.size()), [text, func(): ReplayStudio.open(self, r), null, "restart"])
+	var has_replay := r != null and not r.is_empty() and not mode in ["training", "free"]
+	var shape: String = board.level.get("shape", "rect")
+	var has_picture := shape != "rect" and board.state.remaining == 0
+	if text != "":
+		# A lost board: just the replay, to see what happened.
+		if has_replay:
+			buttons.insert(clampi(at, 0, buttons.size()), [text, func(): ReplayStudio.open(self, r), null, "restart"])
+		return
+	if not has_replay and not has_picture:
+		return
+	# One Share button on the result card; it offers the replay video and
+	# the picture together.
+	buttons.insert(clampi(at, 0, buttons.size()), [tr("Share"), func(): _open_share(r if has_replay else null, shape if has_picture else ""), null, "share"])
+
+
+## The share screen behind the result card's Share button: the replay video
+## and, on picture levels, the picture. Only one of them: go straight to it.
+func _open_share(r: Replay, shape: String, back := Callable()) -> void:
+	if r != null and shape == "":
+		ReplayStudio.open(self, r)
+		return
+	if r == null and shape != "":
+		_share_picture(shape)
+		return
+	var opts := []
+	opts.append([tr("Replay video"), func(): ReplayStudio.open(self, r), UiKit.CORAL, "restart"])
+	opts.append([tr("Picture"), func(): _share_picture(shape), null, "album"])
+	opts.append([tr("Back"), back if back.is_valid() else _reshow_win_card, null, "close"])
+	var pc: Control = null
+	for x in _shapes():
+		if x["name"] == shape:
+			var card := PictureCard.new()
+			card.rows = x["rows"]
+			card.color = BoardView.PICTURE_COLORS.get(shape, Color("#2B2D42"))
+			card.collected = true
+			card.title = _shape_title(shape)
+			card.ink = pal["ink"]
+			card.custom_minimum_size = Vector2(0, 240)
+			pc = card
+	_panel(tr("Share"), tr("Pick what to share."), -1, "", opts, pc)
+
+
+## Back from the share screen: the result card again, already settled.
+func _reshow_win_card() -> void:
+	win_skipped = true
+	if not _win_last.is_empty():
+		_win_panel.callv(_win_last)
+	elif _win_cb.is_valid():
+		_win_cb.call()
+	else:
+		overlay.visible = false
+
+
+## Card keeper: a cleared board on the play screen must always have its
+## result card (or another panel, or the clip screen) on top. If the card
+## goes missing after it was shown (a share sheet, the browser's back, a
+## resize, anything), it comes back within about a second.
+var _keeper_misses := 0
+var _win_leaving := false   # "Next level" fade in progress
+
+
+func _keep_win_card() -> void:
+	var cleared := play.visible and board.state.w > 0 and board.state.remaining == 0 and board.locked
+	if not cleared or _win_leaving or _win_card_up != _win_gen or not board.handed_over() \
+			or get_node_or_null("ReplayStudio") or get_node_or_null("Splash") or _card_ok():
+		_keeper_misses = 0
+		return
+	_keeper_misses += 1
+	if _keeper_misses >= 2:
+		_keeper_misses = 0
+		push_warning("card keeper: result card was missing, showing it again")
+		Analytics.track("win_card_restored", {"level": _level_key()})
+		_reshow_win_card()
 
 
 func _open_replay_link(h: String) -> void:
@@ -3446,7 +3538,11 @@ func _run_after_win(cb: Callable) -> void:
 		get_tree().create_timer(d).timeout.connect(cb)
 
 
+var _win_last: Array = []   # the last result card's arguments, for Back from Share
+
+
 func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins") -> void:
+	_win_last = [title, body, stars, coins, buttons, coin_fmt]
 	for c in overlay.get_children():
 		c.queue_free()
 	var instant := win_skipped
@@ -3608,6 +3704,7 @@ func _finish_win_card() -> void:
 ## "Next level" from the card: the card and board fade out together, then
 ## the next board fades in while its arrows pop in.
 func _win_transition(cb: Callable) -> void:
+	_win_leaving = true
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(overlay, "modulate:a", 0.0, 0.18)
 	tw.tween_property(board, "modulate:a", 0.0, 0.22)
@@ -3615,6 +3712,7 @@ func _win_transition(cb: Callable) -> void:
 	tw.chain().tween_callback(func():
 		overlay.visible = false
 		overlay.modulate.a = 1.0
+		_win_leaving = false
 		cb.call()
 		board.modulate.a = 0.0
 		create_tween().tween_property(board, "modulate:a", 1.0, 0.25))

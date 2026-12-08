@@ -97,6 +97,45 @@ func _win_card(main) -> int:
 				f += 1
 				print("FAIL win card too small (", step, ") ", c.scale)
 		main.overlay.visible = false
+	# One Share button on a picture level's card, opening video + picture.
+	main._start_level(12)
+	var pb: BoardView = main.board
+	while pb.state.remaining > 0:
+		pb.anims.erase(pb.state.best_hint())
+		pb._tap(pb.state.best_hint())
+	main.win_skipped = true
+	pb.skip_celebration()
+	await get_tree().create_timer(0.5).timeout
+	var shares: int = main._win_last[4].filter(func(x): return x[0] == tr("Share")).size()
+	if shares != 1 or main._win_last[4].any(func(x): return x[0] == tr("Share picture")):
+		f += 1
+		print("FAIL win card should have exactly one Share button ", main._win_last[4].map(func(x): return x[0]))
+	main._open_share(pb.replay, "tree")
+	await get_tree().create_timer(0.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL share screen not shown")
+	main._reshow_win_card()
+	await get_tree().create_timer(0.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL back from share should show the card")
+	# The card keeper brings a dismissed card back.
+	main.overlay.visible = false
+	await get_tree().create_timer(1.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL card keeper did not bring the card back")
+	# Share later from the map: the latest replay is kept per level.
+	if main._saved_replay(12) == null:
+		f += 1
+		print("FAIL latest replay of level 12 not kept")
+	main._open_share(main._saved_replay(12), "tree", main._map_tap.bind(12))
+	await get_tree().create_timer(0.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL share screen from the map not shown")
+	main._show(main.home)
 	# A panel measured on its first, too tall frame still ends up readable.
 	main._open_legend()
 	await get_tree().create_timer(0.5).timeout
