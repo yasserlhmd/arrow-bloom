@@ -13,7 +13,9 @@
 pub mod bots;
 pub mod custom;
 pub mod difficulty;
+pub mod endless;
 pub mod generator;
+pub mod outlines;
 pub mod gif;
 pub mod pack;
 pub mod rng;

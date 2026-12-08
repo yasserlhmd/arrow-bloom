@@ -9,10 +9,10 @@ const PATH := "user://save.json"
 signal changed
 
 ## Wallet currencies the server owns (Nakama wallet).
-const WALLET := ["coins", "hints", "magnets", "xrays", "freezes"]
+const WALLET := ["coins", "hints", "magnets", "xrays", "slides", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
-	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots"]
+	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots", "level_rules"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.
@@ -65,12 +65,33 @@ func _ready() -> void:
 
 
 func save() -> void:
+	_log_coins()
 	_journal()
 	data["t"] = int(Time.get_unix_time_from_system())
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
 	changed.emit()
+
+
+## The last 20 coin changes, newest last, for "Recent" in the Get coins sheet:
+## {d: change, r: reason, k: one-time key, t: unix time}.
+var _logged_coins := -1
+
+func _log_coins() -> void:
+	var now := int(data.get("coins", 0))
+	if _logged_coins < 0:
+		_logged_coins = int(data.get("coin_log_at", now))
+	var d := now - _logged_coins
+	_logged_coins = now
+	data["coin_log_at"] = now
+	if d == 0:
+		return
+	var log: Array = data.get("coin_log", [])
+	log.append({"d": d, "r": next_reason, "k": next_key, "t": int(Time.get_unix_time_from_system())})
+	while log.size() > 20:
+		log.pop_front()
+	data["coin_log"] = log
 
 
 # ---------------------------------------------------------------- cloud
@@ -259,6 +280,15 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 	out["t"] = int(_maxv(a.get("t", 0), b.get("t", 0)))
 	var lv = _maxv(a.get("level"), b.get("level"))
 	out["level"] = int(lv) if lv != null else 1
+	# Endless rules: version -> first level; the later start wins, so no
+	# level either device has played changes its rules.
+	if a.get("level_rules") is Dictionary or b.get("level_rules") is Dictionary:
+		var lr := {}
+		for src in [a.get("level_rules", {}), b.get("level_rules", {})]:
+			if src is Dictionary:
+				for k in src:
+					lr[k] = maxi(int(lr.get(k, 0)), int(src[k]))
+		out["level_rules"] = lr
 	if a.has("zen_n") or b.has("zen_n"):
 		out["zen_n"] = int(_maxv(a.get("zen_n"), b.get("zen_n")))
 	var stars := {}
@@ -332,7 +362,7 @@ func spend(n: int) -> bool:
 	return true
 
 
-## Booster inventory bought in the shop ("magnets", "xrays").
+## Booster inventory bought in the shop ("magnets", "xrays", "slides").
 func item(key: String) -> int:
 	return int(data.get(key, 0))
 

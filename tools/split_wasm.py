@@ -72,6 +72,39 @@ fetch('arrow_core.wasm').then(function (r) { return r.arrayBuffer(); })
     }
     window.ArrowCoreWeb.customBoard = function (json) { return call(e.custom_board, json); };
     window.ArrowCoreWeb.customRefill = function (json) { return call(e.custom_refill, json); };
+    // Endless levels (301+). Big boards take a moment, so the next level is
+    // built ahead of time in a worker running the same wasm.
+    if (e.make_endless) {
+      var cache = {}, worker = null;
+      window.ArrowCoreWeb.engineVersion = function () { return e.engine_version(); };
+      window.ArrowCoreWeb.makeEndless = function (n, v) { return get(e.make_endless(n, v)); };
+      window.ArrowCoreWeb.takeOrMakeEndless = function (n, v) {
+        var k = v + ':' + n;
+        if (cache[k]) { var s = cache[k]; delete cache[k]; return s; }
+        return get(e.make_endless(n, v));
+      };
+      window.ArrowCoreWeb.prefetchEndless = function (n, v) {
+        try {
+          if (!worker) {
+            var url = new URL('arrow_core.wasm', location.href).href;
+            var src = "var e=null,q=[],dec=new TextDecoder();" +
+              "fetch(" + JSON.stringify(url) + ").then(function(r){return r.arrayBuffer();})" +
+              ".then(function(b){return WebAssembly.instantiate(b,{});})" +
+              ".then(function(m){e=m.instance.exports;q.forEach(run);q=[];});" +
+              "function run(d){var len=e.make_endless(d[0],d[1]);" +
+              "postMessage([d[0],d[1],dec.decode(new Uint8Array(e.memory.buffer,e.out_ptr(),len))]);}" +
+              "onmessage=function(ev){if(e)run(ev.data);else q.push(ev.data);};";
+            worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+            worker.onmessage = function (ev) {
+              cache[ev.data[1] + ':' + ev.data[0]] = ev.data[2];
+              var keys = Object.keys(cache);
+              if (keys.length > 4) delete cache[keys[0]];
+            };
+          }
+          worker.postMessage([n, v]);
+        } catch (err) { console.warn('endless prefetch unavailable', err); }
+      };
+    }
     window.ArrowCoreWeb.ready = true;
   }).catch(function (err) { console.warn('ArrowCoreWeb unavailable', err); });
 </script>

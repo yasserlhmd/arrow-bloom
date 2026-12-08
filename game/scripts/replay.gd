@@ -10,6 +10,7 @@ const HINT := 2     # a: hinted arrow
 const XRAY := 3     # a: tenths of a second
 const UNDO := 4     # heart given back
 const REVIVE := 5   # continued with one heart
+const SLIDE := 6    # Slide booster: a: arrow, b: end (0 head, 1 tail)
 
 const LINK_VERSION := 1
 const LINK_PREFIX := "#r-"
@@ -85,6 +86,11 @@ func analyze() -> Array:
 						for g in gone:
 							s.remove(g)
 						info["removed"] = gone.size()
+			SLIDE:
+				if i >= 0 and i < s.arrows.size():
+					s.slide(i, int(e[3]) == 1)
+					if last_wrong == i:
+						last_wrong = -1
 			UNDO:
 				hearts = mini(max_hearts, hearts + 1)
 				last_wrong = -1
@@ -100,7 +106,7 @@ func analyze() -> Array:
 static func level_for(src: Dictionary) -> Dictionary:
 	match str(src.get("kind", "")):
 		"level":
-			return LevelSource.get_level(int(src["n"]))
+			return LevelSource.get_level(int(src["n"]), int(src.get("v", 0)))
 		"daily":
 			return LevelSource.get_seeded(int(src["seed"]), TranslationServer.translate("Daily %d") % int(src["seed"]))
 		"challenge":
@@ -148,6 +154,10 @@ func encode(opts := 0, from_t := -1.0, to_t := -1.0) -> String:
 		"level", "zen": id = int(source["n"])
 		"daily": id = int(source["seed"])
 		"challenge": id = int(source["code"])
+	# Endless levels carry their rules version above bit 24 (old links have
+	# none, so they still decode the same).
+	if source["kind"] == "level" and int(source.get("v", 0)) > 0:
+		id |= int(source["v"]) << 24
 	_varint(b, id)
 	_varint(b, opts)
 	_varint(b, int(maxf(from_t, 0.0) * 100.0) if from_t >= 0.0 else 0)
@@ -181,9 +191,11 @@ static func decode(code: String) -> Replay:
 	var kind: String = _KINDS[b[1]]
 	var id := _read(b, pos)
 	match kind:
-		"level", "zen": r.source = {"kind": kind, "n": id}
+		"level", "zen": r.source = {"kind": kind, "n": id & 0xFFFFFF}
 		"daily": r.source = {"kind": kind, "seed": id}
 		"challenge": r.source = {"kind": kind, "code": id}
+	if kind == "level" and id >> 24 > 0:
+		r.source["v"] = id >> 24
 	r.mode = kind
 	r.link_opts = _read(b, pos)
 	var f := _read(b, pos)

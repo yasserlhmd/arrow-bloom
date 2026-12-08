@@ -240,6 +240,7 @@ static func legend_rows(board: BoardView) -> Array:
 	rows.append(["heart", TranslationServer.translate("Hearts"), TranslationServer.translate("Three per level. Tapping the same blocked arrow again is free.")])
 	rows.append(["undo", TranslationServer.translate("Undo"), TranslationServer.translate("Takes back your last blocked tap and returns the heart.")])
 	rows.append(["hint", TranslationServer.translate("Hint"), TranslationServer.translate("Shows a free arrow. One free hint a day.")])
+	rows.append(["slide", TranslationServer.translate("Slide"), TranslationServer.translate("Tap Slide, then a glowing arrow: it moves up to the arrow in its way and stops. No heart lost. Free arrows don't glow. Tap Slide again to cancel.")])
 	rows.append(["magnet", TranslationServer.translate("Magnet"), TranslationServer.translate("Pulls out every free arrow at once.")])
 	rows.append(["xray", TranslationServer.translate("X-ray"), TranslationServer.translate("Shows each arrow's path for 5 seconds: green is clear, red is blocked.")])
 	rows.append(["hold", TranslationServer.translate("Hold to peek"), TranslationServer.translate("Hold your finger on an arrow to see the line it will travel. Letting go doesn't move it.")])
@@ -265,6 +266,7 @@ class LegendIcon extends Control:
 			"undo": col = Color("#F59E0B")
 			"hint": col = BoardView.HINT_COLOR
 			"magnet": col = Color("#8B5CF6")
+			"slide": col = BoardView.SLIDE_COLOR
 			"xray": col = Color("#0EA5E9")
 			"zoom", "hold", "pan": col = ink
 		var w := 9.0
@@ -309,6 +311,13 @@ class LegendIcon extends Control:
 				draw_arc(c, 13, PI, TAU, 14, col, 8)
 				draw_line(c + Vector2(-13, 0), c + Vector2(-13, 10), col, 8)
 				draw_line(c + Vector2(13, 0), c + Vector2(13, 10), col, 8)
+			"slide":
+				draw_line(a + Vector2(10, 0), b - Vector2(8, 0), Color(col, 0.35), 18, true)
+				draw_line(a + Vector2(10, 0), b - Vector2(8, 0), col, w, true)
+				_head(b - Vector2(8, 0), Vector2.RIGHT, col)
+				for k in 2:
+					draw_line(a + Vector2(-6, -6 + k * 12), a + Vector2(4, -6 + k * 12), col, 3, true)
+				draw_line(c + Vector2(30, -14), c + Vector2(30, 14), ink, 8, true)
 			"xray":
 				for k in 4:
 					draw_circle(a + Vector2(k * 14, 0), 4, col if k < 3 else BoardView.ERROR_COLOR)

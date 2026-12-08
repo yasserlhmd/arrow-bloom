@@ -8,6 +8,7 @@ const MAX_HEARTS := 3
 const IDLE_HINT_SECONDS := 9.0
 var MAGNET_PRICE: int = Balance.i("prices.magnet", 120)
 var XRAY_PRICE: int = Balance.i("prices.xray", 60)
+var SLIDE_PRICE: int = Balance.i("prices.slide", 100)
 var AD_COINS: int = Balance.i("rewards.rewarded_ad", 50)
 
 var level_no := 1
@@ -50,6 +51,8 @@ var magnet_btn: Button
 var aids_used := 0     # hints, boosters, peek top-ups, undos this board (performance bonus)
 var combos_hit := 0
 var xray_btn: Button
+var slide_btn: Button
+var _slide_mood_back := -1   # 1 while slide mode's music plays
 var can_undo := false
 var restart_btn: Button
 var undos_used := 0
@@ -85,6 +88,7 @@ func _ready() -> void:
 	_apply_theme()
 	_build_home()
 	welcome = Welcome.new(self)
+	_build_modes()
 	_build_map()
 	_build_shop()
 	_build_play()
@@ -139,7 +143,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -194,6 +198,10 @@ func _ready() -> void:
 		var t6 = load("res://tests/layout_shots.gd").new()
 		add_child(t6)
 		t6.run(self, args[args.find("--layout-shots") + 1], "--live" in args)
+	if "--slide-shots" in args:
+		var t8 = load("res://tests/slide_test.gd").new()
+		add_child(t8)
+		t8.shots(self, args[args.find("--slide-shots") + 1], args[args.find("--lang") + 1] if "--lang" in args else "en")
 	if "--drops-demo" in args:
 		var t7 = load("res://tests/drops_test.gd").new()
 		add_child(t7)
@@ -209,10 +217,12 @@ func _ready() -> void:
 		var t9 = load("res://tests/side_spots_test.gd").new()
 		add_child(t9)
 		t9.shots(self, args[args.find("--side-shots") + 1])
-	if "--welcome-test" in args or "--welcome-shots" in args:
+	if "--welcome-test" in args or "--welcome-shots" in args or "--home-shots" in args:
 		var wt = load("res://tests/welcome_test.gd").new()
 		add_child(wt)
-		if "--welcome-shots" in args:
+		if "--home-shots" in args:
+			wt.home_shots(self, args[args.find("--home-shots") + 1])
+		elif "--welcome-shots" in args:
 			wt.shots(self, args[args.find("--welcome-shots") + 1])
 		else:
 			wt.run(self)
@@ -276,6 +286,11 @@ func _apply_theme() -> void:
 		_pill_style(b)
 	if welcome:
 		welcome.restyle()
+	for tb in find_children("TabBar", "PanelContainer", true, false):
+		HomeUI.restyle_tab_bar(self, tb)
+	if home_garden:
+		home_garden.ink = _ink()
+		home_garden.dot = Color(_ink(), 0.08)
 	if progress_pill:
 		progress_pill.ink = _ink()
 	if hearts_view:
@@ -371,11 +386,13 @@ func close_online() -> void:
 
 
 func _show(screen: Control) -> void:
-	var screens := [home, map_screen, shop, play, album]
+	var screens := [home, map_screen, shop, play, album, modes_screen]
 	if free_run:
 		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null, academy.screen if academy else null]:
 			if extra and is_instance_valid(extra):
 				screens.append(extra)
+	if screen != play and board and board.slide_mode:
+		_end_slide_mode()
 	for s in screens:
 		if s.visible and s != screen:
 			_clear_toast()
@@ -1006,7 +1023,7 @@ func _header(title: String, back: Callable) -> Array:
 	var t := _label(title, 40)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
-	var cp := _pill("coin", func(): pass)
+	var cp := _pill("coin", open_coins)
 	top.add_child(cp[0])
 	return [top, cp]
 
@@ -1041,32 +1058,38 @@ func _toggle_mute() -> void:
 
 var home_play: Button
 var home_play_sub: Label
-var home_daily: Button
-var home_zen: Button
-var home_free: Button
-var home_academy: Button
+var home_play_tag: Label
+var home_daily: Array      # HomeUI.card parts: [button, title, sub, icon]
+var home_academy: Array
 var home_academy_dot: Control
 var home_coin: Array
 var home_streak: Array
-var home_gift: Array
-var greet: Label
-var greet_sub: Label
-var status_title: Label
-var status_sub: Label
+var home_inbox: Button
+var home_avatar: Button
+var home_strip: HBoxContainer
+var home_hero: PanelContainer
+var home_garden: HomeUI.Garden
+var hero_title: Label
+var hero_album: Label
+var hero_won: Label
+var hero_next: Label
 var status_bar: UiKit.ProgressPill
 var logo: UiKit.BloomLogo
-var info_label: Label
+var greet_sub: Label       # first-time line under the logo
 var home_body: BoxContainer
 var home_v: VBoxContainer
 var home_right: VBoxContainer
-## Menu screens stay in a centred column this wide (units) on big screens;
-## the home screen spreads to HOME_WIDE when side by side.
+var home_tabs: PanelContainer
+
+## Home width: one centred column on phones; on wide screens the two halves
+## sit side by side up to HOME_WIDE.
 const COLUMN := 820.0
 const HOME_WIDE := 1700.0
 
+## Home v2 (Yaser approved 2026-12-08): top bar, reward strip, album garden,
+## PLAY with difficulty, Daily + Academy cards, bottom tab bar. Secondary
+## modes live on the Modes screen; mute, version and help are in Settings.
 
-var home_profile: Button = null
-var home_inbox: Button = null
 var home_inbox_badge: Label = null
 
 
@@ -1078,16 +1101,6 @@ func _refresh_inbox_button() -> void:
 	home_inbox_badge.text = str(mini(n, 9)) + ("+" if n > 9 else "")
 
 
-func _refresh_profile_button() -> void:
-	if not home_profile:
-		return
-	for c in home_profile.get_children():
-		c.queue_free()
-	var av := Profile.AvatarView.new(Profile.avatar(), 50)
-	home_profile.add_child(av)
-	UiKit.center_in_parent(av)
-
-
 func _build_home() -> void:
 	home = Control.new()
 	home.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1096,31 +1109,47 @@ func _build_home() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 34
 	v.offset_right = -34
-	v.offset_top = 30
-	v.offset_bottom = -30
-	v.add_theme_constant_override("separation", 20)
+	v.offset_top = 26
+	v.offset_bottom = -20
+	v.add_theme_constant_override("separation", 18)
 	home.add_child(v)
 	home_v = v
 
-	# Top bar: streak, daily gift, coins, settings.
+	# Top bar: you, streak, coins (+), inbox, settings.
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	v.add_child(top)
-	home_streak = _pill("flame", func(): _toast(tr("Play the daily puzzle every day to grow your streak")))
-	top.add_child(home_streak[0])
-	home_gift = _pill("gift", _claim_gift)
-	top.add_child(home_gift[0])
+	home_avatar = Button.new()
+	home_avatar.flat = true
+	home_avatar.focus_mode = Control.FOCUS_NONE
+	home_avatar.custom_minimum_size = Vector2(72, 72)
+	home_avatar.tooltip_text = tr("Profile")
+	var av := AvatarArt.new()
+	av.set_anchors_preset(Control.PRESET_FULL_RECT)
+	home_avatar.add_child(av)
+	home_avatar.pressed.connect(_open_profile)
+	top.add_child(home_avatar)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	home_coin = _pill("coin", _open_shop)
+	home_streak = _pill("flame", _streak_info)
+	top.add_child(home_streak[0])
+	home_coin = _pill("coin", open_coins)
+	var plus := UiKit.Icon.new("plus", Color.WHITE, 30)
+	var plus_bg := Panel.new()
+	var pbs := StyleBoxFlat.new()
+	pbs.bg_color = UiKit.GREEN
+	pbs.set_corner_radius_all(15)
+	plus_bg.add_theme_stylebox_override("panel", pbs)
+	plus_bg.custom_minimum_size = Vector2(34, 34)
+	plus_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plus.position = Vector2(2, 2)
+	plus_bg.add_child(plus)
+	home_coin[0].get_child(0).add_child(plus_bg)
 	top.add_child(home_coin[0])
-	home_inbox = _button("", func(): Inbox.open(self), 24)
-	home_inbox.custom_minimum_size = Vector2(64, 64)
+	home_inbox = _top_icon("mail", func(): Inbox.open(self))
 	home_inbox.tooltip_text = tr("Inbox")
-	var mi := UiKit.Icon.new("mail", pal["button_text"], 34)
-	home_inbox.add_child(mi)
-	UiKit.center_in_parent(mi)
 	home_inbox_badge = Label.new()
 	home_inbox_badge.add_theme_font_size_override("font_size", 16)
 	home_inbox_badge.add_theme_color_override("font_color", Color.WHITE)
@@ -1135,144 +1164,244 @@ func _build_home() -> void:
 	home_inbox_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_inbox.add_child(home_inbox_badge)
 	top.add_child(home_inbox)
-	home_profile = _button("", func(): Profile.open(self), 24)
-	home_profile.custom_minimum_size = Vector2(64, 64)
-	home_profile.tooltip_text = tr("Your profile")
-	top.add_child(home_profile)
-	_refresh_profile_button()
-	top.add_child(_sound_button())
-	var gear := _button("", _open_settings, 24)
-	gear.custom_minimum_size = Vector2(64, 64)
-	var gi := UiKit.Icon.new("gear", pal["button_text"], 34)
-	gi.position = Vector2(15, 15)
-	gear.add_child(gi)
-	UiKit.center_in_parent(gi)
-	top.add_child(gear)
+	top.add_child(_top_icon("gear", _open_settings))
 
-	# Body: greeting + status on one side, actions on the other. Stacked on
-	# phones, side by side on wide screens (see _layout_home).
+	# Reward strip: gift, pass, event, one offer (each only when live).
+	home_strip = HBoxContainer.new()
+	home_strip.add_theme_constant_override("separation", 12)
+	v.add_child(home_strip)
+
+	# Body: hero on one side, actions on the other (stacked on phones).
 	home_body = BoxContainer.new()
 	home_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	home_body.add_theme_constant_override("separation", 20)
+	home_body.add_theme_constant_override("separation", 18)
 	v.add_child(home_body)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 20)
+	left.add_theme_constant_override("separation", 18)
 	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_body.add_child(left)
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 20)
+	right.add_theme_constant_override("separation", 16)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
 	home_body.add_child(right)
 	home_right = right
-	var s1 := Control.new()
-	s1.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(s1)
-	greet = _label("", 46)
-	left.add_child(greet)
-	greet_sub = _label("", 24)
-	greet_sub.modulate.a = 0.7
-	left.add_child(greet_sub)
+
+	# Hero: the album as a garden, and what the next reward is.
+	home_hero = PanelContainer.new()
+	home_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(home_hero)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 10)
+	home_hero.add_child(hv)
+	var hh := HBoxContainer.new()
+	hv.add_child(hh)
+	hero_title = _label("", 36)
+	hero_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hero_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hero_title.clip_text = true
+	hh.add_child(hero_title)
+	hero_album = _nowrap(22)
+	hero_album.modulate.a = 0.65
+	hh.add_child(hero_album)
+	home_garden = HomeUI.Garden.new()
+	home_garden.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hv.add_child(home_garden)
 	logo = UiKit.BloomLogo.new()
 	logo.custom_minimum_size = Vector2(0, 230)
+	logo.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	logo.ink = _ink()
-	left.add_child(logo)
-
-	# Where you are.
-	var card := PanelContainer.new()
-	left.add_child(card)
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 10)
-	card.add_child(cv)
-	status_title = _label("", 30)
-	cv.add_child(status_title)
+	hv.add_child(logo)
+	greet_sub = _label("", 24)
+	greet_sub.modulate.a = 0.75
+	hv.add_child(greet_sub)
 	status_bar = UiKit.ProgressPill.new()
-	status_bar.custom_minimum_size = Vector2(0, 40)
-	status_bar.font = ui_theme.default_font
+	status_bar.custom_minimum_size = Vector2(0, 18)
 	status_bar.fill = UiKit.CORAL
 	status_bar.won_style = true
-	cv.add_child(status_bar)
-	status_sub = _label("", 22)
-	status_sub.modulate.a = 0.7
-	cv.add_child(status_sub)
+	hv.add_child(status_bar)
+	var hr := HBoxContainer.new()
+	hv.add_child(hr)
+	hero_won = _nowrap(22)
+	hero_won.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hr.add_child(hero_won)
+	var hsp := Control.new()
+	hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(hsp)
+	hero_next = _nowrap(22)
+	hero_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hr.add_child(hero_next)
 
-	var s2 := Control.new()
-	s2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(s2)
-
-	# The big Play.
+	# The big Play: level, difficulty and its bonus.
 	home_play = _button("", _home_play, 52)
-	home_play.custom_minimum_size = Vector2(0, 150)
+	home_play.custom_minimum_size = Vector2(0, 160)
 	_accent_button(home_play, UiKit.CORAL)
 	var pv := VBoxContainer.new()
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pv.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	pv.add_theme_constant_override("separation", 0)
+	pv.add_theme_constant_override("separation", 2)
 	home_play.add_child(pv)
-	var pl := _label(tr("PLAY"), 56)
+	var pl := _label(tr("PLAY"), 60)
 	pl.add_theme_color_override("font_color", Color.WHITE)
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pv.add_child(pl)
-	home_play_sub = _label("", 24)
-	home_play_sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+	var prow := HBoxContainer.new()
+	prow.alignment = BoxContainer.ALIGNMENT_CENTER
+	prow.add_theme_constant_override("separation", 10)
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_child(prow)
+	home_play_sub = _nowrap(26)
+	home_play_sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
 	home_play_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pv.add_child(home_play_sub)
+	prow.add_child(home_play_sub)
+	home_play_tag = _nowrap(22)
+	home_play_tag.add_theme_color_override("font_color", Color.WHITE)
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(1, 1, 1, 0.22)
+	tsb.set_corner_radius_all(12)
+	tsb.content_margin_left = 12
+	tsb.content_margin_right = 12
+	home_play_tag.add_theme_stylebox_override("normal", tsb)
+	home_play_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(home_play_tag)
 	right.add_child(home_play)
 
-	var modes := HBoxContainer.new()
-	modes.add_theme_constant_override("separation", 16)
-	right.add_child(modes)
-	home_daily = _icon_button("daily", tr("Daily puzzle"), _start_daily, UiKit.GREEN, 110)
-	modes.add_child(home_daily)
-	home_zen = _icon_button("zen", tr("Zen mode"), _start_zen, Color("#14B8A6"), 110)
-	modes.add_child(home_zen)
-	home_free = _icon_button("custom", tr("Free run"), func(): free_run.open(), FreeRun.ACCENT, 110)
-	modes.add_child(home_free)
-	home_academy = _icon_button("school", tr("Academy"), func(): academy.open(), Academy.ACCENT, 110)
-	modes.add_child(home_academy)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 16)
+	right.add_child(cards)
+	home_daily = HomeUI.card(self, "daily", tr("Daily puzzle"), UiKit.GREEN, _start_daily, 112)
+	cards.add_child(home_daily[0])
+	home_academy = HomeUI.card(self, "school", tr("Academy"), Academy.ACCENT, func(): academy.open(), 112)
+	cards.add_child(home_academy[0])
 	home_academy_dot = Panel.new()
 	var dot_sb := StyleBoxFlat.new()
 	dot_sb.bg_color = UiKit.CORAL
-	dot_sb.set_corner_radius_all(9)
+	dot_sb.border_color = Color.WHITE
+	dot_sb.set_border_width_all(3)
+	dot_sb.set_corner_radius_all(11)
 	home_academy_dot.add_theme_stylebox_override("panel", dot_sb)
-	home_academy_dot.size = Vector2(18, 18)
-	home_academy_dot.position = Vector2(12, 12)
+	home_academy_dot.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	home_academy_dot.offset_left = 10
+	home_academy_dot.offset_top = 10
+	home_academy_dot.offset_right = 32
+	home_academy_dot.offset_bottom = 32
 	home_academy_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	home_academy.add_child(home_academy_dot)
-	# Online play: a slim full-width bar (icon beside the label) keeps the
-	# home screen within one phone screen.
-	var friends_btn := _button("", open_online, 26)
-	friends_btn.custom_minimum_size.y = 64
-	_accent_button(friends_btn, UiKit.PURPLE)
-	var fh := HBoxContainer.new()
-	fh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fh.set_anchors_preset(Control.PRESET_FULL_RECT)
-	fh.alignment = BoxContainer.ALIGNMENT_CENTER
-	fh.add_theme_constant_override("separation", 12)
-	friends_btn.add_child(fh)
-	var fi := UiKit.Icon.new("friends", Color.WHITE, 38)
-	fi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	fh.add_child(fi)
-	var fl := _label(tr("Play with friends"), 26)
-	fl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	fl.add_theme_color_override("font_color", Color.WHITE)
-	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	fh.add_child(fl)
-	right.add_child(friends_btn)
+	home_academy[0].add_child(home_academy_dot)
 
-	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 14)
-	right.add_child(nav)
-	nav.add_child(_icon_button("map", tr("Map"), _open_map))
-	nav.add_child(_icon_button("shop", tr("Shop"), _open_shop))
-	nav.add_child(_icon_button("album", tr("Album"), _open_album))
-	nav.add_child(_icon_button("more", tr("More"), _open_more))
+	home_tabs = HomeUI.tab_bar(self, "home")
+	v.add_child(home_tabs)
+	_register_home_strip()
 
-	info_label = _label("", 18)
-	info_label.modulate.a = 0.5
-	right.add_child(info_label)
+
+## A one-line label (no wrapping), for rows that size to their text.
+func _nowrap(size: int) -> Label:
+	var l := _label("", size)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
+
+
+## A round icon button for the top bar (inbox, settings).
+func _top_icon(kind: String, cb: Callable) -> Button:
+	var b := _button("", cb, 24)
+	b.custom_minimum_size = Vector2(64, 64)
+	var gi := UiKit.Icon.new(kind, pal["button_text"], 34)
+	b.add_child(gi)
+	UiKit.center_in_parent(gi)
+	return b
+
+
+## The player's face in the top bar (Profile's avatar when there is one).
+class AvatarArt extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size / 2
+		var r := minf(size.x, size.y) / 2 - 2
+		draw_circle(c, r, Color(UiKit.CORAL, 0.2))
+		var p = Welcome.profile_script()
+		if p and p.has_method("draw_face") and p.has_method("avatar"):
+			var a = p.call("avatar")
+			var id := str(a.get("id", "")) if a is Dictionary else ""
+			if id != "":
+				p.call("draw_face", self, id, c, r * 0.85)
+				return
+		var m = get_tree().current_scene if is_inside_tree() else null
+		UiKit.draw_bloom(self, c, r * 0.78, 1.0, m._ink() if m and m.has_method("_ink") else Color.WHITE, 0.0)
+
+
+func _open_profile() -> void:
+	var p = Welcome.profile_script()
+	if p and p.has_method("open"):
+		p.call("open", self)
+	else:
+		_open_stats()
+
+
+func _inbox_class():
+	for c in ProjectSettings.get_global_class_list():
+		if str(c.get("class", "")) == "Inbox":
+			return load(str(c["path"]))
+	return null
+
+
+func _open_inbox() -> void:
+	var ib = _inbox_class()
+	if ib and ib.has_method("open"):
+		ib.call("open", self)
+
+
+func _streak_info() -> void:
+	var st := Save.current_streak()
+	if Save.daily_done_today():
+		_toast(tr("Daily done. Your streak is safe until tomorrow"))
+	elif st > 0:
+		_toast(tr("Play today's daily to keep it going"))
+	else:
+		_toast(tr("Play the daily puzzle every day to grow your streak"))
+
+
+## Opens the Get coins sheet (every coin counter does this).
+func open_coins() -> void:
+	HomeUI.open_coins(self)
+
+
+## Brings every coin counter up to date.
+func _refresh_coin_pills() -> void:
+	for p in [home_coin, map_coin, shop_coin, play_coin]:
+		if p is Array and p.size() > 1 and is_instance_valid(p[1]):
+			p[1].text = str(Save.coins())
+			_fit_pill(p)
+	if shop and shop.visible:
+		_refresh_shop()
+
+
+## The built-in strip entry: today's free gift. Pass, events and offers add
+## themselves with HomeUI.strip_provide when those features exist.
+func _register_home_strip() -> void:
+	if not HomeUI.strip_providers.has("gift"):
+		HomeUI.strip_provide("gift", func(m) -> Dictionary:
+			if not m._gift_ready() or not m._trained():
+				return {}
+			return {"label": TranslationServer.translate("Free gift"), "icon": "gift", "color": UiKit.CORAL, "badge": true,
+				"cb": func(): m._claim_gift()})
+
+
+func _exit_tree() -> void:
+	# Static callables must not outlive the scene (crash at quit otherwise).
+	HomeUI.strip_providers.clear()
+
+
+func _refresh_strip() -> void:
+	for c in home_strip.get_children():
+		c.queue_free()
+	var entries := HomeUI.strip_entries(self)
+	for e in entries:
+		home_strip.add_child(HomeUI.chip(self, e))
+	home_strip.visible = not entries.is_empty()
 
 
 func _trained() -> bool:
@@ -1300,61 +1429,142 @@ func _greeting() -> String:
 
 
 func _refresh_home() -> void:
-	_refresh_profile_button()
 	Inbox.refresh(self)
 	_refresh_inbox_button()
+	if home_avatar:
+		home_avatar.get_child(0).queue_redraw()
 	if _trained() and not overlay.visible and Profile.help_card_due():
 		Profile.open_help_card.call_deferred(self)
 	elif _trained() and not overlay.visible and Offers.due() != "":
 		Offers.maybe_show.call_deferred(self)
-	if home_academy_dot:
-		home_academy_dot.visible = academy.has_news() and _trained()
 	var n := mini(int(Save.data["level"]), LevelSource.count())
 	var first := not _trained()
-	greet.text = tr("Welcome!") if first else _greeting()
-	greet_sub.text = tr("A calm puzzle about arrows. Let's learn in a minute.") if first else tr("Ready for level %d?") % n
+	home_academy_dot.visible = academy.has_news() and not first
+	home_garden.visible = not first
+	logo.visible = first
+	greet_sub.visible = first
+	status_bar.visible = not first
+	hero_won.get_parent().visible = not first
+	home_garden.calm = Sfx.reduced_motion
+	home_garden.ink = _ink()
+	home_garden.dot = Color(_ink(), 0.08)
+	status_bar.ink = _ink()
 	if first:
-		status_title.text = tr("Training  ·  %d short boards") % Training.count()
-		status_bar.set_progress(0, Training.count())
-		status_sub.text = tr("Then your journey through the albums begins")
+		hero_title.text = tr("Welcome!")
+		hero_album.text = ""
+		greet_sub.text = tr("A calm puzzle about arrows. Let's learn in a minute.")
 		home_play_sub.text = tr("Start training")
+		home_play_tag.visible = false
 	else:
 		var a := (n - 1) / LevelSource.ALBUM_SIZE
-		var won := (int(Save.data["level"]) - 1) - a * LevelSource.ALBUM_SIZE
-		status_title.text = tr("%s  ·  album %d") % [LevelSource.album_of(n), a + 1]
-		status_bar.set_progress(clampi(won, 0, LevelSource.ALBUM_SIZE), LevelSource.ALBUM_SIZE)
-		var total_stars := 0
-		for k in Save.data["stars"]:
-			total_stars += int(Save.data["stars"][k])
-		status_sub.text = tr("Level %d   ·   %d stars   ·   %d pictures") % [n, total_stars, Save.data["pictures"].size()]
+		var won := clampi((int(Save.data["level"]) - 1) - a * LevelSource.ALBUM_SIZE, 0, LevelSource.ALBUM_SIZE)
+		hero_title.text = LevelSource.album_of(n)
+		hero_album.text = tr("Album %d") % (a + 1)
+		home_garden.album = a
+		home_garden.won = won
+		var st := []
+		for i in LevelSource.ALBUM_SIZE:
+			st.append(Save.stars_for(a * LevelSource.ALBUM_SIZE + i + 1))
+		home_garden.stars = st
+		status_bar.set_progress(won, LevelSource.ALBUM_SIZE)
+		hero_won.text = tr("%d won") % won
+		var left := LevelSource.ALBUM_SIZE - won
+		hero_next.text = tr("Album done!") if left <= 0 else tr("%d to go") % left
+		# The next real reward in this album: a level that gives a picture.
+		var album_end := mini((a + 1) * LevelSource.ALBUM_SIZE, LevelSource.count())
+		for k in range(n, album_end + 1):
+			var lk := LevelSource.get_level(k)
+			if str(lk.get("shape", "rect")) != "rect" and not Save.data["pictures"].has(str(lk.get("shape", ""))):
+				hero_next.text = tr("New picture next!") if k == n else tr("New picture in %d levels") % (k - n + 1)
+				break
 		home_play_sub.text = tr("Level %d") % n
+		var tags: Array = LevelSource.get_level(n).get("tags", [])
+		var peak := "super_hard" if tags.has("super_hard") else ("hard" if tags.has("hard") else "")
+		home_play_tag.visible = peak != ""
+		if peak != "":
+			home_play_tag.text = "%s  ·  +%d" % [_peak_name(peak), SUPER_HARD_BONUS if peak == "super_hard" else HARD_BONUS]
 	var streak := Save.current_streak()
 	home_streak[1].text = str(streak)
-	home_streak[0].visible = streak > 0
+	home_streak[0].visible = streak > 0 or not (Save.data.get("daily_done", []) as Array).is_empty()
 	_fit_pill(home_streak)
-	home_gift[0].visible = _gift_ready() and not first
-	home_gift[1].text = tr("Gift")
-	_fit_pill(home_gift)
 	home_coin[1].text = str(Save.coins())
 	_fit_pill(home_coin)
-	var dl: Label = home_daily.find_child("Text", true, false)
 	if Save.daily_done_today():
-		dl.text = tr("Daily done  ·  %d") % streak
+		home_daily[2].text = tr("Done for today")
 	elif streak > 0:
-		dl.text = tr("Keep streak %d") % streak
+		home_daily[2].text = tr("Keep your streak: %d") % streak
 	else:
-		dl.text = tr("Daily puzzle")
-	home_daily.disabled = first
-	home_zen.disabled = first
-	home_free.disabled = first
-	info_label.text = Tester.version_text()
+		home_daily[2].text = tr("A new puzzle every day")
+	home_academy[2].text = tr("New lesson ready") if academy.has_news() else tr("Lessons and practice")
+	home_daily[0].disabled = first
+	home_academy[0].disabled = first
+	home_avatar.get_child(0).queue_redraw()
+	_refresh_strip()
 
 
 func _process_home(delta: float) -> void:
 	# The Play button breathes so the next step is never in doubt.
-	var k := 1.0 + 0.025 * sin(Time.get_ticks_msec() / 260.0)
+	var k := 1.0 + (0.0 if Sfx.reduced_motion else 0.02 * sin(Time.get_ticks_msec() / 260.0))
 	home_play.pivot_offset = home_play.size / 2
 	home_play.scale = Vector2(k, k)
+
+
+# ---------------------------------------------------------------- modes
+
+var modes_screen: Control
+var modes_list: VBoxContainer
+var modes_coin: Array
+
+## Every other way to play, one tap from the tab bar.
+func _build_modes() -> void:
+	modes_screen = Control.new()
+	modes_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modes_screen.visible = false
+	add_child(modes_screen)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 34
+	v.offset_right = -34
+	v.offset_top = 26
+	v.offset_bottom = -20
+	v.add_theme_constant_override("separation", 16)
+	modes_screen.add_child(v)
+	var hd := _header(tr("Modes"), func(): _show(home))
+	v.add_child(hd[0])
+	modes_coin = hd[1]
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	modes_list = VBoxContainer.new()
+	modes_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modes_list.add_theme_constant_override("separation", 16)
+	sc.add_child(modes_list)
+	var items := [
+		["zen", "Zen mode", "Calm boards, no hearts, no timer.", Color("#14B8A6"), _start_zen],
+		["custom", "Free run", "Pick the size and rules, or play forever.", FreeRun.ACCENT, func(): free_run.open()],
+		["friends", "Play with friends", "Race or team up, live.", UiKit.PURPLE, open_online],
+		["star", "Puzzle Hall", "Boards made by players. Make your own.", UiKit.GOLD, func(): free_run.hall.open()],
+		["challenge", "Friend challenge", "Send a 6-digit board to a friend.", UiKit.SKY, _open_challenge],
+		["stats", "Your stats", "Levels, stars, best times.", Color("#64748B"), _open_stats],
+	]
+	for it in items:
+		var c := HomeUI.card(self, it[0], tr(it[1]), it[3], it[4], 124)
+		c[2].text = tr(it[2])
+		c[0].name = "Mode_" + str(it[0])
+		modes_list.add_child(c[0])
+	v.add_child(HomeUI.tab_bar(self, "modes"))
+	Layout.column(modes_screen, COLUMN)
+
+
+func _open_modes() -> void:
+	overlay.visible = false
+	modes_coin[1].text = str(Save.coins())
+	_fit_pill(modes_coin)
+	var first := not _trained()
+	for c in modes_list.get_children():
+		c.disabled = first and not c.name in ["Mode_stats"]
+	_show(modes_screen)
 
 
 func _gift_ready() -> bool:
@@ -1438,7 +1648,6 @@ func _build_map() -> void:
 	var hd := _header(tr("Level map"), func(): _show(home))
 	var top: HBoxContainer = hd[0]
 	map_coin = hd[1]
-	map_coin[0].pressed.connect(_open_shop)
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 28
 	top.offset_right = -28
@@ -1500,7 +1709,10 @@ func _open_map(just_won := -1) -> void:
 	map_view.panel = pal["panel"]
 	map_view.just_unlocked = just_won
 	map_view.skipped = SideSpots._p()["skipped"]
-	map_view.setup(LevelSource.count(), lv, Save.data["stars"], SideSpots.spots(LevelSource.count(), lv))
+	# The map shows up to one album past the player's (the path is endless),
+	# so only place side spots that far.
+	var shown := mini(LevelSource.count(), ((lv - 1) / LevelSource.ALBUM_SIZE + 2) * LevelSource.ALBUM_SIZE)
+	map_view.setup(LevelSource.count(), lv, Save.data["stars"], SideSpots.spots(shown, lv))
 	(map_screen.get_node("Band") as ColorRect).color = Color(pal["bg"], 0.92)
 	map_coin[1].text = str(Save.coins())
 	_fit_pill(map_coin)
@@ -1689,6 +1901,7 @@ var shop_coin: Array
 func _i18n_shop_keys() -> Array:
 	return [tr("3 hints"), tr("Each shows one arrow that can leave."), tr("10 hints"), tr("Best value for tricky albums."),
 		tr("3 magnets"), tr("Pull out every free arrow at once."), tr("3 X-rays"), tr("See every path for 5 seconds."),
+		tr("3 slides"), tr("Move one blocked arrow up to the arrow in its way, free of mistakes."),
 		tr("Streak freeze"), tr("Covers one missed daily. Hold up to 2.")]
 
 
@@ -1754,7 +1967,7 @@ func _shop_card(icon: String, title: String, desc: String, price_text: String, c
 	bs.set_corner_radius_all(22)
 	badge.add_theme_stylebox_override("panel", bs)
 	h.add_child(badge)
-	var col: Color = {"hint": UiKit.GREEN, "magnet": UiKit.PURPLE, "xray": UiKit.SKY, "freeze": Color("#38BDF8"),
+	var col: Color = {"hint": UiKit.GREEN, "magnet": UiKit.PURPLE, "xray": UiKit.SKY, "slide": BoardView.SLIDE_COLOR, "freeze": Color("#38BDF8"),
 		"gift": UiKit.CORAL, "noads": Color("#E5484D"), "coin": UiKit.GOLD, "play": UiKit.GREEN}.get(icon, _ink())
 	if swatch is Dictionary:
 		col = Color(swatch["ink"])
@@ -1821,6 +2034,7 @@ func _refresh_shop() -> void:
 			"hint3", "hint10": have = tr("  ·  you have %d") % Save.hints()
 			"magnet3": have = tr("  ·  you have %d") % Save.item("magnets")
 			"xray3": have = tr("  ·  you have %d") % Save.item("xrays")
+			"slide3": have = tr("  ·  you have %d") % Save.item("slides")
 			"freeze": have = tr("  ·  you have %d") % Save.freezes()
 		var id: String = it["id"]
 		var ok := not (id == "freeze" and Save.freezes() >= Save.MAX_FREEZES)
@@ -1910,6 +2124,7 @@ func _buy(id: String) -> void:
 		"hint10": Save.data["hints"] = Save.hints() + 10
 		"magnet3": Save.add_item("magnets", 3)
 		"xray3": Save.add_item("xrays", 3)
+		"slide3": Save.add_item("slides", 3)
 		"freeze": Save.data["freezes"] = mini(Save.MAX_FREEZES, Save.freezes() + 1)
 	Save.save()
 	Analytics.track("shop_buy", {"item": id, "price": price})
@@ -1983,7 +2198,7 @@ func _build_play() -> void:
 	mistakes_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mid.add_child(mistakes_label)
 
-	play_coin = _pill("coin", func(): _toast(tr("Coins buy hints, boosters and themes in the shop")))
+	play_coin = _pill("coin", open_coins)
 	play_coin[0].size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	play_coin[0].custom_minimum_size.y = 56
 	coins_label = play_coin[1]
@@ -2041,6 +2256,8 @@ func _build_play() -> void:
 	play.add_child(board)
 	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
+	board.slid.connect(_on_slid)
+	board.slide_refused.connect(func(_i): _toast(tr("Only glowing arrows can slide. Tap Slide again to cancel.")))
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
 	board.celebration_skippable.connect(_on_celebration_start)
@@ -2089,6 +2306,8 @@ func _build_play() -> void:
 	bottom.add_child(undo_btn)
 	hint_btn = _tool("hint", tr("Hint"), _use_hint, Color("#22A06B"))
 	bottom.add_child(hint_btn)
+	slide_btn = _tool("slide", tr("Slide"), _use_slide, BoardView.SLIDE_COLOR.darkened(0.15))
+	bottom.add_child(slide_btn)
 	magnet_btn = _tool("magnet", tr("Magnet"), _use_magnet, Color("#8B5CF6"))
 	bottom.add_child(magnet_btn)
 	xray_btn = _tool("xray", tr("X-ray"), _use_xray, Color("#0EA5E9"))
@@ -2278,9 +2497,9 @@ func _layout_home() -> void:
 		return
 	var w := Layout.wide
 	home_body.vertical = not w
-	home_body.add_theme_constant_override("separation", 60 if w else 20)
+	home_body.add_theme_constant_override("separation", 40 if w else 18)
 	home_right.size_flags_vertical = Control.SIZE_FILL if w else Control.SIZE_SHRINK_END
-	home_right.size_flags_stretch_ratio = 1.35 if w else 1.0   # room for the mode buttons
+	home_right.size_flags_stretch_ratio = 1.05 if w else 1.0
 	home_v.offset_left = 56.0 if w else 34.0    # more breathing room at the screen edges
 	home_v.offset_right = -home_v.offset_left
 	var vs := Layout.size
@@ -2392,18 +2611,71 @@ func _use_xray() -> void:
 	_toast(tr("Green paths are clear, red ones are blocked"))
 
 
+## Slide booster: tap it and every blocked arrow that has room to move glows,
+## with its own music. Tap a glowing arrow and it slides up to the arrow in its
+## way and stops there: no heart, no mistake. Free arrows don't glow and can't
+## be picked. Tapping Slide again cancels for free; one is used only when an
+## arrow actually slides. Off in competitive modes (no pay-to-win).
+func _slide_allowed() -> bool:
+	if mode == "training" or mode == "zen" or mode == "free":
+		return false
+	return mode != "challenge" or bool(Balance.value("fairness.competitive_boosters", false))
+
+
+func _use_slide() -> void:
+	if board.slide_mode:
+		_end_slide_mode()
+		_toast(tr("Slide cancelled. Nothing used."))
+		return
+	if board.locked or not _slide_allowed():
+		return
+	if Save.item("slides") <= 0:
+		_quick_shop("slide")
+		return
+	if board.start_slide() == 0:
+		_toast(tr("No arrow can slide right now. Nothing used."))
+		return
+	_slide_mood_back = 1
+	Sfx.set_mood(Sfx.SLIDE_MOOD, 0.6)
+	Sfx.play("whoosh", 1.6, -8.0)
+	board.hint_arrow = -1
+	_toast(tr("Tap a glowing arrow: it slides up to the arrow in its way."))
+	_refresh_hud()
+
+
+## Leaves slide mode without using anything and brings the music back.
+func _end_slide_mode() -> void:
+	if board and board.slide_mode:
+		board.stop_slide()
+	if _slide_mood_back >= 0:
+		Sfx.end_slide_mood(0.8)
+		_slide_mood_back = -1
+	if slide_btn:
+		_refresh_hud()
+
+
+func _on_slid(arrow: int, dist: int) -> void:
+	Save.add_item("slides", -1)
+	Save.save()
+	aids_used += 1
+	Analytics.track("booster_used", {"level": _level_key(), "booster": "slide", "cells": dist})
+	_end_slide_mode()
+	_toast(tr("Slid %d cells. No heart lost.") % dist if dist != 1 else tr("Slid 1 cell. No heart lost."))
+
+
 ## Out of a booster: the game pauses (the overlay stops the clock) and a small
 ## shop for that booster opens. Buy and you're back where you were.
 const QUICK_SHOP := {
 	"hint": {"title": "Get more hints", "items": [["", 1, "hint"], ["hint3", 3, ""], ["hint10", 10, ""]], "one": "1 hint", "many": "%d hints"},
 	"magnet": {"title": "Get more magnets", "items": [["", 1, "magnet"], ["magnet3", 3, ""]], "one": "1 magnet", "many": "%d magnets"},
 	"xray": {"title": "Get more X-rays", "items": [["", 1, "xray"], ["xray3", 3, ""]], "one": "1 X-ray", "many": "%d X-rays"},
+	"slide": {"title": "Get more slides", "items": [["", 1, "slide"], ["slide3", 3, ""]], "one": "1 slide", "many": "%d slides"},
 }
 
 
 func _i18n_quick_shop() -> Array:
 	return [tr("Get more hints"), tr("Get more magnets"), tr("Get more X-rays"), tr("1 hint"), tr("%d hints"),
-		tr("1 magnet"), tr("%d magnets"), tr("1 X-ray"), tr("%d X-rays")]
+		tr("1 magnet"), tr("%d magnets"), tr("1 X-ray"), tr("%d X-rays"), tr("Get more slides"), tr("1 slide"), tr("%d slides")]
 
 
 func _quick_shop(kind: String) -> void:
@@ -2424,6 +2696,7 @@ func _quick_shop(kind: String) -> void:
 				"hint": Save.data["hints"] = Save.hints() + n
 				"magnet": Save.add_item("magnets", n)
 				"xray": Save.add_item("xrays", n)
+				"slide": Save.add_item("slides", n)
 			Save.save()
 			Analytics.track("quick_buy", {"item": kind, "n": n, "price": price, "level": _level_key()})
 			Sfx.play("coin")
@@ -2469,6 +2742,8 @@ func _start_level(n: int) -> void:
 	level_no = n
 	mode = "level"
 	_start_board(l, "%d · %s" % [n, _lname(l["name"])])
+	# Endless path: build the next board while this one is played.
+	LevelSource.prefetch(n + 1)
 
 
 func _today_seed() -> int:
@@ -2513,6 +2788,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	undo_btn.disabled = true
 	guide.clear()
 	zen_mistakes = 0
+	_slide_mood_back = -1
 	match mode:
 		"level", "training": Sfx.set_mood(Sfx.mood_for_album((n - 1) / LevelSource.ALBUM_SIZE) if mode == "level" else 0)
 		"daily": Sfx.set_mood(_today_seed() % Sfx.MOODS.size())
@@ -2541,6 +2817,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	mistakes_label.visible = mode == "zen" or (mode == "free" and not free_hearts)
 	magnet_btn.visible = not calm
 	xray_btn.visible = not calm
+	slide_btn.visible = _slide_allowed()
 	undo_btn.visible = not calm
 	coach.visible = calm
 	play_calm = calm
@@ -2609,7 +2886,7 @@ func _teach(l: Dictionary, n: int) -> void:
 	var coin: int = first.call(func(a): return a["kind"] == "Coin")
 	if coin >= 0:
 		guide.tip("coin", tr("Coin arrow"), tr("Gold arrows pay 5 bonus coins when they leave."), coin)
-	if l.get("shape", "rect") != "rect" and mode == "level":
+	if BoardView.is_picture(l.get("shape", "rect")) and mode == "level":
 		guide.tip("picture", tr("Picture board"), tr("Clear every arrow to reveal the picture and add it to your album."))
 	if s.w >= 11 or s.h >= 12:
 		guide.tip("zoom", tr("Big board?"), tr("Pinch (or mouse wheel) to zoom, or double-tap an empty spot. Drag to move. Double-tap again or tap the corners button to fit."), board)
@@ -2620,6 +2897,8 @@ func _teach(l: Dictionary, n: int) -> void:
 	if mode == "level" and n >= 6:
 		guide.tip("magnet", tr("Magnet"), tr("Stuck? Magnet pulls out every free arrow at once, for coins."), magnet_btn)
 		guide.tip("xray", tr("X-ray"), tr("X-ray shows each arrow's path for 5 seconds: green is clear, red is blocked."), xray_btn)
+	if mode == "level" and n >= 8 and _slide_allowed():
+		guide.tip("slide", tr("Slide"), tr("Slide nudges one blocked arrow forward until it touches the arrow in its way. No heart lost. Tap Slide, then a glowing arrow."), slide_btn)
 
 
 func _play_tour() -> void:
@@ -2629,6 +2908,7 @@ func _play_tour() -> void:
 		["t_undo", tr("Undo"), tr("Mis-tapped? Undo returns the heart. The first one each level is free."), undo_btn],
 		["t_hint", tr("Hint"), tr("Shows a free arrow. You get one free hint every day."), hint_btn],
 		["t_restart", tr("Restart"), tr("Start this board again from the beginning."), restart_btn],
+		["t_slide", tr("Slide"), tr("Moves one blocked arrow up to the arrow in its way. No heart lost."), slide_btn],
 		["t_magnet", tr("Magnet"), tr("Pulls out every free arrow at once, for coins."), magnet_btn],
 		["t_xray", tr("X-ray"), tr("Shows each arrow's path for 5 seconds: green is clear, red is blocked."), xray_btn],
 		["t_help", tr("The ? guide"), tr("Explains every special piece on the current board, any time."), help_btn],
@@ -2683,6 +2963,8 @@ func _refresh_hud() -> void:
 		_cap(hint_btn, tr("Hint · free"))
 	_cap(magnet_btn, tr("Magnet ×%d") % Save.item("magnets"))
 	_cap(xray_btn, tr("X-ray ×%d") % Save.item("xrays"))
+	if slide_btn:
+		_cap(slide_btn, tr("Cancel") if board.slide_mode else tr("Slide ×%d") % Save.item("slides"))
 	_cap(undo_btn, tr("Undo") if undos_used == 0 else tr("Undo · %d") % UNDO_PRICE)
 	hearts_view.queue_redraw()
 
@@ -3056,7 +3338,7 @@ func _on_cleared() -> void:
 			"aids": aids_used, "combos": combos_hit, "peak": level_peak if mode == "level" else ""})
 		bonus += int(perf["coins"])
 	var shape: String = board.level.get("shape", "rect")
-	var picture := shape != "rect"
+	var picture := BoardView.is_picture(shape)
 	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
 	if picture:
 		Save.data["pictures"][shape] = true
@@ -3212,7 +3494,10 @@ func _replay_meta(title: String) -> void:
 	r.mode = mode
 	r.max_hearts = MAX_HEARTS
 	match mode:
-		"level": r.source = {"kind": "level", "n": level_no}
+		"level":
+			r.source = {"kind": "level", "n": level_no}
+			if level_no >= LevelSource.FIRST_ENDLESS:
+				r.source["v"] = LevelSource.rules_version(level_no)
 		"daily": r.source = {"kind": "daily", "seed": _today_seed()}
 		"challenge": r.source = {"kind": "challenge", "code": challenge_code}
 		"zen": r.source = {"kind": "zen", "n": _zen_no()}
