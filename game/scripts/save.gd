@@ -18,6 +18,9 @@ const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips",
 ## just before a change that is a test purchase or a once-only reward.
 var next_reason := "play"
 var next_key := ""
+## When the player last played a board before this session (unix time, 0 =
+## never). Read by the welcome card; "played_at" in data moves on as they play.
+var last_played_at := 0
 
 var data := {
 	"coins": 50,
@@ -48,6 +51,8 @@ func _ready() -> void:
 			for k in parsed:
 				data[k] = parsed[k]
 	_cloud_init()
+	# Older saves have no "played_at": the last save time is close enough.
+	last_played_at = int(data.get("played_at", data.get("t", 0)))
 	# One free hint per day.
 	var today := Time.get_date_string_from_system()
 	if data["last_day"] != today:
@@ -297,6 +302,11 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 
 static func maxs(x: String, y: String) -> String:
 	return x if x > y else y
+
+
+## Notes that a board was started now (for "Last played ..." on Home).
+func mark_played() -> void:
+	data["played_at"] = int(Time.get_unix_time_from_system())
 
 
 func coins() -> int:
