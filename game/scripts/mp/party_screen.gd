@@ -543,6 +543,7 @@ func _build_game() -> void:
 	rows_box.add_theme_constant_override("separation", 6)
 	game.add_child(rows_box)
 	board = BoardView.new()
+	board.full_celebration = false
 	board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board.offset_top = 390
 	board.offset_bottom = -76
