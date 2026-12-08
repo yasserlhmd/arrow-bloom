@@ -1,10 +1,18 @@
 [
  {
-  "version": "0.10.6",
-  "date": "2026-12-07",
+  "version": "0.10.7",
+  "date": "2026-12-08",
   "notes": [
    "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.",
    "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves."
+  ]
+ },
+ {
+  "version": "0.10.6",
+  "date": "2026-12-07",
+  "notes": [
+   "Sound fixed in the web version: music and tap sounds play again in the browser and the installed web app.",
+   "Settings, Audio: overall, music and effects volume, mute switches, pick a music mood, vibration strength, test buttons and a Fix audio button."
   ]
  },
  {
