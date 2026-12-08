@@ -49,6 +49,10 @@ var combo := 0
 var combo_timer := 0.0
 var floaters: Array = []  # {text, p, life}
 signal combo_reached(n: int)
+## The last blocked arrow tapped. It bounces back to its own cells and then
+## stays marked as the mistake (red, with an outline and a cross badge so it
+## reads without colour too) until the board changes, the player undoes, or
+## the level reloads. Tapping it again while marked is free.
 var last_wrong := -1
 var locked := false
 ## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
@@ -926,6 +930,7 @@ var last_tail := false
 
 func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	last_tail = tail
+	last_wrong = -1   # the board changed: the mistake mark goes
 	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
@@ -1481,7 +1486,9 @@ func _arrow_color(i: int) -> Color:
 		c = _col("chain")
 	elif kind == "Coin":
 		c = _col("coin")
-	if flashes.has(i):
+	if is_mistake(i):
+		c = _col("error")
+	elif flashes.has(i):
 		c = c.lerp(_col("error"), clampf(flashes[i] / 0.45, 0.0, 1.0))
 	if anims.has(i) and anims[i].get("spin", false):
 		c = c.lerp(_col("chain"), 0.7)
@@ -1490,6 +1497,26 @@ func _arrow_color(i: int) -> Color:
 	if i == hint_arrow:
 		c = c.lerp(_col("hint"), 0.55 + 0.45 * sin(hint_time * 6.0))
 	return c
+
+
+## How far (in cells) a bouncing arrow has slid at time t (0..1): out to the
+## blocker, a nudge into it, then back. Exactly 0 at both ends, so the arrow
+## always lands back on its own cells.
+static func bounce_offset(dist: int, t: float) -> float:
+	var tt := clampf(t, 0.0, 1.0)
+	return (float(dist) + 0.28) * (1.0 - absf(1.0 - 2.0 * tt))
+
+
+## Cells an arrow is drawn shifted along its path right now (0 = at rest).
+func slide_offset(i: int) -> float:
+	if not anims.has(i) or anims[i]["type"] != "bounce":
+		return 0.0
+	return bounce_offset(anims[i]["dist"], anims[i]["t"] / anims[i]["dur"])
+
+
+## True while arrow i is marked as the last mistake.
+func is_mistake(i: int) -> bool:
+	return i == last_wrong and not state.removed[i] and not armed.has(i)
 
 
 ## Point at distance u along the arrow's path (cells, then the head's ray).
@@ -1554,8 +1581,7 @@ func _draw_arrow(i: int) -> void:
 					s = an["dist"] * tt * tt
 				alpha = 1.0 - clampf((t - 0.55) / 0.45, 0.0, 1.0)
 			"bounce":
-				var peak: float = an["dist"] + 0.28
-				s = peak * (1.0 - absf(1.0 - 2.0 * t))
+				s = bounce_offset(an["dist"], t)
 			"pop":
 				alpha = 1.0 - t
 				scale = 1.0 + t * 0.6
@@ -1598,11 +1624,31 @@ func _draw_arrow(i: int) -> void:
 	var head := _center(_path_pos(cells, d, u1))
 	pts.append(head)
 
+	var marked := is_mistake(i)
+	if marked:
+		# Outline in the board's contrast colour: the mistake reads by shape
+		# as well as by red (colour-blind safe).
+		var oc := Color(1, 1, 1, 0.95 * alpha) if Palette.is_dark(pal) else Color(ink, 0.9 * alpha)
+		var ow := width + cell * 0.12
+		if pts.size() >= 2:
+			draw_polyline(pts, oc, ow, true)
+		for p in pts:
+			draw_circle(p, ow * 0.5, oc)
+		_draw_head(head, d, oc, scale * 1.25)
 	if pts.size() >= 2:
 		draw_polyline(pts, col, width, true)
 	for p in pts:
 		draw_circle(p, width * 0.5, col)
 	_draw_head(head, d, col, scale)
+	if marked:
+		# A cross badge on the tail end: "this one was blocked".
+		var bp := pts[0]
+		var br := cell * 0.2
+		draw_circle(bp, br, Color(1, 1, 1, alpha))
+		draw_arc(bp, br, 0, TAU, 20, col, cell * 0.04, true)
+		var xr := br * 0.5
+		draw_line(bp + Vector2(-xr, -xr), bp + Vector2(xr, xr), col, cell * 0.06, true)
+		draw_line(bp + Vector2(-xr, xr), bp + Vector2(xr, -xr), col, cell * 0.06, true)
 	if armed.has(i) and pts.size() >= 2:
 		# A dashed white core marks an armed arrow on any colour of board.
 		for q in range(pts.size() - 1):
