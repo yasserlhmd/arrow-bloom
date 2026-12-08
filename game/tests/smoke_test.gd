@@ -63,6 +63,7 @@ func run(main) -> void:
 		if not nm.begins_with(LevelSource.album_of(n)):
 			failures += 1
 			print("FAIL album name level ", n, ": ", nm)
+	failures += await _win_card(main)
 	failures += await _round7(main)
 	failures += await _round8(main)
 	failures += await _replays(main)
@@ -86,6 +87,86 @@ func run(main) -> void:
 	print("analytics levels tracked: ", Analytics.levels.size())
 	print("SMOKE backend=", LevelSource.backend(), " levels=", levels, " of ", count, " +daily +20 challenges", " failures=", failures)
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## The level-clear celebration always ends on a readable result card: on
+## the normal path, after a tap to skip, and (watchdog) when the hand-over
+## to the card is lost.
+func _win_card(main) -> int:
+	var f := 0
+	for step in ["normal", "skip", "lost"]:
+		main._start_level(2)
+		var b: BoardView = main.board
+		while b.state.remaining > 0:
+			b.anims.erase(b.state.best_hint())
+			b._tap(b.state.best_hint())
+		match step:
+			"skip":
+				main.win_skipped = true
+				b.skip_celebration()
+			"lost":
+				main._win_pending = Callable()   # pretend the hand-over never came
+		await get_tree().create_timer(4.6 if step == "lost" else 2.6).timeout
+		if not main._card_ok():
+			f += 1
+			print("FAIL win card not shown (", step, ")")
+		for c in main.overlay.get_children():
+			if c is PanelContainer and c.scale.x < 0.5:
+				f += 1
+				print("FAIL win card too small (", step, ") ", c.scale)
+		main.overlay.visible = false
+	# One Share button on a picture level's card, opening video + picture.
+	main._start_level(12)
+	var pb: BoardView = main.board
+	while pb.state.remaining > 0:
+		pb.anims.erase(pb.state.best_hint())
+		pb._tap(pb.state.best_hint())
+	main.win_skipped = true
+	pb.skip_celebration()
+	await get_tree().create_timer(0.5).timeout
+	var shares: int = main._win_last[4].filter(func(x): return x[0] == tr("Share")).size()
+	if shares != 1 or main._win_last[4].any(func(x): return x[0] == tr("Share picture")):
+		f += 1
+		print("FAIL win card should have exactly one Share button ", main._win_last[4].map(func(x): return x[0]))
+	main._open_share(pb.replay, "tree")
+	await get_tree().create_timer(0.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL share screen not shown")
+	main._reshow_win_card()
+	await get_tree().create_timer(0.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL back from share should show the card")
+	# The card keeper brings a dismissed card back.
+	main.overlay.visible = false
+	await get_tree().create_timer(1.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL card keeper did not bring the card back")
+	# Share later from the map: the latest replay is kept per level.
+	if main._saved_replay(12) == null:
+		f += 1
+		print("FAIL latest replay of level 12 not kept")
+	main._open_share(main._saved_replay(12), "tree", main._map_tap.bind(12))
+	await get_tree().create_timer(0.3).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL share screen from the map not shown")
+	main._show(main.home)
+	# A panel measured on its first, too tall frame still ends up readable.
+	main._open_legend()
+	await get_tree().create_timer(0.5).timeout
+	if not main._card_ok():
+		f += 1
+		print("FAIL legend panel not readable")
+	for c in main.overlay.get_children():
+		if c is PanelContainer and c.scale.x < 0.5:
+			f += 1
+			print("FAIL legend panel too small ", c.scale)
+	main.overlay.visible = false
+	print("WIN CARD failures=", f)
+	return f
 
 
 ## Undo, zoom, legend, tour and streak freezes (round 7).
