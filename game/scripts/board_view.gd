@@ -233,6 +233,11 @@ func set_palette(p: Dictionary) -> void:
 	queue_redraw()
 
 
+## A collectable hand-drawn picture (not a plain board or a generated outline).
+static func is_picture(shape: String) -> bool:
+	return shape != "rect" and shape != "outline" and shape != ""
+
+
 ## Magnet booster: every free arrow leaves at once. Returns how many left.
 func magnet() -> int:
 	slide_mode = false
