@@ -1227,11 +1227,11 @@ func _build_home() -> void:
 	hero_won = _nowrap(22)
 	hero_won.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hr.add_child(hero_won)
-	var hsp := Control.new()
-	hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hr.add_child(hsp)
-	hero_next = _nowrap(22)
-	hero_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# One line under the garden: the next reward (a picture, or the next garden).
+	hero_next = _nowrap(24)
+	hero_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hero_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_next.clip_text = true
 	hr.add_child(hero_next)
 
 	# The big Play: level, difficulty and its bonus.
@@ -1443,7 +1443,11 @@ func _refresh_home() -> void:
 	home_garden.visible = not first
 	logo.visible = first
 	greet_sub.visible = first
-	status_bar.visible = not first
+	# Each fact once (Yaser, 2026-12-08): the garden already shows how many
+	# levels are won, so no progress bar or "x won" under it. The level is
+	# only on PLAY and the streak only on its pill.
+	status_bar.visible = false
+	hero_won.visible = false
 	hero_won.get_parent().visible = not first
 	home_garden.calm = Sfx.reduced_motion
 	home_garden.ink = _ink()
@@ -1470,6 +1474,8 @@ func _refresh_home() -> void:
 		hero_won.text = tr("%d won") % won
 		var left := LevelSource.ALBUM_SIZE - won
 		hero_next.text = tr("Album done!") if left <= 0 else tr("%d to go") % left
+		if left > 0 and a + 1 < LevelSource.count() / LevelSource.ALBUM_SIZE:
+			hero_next.text = tr("Next garden: %s in %d levels") % [LevelSource.album_of((a + 1) * LevelSource.ALBUM_SIZE + 1), left]
 		# The next real reward in this album: a level that gives a picture.
 		var album_end := mini((a + 1) * LevelSource.ALBUM_SIZE, LevelSource.count())
 		for k in range(n, album_end + 1):
@@ -1489,12 +1495,12 @@ func _refresh_home() -> void:
 	_fit_pill(home_streak)
 	home_coin[1].text = str(Save.coins())
 	_fit_pill(home_coin)
+	# The streak number is on its pill; the card says what today's win pays.
+	var daily_prize := Balance.i("rewards.daily_base", 30) + Balance.i("rewards.daily_per_streak_day", 5) * mini(streak + 1, Balance.i("rewards.daily_streak_cap", 10))
 	if Save.daily_done_today():
 		home_daily[2].text = tr("Done for today")
-	elif streak > 0:
-		home_daily[2].text = tr("Keep your streak: %d") % streak
 	else:
-		home_daily[2].text = tr("A new puzzle every day")
+		home_daily[2].text = tr("Win +%d coins today") % daily_prize
 	home_academy[2].text = tr("New lesson ready") if academy.has_news() else tr("Lessons and practice")
 	home_daily[0].disabled = first
 	home_academy[0].disabled = first
