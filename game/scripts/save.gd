@@ -63,12 +63,33 @@ func _ready() -> void:
 
 
 func save() -> void:
+	_log_coins()
 	_journal()
 	data["t"] = int(Time.get_unix_time_from_system())
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
 	changed.emit()
+
+
+## The last 20 coin changes, newest last, for "Recent" in the Get coins sheet:
+## {d: change, r: reason, k: one-time key, t: unix time}.
+var _logged_coins := -1
+
+func _log_coins() -> void:
+	var now := int(data.get("coins", 0))
+	if _logged_coins < 0:
+		_logged_coins = int(data.get("coin_log_at", now))
+	var d := now - _logged_coins
+	_logged_coins = now
+	data["coin_log_at"] = now
+	if d == 0:
+		return
+	var log: Array = data.get("coin_log", [])
+	log.append({"d": d, "r": next_reason, "k": next_key, "t": int(Time.get_unix_time_from_system())})
+	while log.size() > 20:
+		log.pop_front()
+	data["coin_log"] = log
 
 
 # ---------------------------------------------------------------- cloud

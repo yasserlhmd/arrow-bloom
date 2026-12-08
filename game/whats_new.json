@@ -1,5 +1,15 @@
 [
  {
+  "version": "0.10.9",
+  "date": "2026-12-08",
+  "notes": [
+   "A new Home: one big PLAY with the level's difficulty and bonus, and your album as a little garden that fills with flowers as you win.",
+   "See your next reward at a glance, like a new picture coming up.",
+   "Tap your coins for a quick Get coins sheet: free coins first, then coin packs and your recent coins. Shop is still the full store.",
+   "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes."
+  ]
+ },
+ {
   "version": "0.10.7",
   "date": "2026-12-07",
   "notes": [
