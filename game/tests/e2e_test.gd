@@ -994,11 +994,11 @@ func _training() -> void:
 		if not main.play.visible or main.mode != "training":
 			break
 		await play_out()
-		await settle(1.6)
+		var card := await wait_card(8.0)
 		check_errors("step %d" % step)
 		if main.overlay.visible:
 			var bs := buttons()
-			check(bs.size() > 0, "training card with no button")
+			check(card and bs.size() > 0, "training card with no button")
 			if bs.size() > 0:
 				await tap(bs[0])
 				await settle(0.6)
