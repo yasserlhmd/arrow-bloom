@@ -6,7 +6,7 @@ extends PanelContainer
 ## Rules:
 ##  - Once a day, the first time Home shows after training (Save "welcome_day").
 ##    Settings > Gameplay > Welcome card turns it off; the gift pill stays.
-##  - It takes the place of the greeting and the logo, so PLAY and every other
+##  - It takes the place of the album garden (the hero card), so PLAY and every other
 ##    button stay where they are and keep working. Tapping PLAY, leaving Home
 ##    or the close button ends it at once; the gift is claimed either way.
 ##  - Quick: the whole show is about 2.2 s. A tap jumps to the end, a second
@@ -95,7 +95,7 @@ func start() -> void:
 	_streak = Save.current_streak()
 	_fill_text()
 	# Take the place of the greeting and the logo.
-	var at: Control = main.greet
+	var at: Control = main.home_hero
 	var box := at.get_parent()
 	if get_parent() != box:
 		if get_parent():
@@ -103,12 +103,13 @@ func start() -> void:
 		box.add_child(self)
 	box.move_child(self, at.get_index())
 	var h := 0.0
-	_hidden = [main.greet, main.greet_sub, main.logo]
+	_hidden = [main.home_hero]
 	for c in _hidden:
 		if c.visible:
-			h += c.size.y + 20.0
+			h += c.size.y
 		c.visible = false
-	custom_minimum_size.y = maxf(h - 20.0, 0.0)
+	custom_minimum_size.y = h
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visible = true
 	modulate.a = 0.0
 	var tw := create_tween()
@@ -257,12 +258,18 @@ func restyle() -> void:
 
 ## The player's name from the Profile screen, or "" when there is none yet.
 static func player_name() -> String:
+	var s = profile_script()
+	if s and s.has_method("display_name"):
+		return str(s.call("display_name"))
+	return ""
+
+
+## The Profile class script (PR 22) if the game has it, else null.
+static func profile_script():
 	for c in ProjectSettings.get_global_class_list():
 		if str(c.get("class", "")) == "Profile":
-			var s = load(str(c["path"]))
-			if s and s.has_method("display_name"):
-				return str(s.call("display_name"))
-	return ""
+			return load(str(c["path"]))
+	return null
 
 
 ## The headline: a time-of-day hello after a short break, "Welcome back"
