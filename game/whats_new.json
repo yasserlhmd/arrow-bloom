@@ -10,6 +10,15 @@
   ]
  },
  {
+  "version": "0.11.4",
+  "date": "2026-12-08",
+  "notes": [
+   "Side spots on the level map: treasure chests and bloom gardens branch off the path. Open them with coins for extra boards and rewards.",
+   "Every price shows on the map before you tap, and nothing on the main path ever needs one.",
+   "Stuck on a Hard level? After two tries a Skip button appears beside it. The level stays open for its stars."
+  ]
+ },
+ {
   "version": "0.11.0",
   "date": "2026-12-07",
   "notes": [
