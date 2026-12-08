@@ -58,6 +58,7 @@ var _search_edit: LineEdit
 var _web_search := false
 var _try_board: BoardView
 var _hold_t := -1.0
+var _holding := false
 var _hold_btn: Button
 var _hold_fill: ColorRect
 
@@ -163,7 +164,10 @@ func _wants_two_pane() -> bool:
 # ---------------------------------------------------------------- frame
 
 func _build() -> void:
+	# Take the old nodes out of the tree right away: find_child() below must
+	# not find the old (dying) Page or List and fill those instead.
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_rows.clear()
 	_try_board = null
@@ -395,7 +399,7 @@ func _process(delta: float) -> void:
 			if t.length() > 1:
 				_set_query(t.substr(1).strip_edges())
 	if _hold_btn and is_instance_valid(_hold_btn) and _hold_t >= 0.0:
-		if _hold_btn.button_pressed:
+		if _holding:
 			_hold_t += delta
 			_hold_fill.size = Vector2(_hold_btn.size.x * clampf(_hold_t / 2.0, 0.0, 1.0), _hold_btn.size.y)
 			if _hold_t >= 2.0:
@@ -699,6 +703,7 @@ func _sec_language(box: VBoxContainer) -> void:
 			main.get_tree().reload_current_scene.call_deferred(), on, not on)
 		if r:
 			r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			r.set_meta("test_skip", true)   # reloads the whole game
 	var n := _text(tr("More languages are on the way: Spanish, Portuguese, French, German, Turkish, Indonesian, Russian and Hindi."), 20)
 	n.modulate.a = 0.6
 	box.add_child(n)
@@ -814,7 +819,9 @@ func _sec_about(box: VBoxContainer) -> void:
 	_row_title(c2, tr("Free software inside"), tr("Arrow Bloom is open source (MIT) and built with:"))
 	for l in [["Godot Engine", "MIT"], ["godot-rust", "MPL 2.0"], ["Nunito", "SIL OFL 1.1"], ["Tajawal", "SIL OFL 1.1"]]:
 		_info(c2, l[0], l[1])
-	_action(c2, "share", tr("Source code and licences"), REPO_URL.trim_prefix("https://"), func(): OS.shell_open(REPO_URL), null)
+	var src := _action(c2, "share", tr("Source code and licences"), REPO_URL.trim_prefix("https://"), func(): OS.shell_open(REPO_URL), null)
+	if src:
+		src.set_meta("test_skip", true)   # opens the browser
 
 
 func _sec_danger(box: VBoxContainer) -> void:
@@ -830,10 +837,14 @@ func _sec_danger(box: VBoxContainer) -> void:
 	if _indexing:
 		return
 	_hold_btn = main._button(tr("Hold to reset"), func(): pass, 26)
+	_hold_btn.name = "Hold"
 	_hold_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	_hold_btn.custom_minimum_size.y = 80
 	main._accent_button(_hold_btn, Color("#E5484D"))
-	_hold_btn.button_down.connect(func(): _hold_t = 0.0)
+	_hold_btn.button_down.connect(func():
+		_holding = true
+		_hold_t = 0.0)
+	_hold_btn.button_up.connect(func(): _holding = false)
 	_hold_btn.clip_contents = true
 	_hold_fill = ColorRect.new()
 	_hold_fill.color = Color(0, 0, 0, 0.28)

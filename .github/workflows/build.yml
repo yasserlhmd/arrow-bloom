@@ -59,6 +59,11 @@ jobs:
         run: |
           timeout 300 godot --headless --path game -- --input-test | tee input.log
           grep -q "INPUT failures=0" input.log
+      - name: Every Settings control (themes, languages, phone and wide)
+        run: |
+          timeout 600 godot --headless --path game -- --settings-test | tee settings.log
+          grep -q "SETTINGS steps=[0-9]* failures=0" settings.log
+          ! grep -q "SCRIPT ERROR" settings.log
       - name: Friend-testing features (feedback, what's new)
         run: |
           timeout 300 godot --headless --path game -- --tester-test | tee tester.log
