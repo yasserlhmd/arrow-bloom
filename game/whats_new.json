@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.11.7",
+  "date": "2026-12-08",
+  "notes": [
+   "No more \"When were you born?\" question after a level. The game never asks your age or name by itself.",
+   "Want to add your birth month and year? It's optional, in Settings, Privacy, and you can clear it any time. Left empty, the game stays child-safe: no offers and no personalised ads.",
+   "Play with friends and Puzzle Hall publish open straight away. Change your silly name any time in your Profile."
+  ]
+ },
+ {
   "version": "0.11.6",
   "date": "2026-12-08",
   "notes": [
