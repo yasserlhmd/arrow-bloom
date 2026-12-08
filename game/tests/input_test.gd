@@ -129,6 +129,7 @@ func run(m) -> void:
 	Save.data["trained"] = true
 	Save.data["level"] = maxi(int(Save.data.get("level", 1)), 60)
 	await _board_tests()
+	await _mistake_tests()
 	await _buttons_tests()
 	await _map_tests()
 	await _list_tests()
@@ -485,6 +486,132 @@ func _board_tests() -> void:
 	b._layout()
 	check(dragged.x > pan0.x + 5.0, "mouse drag pans a zoomed board (%s -> %s zoom %.2f)" % [pan0, b.pan, b.zoom])
 	print("board gestures done")
+
+
+# ------------------------------------------------------------ blocked tap
+
+## Plain arrows (not two-way, not locked) whose way out is blocked.
+func _blocked(b: BoardView) -> Array[int]:
+	var out: Array[int] = []
+	for i in b.state.arrows.size():
+		var a: Dictionary = b.state.arrows[i]
+		if b.state.removed[i] or a["two_way"] or b.state.is_locked(i):
+			continue
+		if not b.state.blocker(i).is_empty():
+			out.append(i)
+	return out
+
+
+## Waits out arrow i's bounce, checking it never slides past the blocker.
+## Returns the furthest it slid, in cells.
+func _watch_bounce(b: BoardView, i: int) -> float:
+	var far := 0.0
+	for k in 240:
+		if not b.anims.has(i):
+			break
+		far = maxf(far, b.slide_offset(i))
+		await frame()
+	return far
+
+
+## MISTAKE_SHOT=<dir> (with a window, e.g. xvfb-run) saves what the mark looks like.
+func _mistake_shot(b: BoardView, tag: String) -> void:
+	b.queue_redraw()
+	await frame()
+	await frame()
+	var dir := OS.get_environment("MISTAKE_SHOT")
+	if dir == "" or DisplayServer.get_name() == "headless":
+		return
+	main.guide.clear()
+	await frame()
+	get_viewport().get_texture().get_image().save_png(dir.path_join("mistake-%s.png" % tag))
+	var old: Dictionary = b.pal
+	b.set_palette(Palette.get_theme("dark"))
+	await frame()
+	get_viewport().get_texture().get_image().save_png(dir.path_join("mistake-%s-dark.png" % tag))
+	b.set_palette(old)
+
+
+## A wrong (blocked) tap: the arrow slides to the arrow in its way, bounces
+## back to exactly its own cells, and stays red (plus outline and cross, so it
+## reads in colour-blind mode) until the board changes or the player undoes,
+## including through the "Out of hearts" panel.
+func _mistake_tests() -> void:
+	var b := await _fresh_board(23)
+	main.guide.clear()
+	var bl := _blocked(b)
+	check(bl.size() >= 3, "level 23 has blocked arrows to test (%d)" % bl.size())
+	if bl.size() < 3:
+		return
+	var i: int = bl[0]
+	var cells0: Array = b.state.arrows[i]["cells"].duplicate()
+	var dist: int = b.state.blocker(i)[1]
+	var hearts0: int = main.hearts
+	await tap(_arrow_pt(b, i))
+	check(b.anims.has(i) and b.anims[i]["type"] == "bounce", "a finger tap on a blocked arrow bounces it")
+	var far := await _watch_bounce(b, i)
+	check(far > 0.1 and far <= dist + 0.3, "bounce reaches the blocker but not past it (slid %.2f, room %d)" % [far, dist])
+	check(b.slide_offset(i) == 0.0 and not b.anims.has(i), "bounced arrow is back at rest")
+	check(b.state.arrows[i]["cells"] == cells0 and not b.state.removed[i], "bounced arrow is on its original cells")
+	check(main.hearts == hearts0 - 1, "blocked tap costs a heart")
+	await wait(0.8)   # the hit flash is long over
+	check(b.is_mistake(i), "blocked arrow stays marked as the mistake")
+	check(b._arrow_color(i) == b._col("error"), "marked arrow stays red")
+	await _mistake_shot(b, "normal")
+	Palette.colorblind = true
+	check(b._arrow_color(i) == Palette.CB_COLORS["error"], "colour-blind mode keeps the mark in its safe red")
+	await _mistake_shot(b, "colorblind")
+	Palette.colorblind = false
+	b.queue_redraw()
+	await frame()   # drawing the mark (outline + cross) must not error
+
+	# Tapping it again is free and keeps the mark.
+	b._tap(i)
+	await _watch_bounce(b, i)
+	check(main.hearts == hearts0 - 1 and b.is_mistake(i), "second tap on the marked arrow is free and stays red")
+
+	# Undo clears the mark and returns the heart.
+	main._undo()
+	check(not b.is_mistake(i) and main.hearts == hearts0, "undo clears the red mark and returns the heart")
+
+	# Any arrow leaving clears the mark.
+	b._tap(i)
+	await _watch_bounce(b, i)
+	check(b.is_mistake(i), "marked again after another blocked tap")
+	var free := b.state.free_arrows()
+	if not free.is_empty():
+		b._tap(free[0])
+		await wait(0.1)
+		check(b.last_wrong == -1 and not b.is_mistake(i), "a cleared arrow (board changed) clears the mark")
+
+	# Out of hearts: the last blocked arrow is back home and still red behind
+	# the panel; Undo there clears it, a revive keeps it.
+	b = await _fresh_board(23)
+	main.guide.clear()
+	bl = _blocked(b)
+	var last := -1
+	for k in bl.size():
+		if main.hearts <= 0:
+			break
+		last = bl[k]
+		cells0 = b.state.arrows[last]["cells"].duplicate()
+		b._tap(last)
+		await _watch_bounce(b, last)
+	await wait(0.6)
+	check(main.hearts == 0 and main.overlay.visible, "out of hearts panel shows")
+	check(b.is_mistake(last) and b.slide_offset(last) == 0.0 and b.state.arrows[last]["cells"] == cells0,
+		"behind Out of hearts the last arrow is home and still red")
+	main._undo()
+	check(not main.overlay.visible and not b.is_mistake(last) and main.hearts == 1, "Undo on the Out of hearts panel clears the mark")
+	b._tap(last)
+	await _watch_bounce(b, last)
+	await wait(0.6)
+	check(main.hearts == 0 and b.is_mistake(last), "out of hearts again, still marked")
+	main._revive()
+	check(b.is_mistake(last) and b.state.arrows[last]["cells"] == cells0, "after a revive the mistake stays red and in place")
+	main.overlay.visible = false
+	main.guide.clear()
+	print("blocked tap mark done")
 
 
 # ------------------------------------------------------------ buttons in play
