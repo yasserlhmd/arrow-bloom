@@ -420,8 +420,40 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				var k: float = s[1]
 				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -k), p + Vector2(k * 0.22, -k * 0.22), p + Vector2(k, 0), p + Vector2(k * 0.22, k * 0.22),
 					p + Vector2(0, k), p + Vector2(-k * 0.22, k * 0.22), p + Vector2(-k, 0), p + Vector2(-k * 0.22, -k * 0.22)]), col)
+		"flower":
+			# A bloom: petals round a gold centre (side gardens on the map).
+			draw_flower(ci, c, r, col, 5)
+		"chest":
+			# Treasure chest: lid, body, clasp.
+			var cw := r * 0.85
+			ci.draw_rect(Rect2(c + Vector2(-cw, -r * 0.05), Vector2(cw * 2, r * 0.75)), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-cw, -r * 0.1), c + Vector2(-cw * 0.8, -r * 0.6), c + Vector2(cw * 0.8, -r * 0.6), c + Vector2(cw, -r * 0.1)]), col.darkened(0.15))
+			ci.draw_line(c + Vector2(-cw, -r * 0.08), c + Vector2(cw, -r * 0.08), col.darkened(0.35), w)
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.14, -r * 0.2), Vector2(r * 0.28, r * 0.34)), Color("#FFF3C4"))
+		"skip":
+			# Two chevrons: jump past a level.
+			for k in 2:
+				var o := Vector2((k - 0.5) * r * 0.62, 0)
+				ci.draw_polyline(PackedVector2Array([c + o + Vector2(-r * 0.3, -r * 0.55), c + o + Vector2(r * 0.25, 0), c + o + Vector2(-r * 0.3, r * 0.55)]), col, w * 1.3, true)
 		_:
 			ci.draw_circle(c, r * 0.5, col)
+
+
+## A flower of `petals` petals in `col` with a gold centre. open (0..1) grows
+## the petals from a bud to a full bloom.
+static func draw_flower(ci: CanvasItem, c: Vector2, r: float, col: Color, petals := 5, open := 1.0, spin := 0.0) -> void:
+	var n := maxi(3, petals)
+	var pr := r * (0.30 + 0.12 * open) * (5.0 / n if n > 6 else 1.0) + r * 0.06
+	for k in n:
+		var a := spin + TAU * k / n - PI / 2
+		var d := r * (0.25 + 0.3 * open)
+		ci.draw_circle(c + Vector2(cos(a), sin(a)) * d, pr, col)
+	for k in n:
+		var a := spin + TAU * k / n - PI / 2
+		var d := r * (0.25 + 0.3 * open)
+		ci.draw_circle(c + Vector2(cos(a), sin(a)) * d * 0.9, pr * 0.55, col.lightened(0.22))
+	ci.draw_circle(c, r * 0.26, Color("#F2A900"))
+	ci.draw_circle(c + Vector2(-r * 0.06, -r * 0.06), r * 0.1, Color("#FFD24A"))
 
 
 static func draw_star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:

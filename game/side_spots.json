@@ -1,0 +1,63 @@
+{
+ "version": 1,
+ "_about": "Optional side spots on the level map that players open with coins. The main path is never locked behind them. Read by game/scripts/side_spots.gd; design in docs/side-spots.md.",
+ "enabled": true,
+ "hooks": {
+  "_about": "Spots repeat every N main-path levels, so they also appear on generated levels past the hand-made albums. A spot hangs off level every*k + offset.",
+  "treasure": {"every": 20, "offset": 7},
+  "garden": {"every": 20, "offset": 14}
+ },
+ "prices": {
+  "_about": "Coins. One level pays about 20 coins, so the band is 15 to 40 levels of play.",
+  "treasure": {"base": 300, "per_album": 25, "max": 500},
+  "garden": {"base": 450, "per_album": 50, "max": 800},
+  "shortcut": {"hard": 300, "super_hard": 450}
+ },
+ "treasure_reward": {
+  "_about": "Fixed and shown before buying (no random prizes). Paid once, when the treasure board is cleared.",
+  "coins_per_price": 1.25,
+  "hints": 1
+ },
+ "garden": {
+  "boards": 4,
+  "finish_coins_per_price": 0.25
+ },
+ "shortcut": {
+  "_about": "Offered only on a Hard or Super hard level the player has lost this many times. The level stays open to play later for its stars.",
+  "after_fails": 2
+ },
+ "themes": [
+  {"id": "rose", "name": "Rose Garden", "color": "#E5487A", "petals": 5},
+  {"id": "jasmine", "name": "Jasmine Garden", "color": "#F2C94C", "petals": 5},
+  {"id": "lotus", "name": "Lotus Pond", "color": "#EC6FB0", "petals": 8},
+  {"id": "tulip", "name": "Tulip Field", "color": "#FF7A3D", "petals": 3},
+  {"id": "lavender", "name": "Lavender Rows", "color": "#9B7BEA", "petals": 6},
+  {"id": "sunflower", "name": "Sunflower Hill", "color": "#F2A900", "petals": 12},
+  {"id": "orchid", "name": "Orchid House", "color": "#B44CC8", "petals": 5, "skin": "magenta"},
+  {"id": "iris", "name": "Iris Brook", "color": "#5B6CFF", "petals": 6},
+  {"id": "daisy", "name": "Daisy Meadow", "color": "#F5B700", "petals": 10},
+  {"id": "lily", "name": "Lily Garden", "color": "#FF8F5C", "petals": 6},
+  {"id": "magnolia", "name": "Magnolia Walk", "color": "#D9779B", "petals": 6},
+  {"id": "cherry", "name": "Cherry Blossom Path", "color": "#F28DB2", "petals": 5},
+  {"id": "hibiscus", "name": "Hibiscus Court", "color": "#E5484D", "petals": 5},
+  {"id": "desert_rose", "name": "Desert Rose Oasis", "color": "#C2185B", "petals": 5},
+  {"id": "lime", "name": "Lime Blossom Grove", "color": "#7CB518", "petals": 5, "skin": "lime"}
+ ],
+ "special_gardens": [
+  {
+   "_about": "Sample event garden, switched off. Turn on with enabled: true. kind: event (coins) or sponsored (needs sponsor: a campaign id with placement garden; only shown when the sponsor rules allow it, labelled Sponsored).",
+   "id": "lantern_2027",
+   "kind": "event",
+   "enabled": false,
+   "name": "Lantern Garden",
+   "color": "#F2A900",
+   "petals": 8,
+   "start": "2027-02-17",
+   "end": "2027-03-19",
+   "price": 500,
+   "boards": 5,
+   "reward": {"coins": 150, "hints": 2},
+   "sponsor": ""
+  }
+ ]
+}

@@ -12,7 +12,7 @@ signal changed
 const WALLET := ["coins", "hints", "magnets", "xrays", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
-	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "level_rules"]
+	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots", "level_rules"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.
@@ -277,6 +277,8 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 				stars[k] = maxi(int(stars.get(k, 0)), int(src[k]))
 	out["stars"] = stars
 	out["pictures"] = _union_map(a.get("pictures"), b.get("pictures"))
+	if a.has("side_spots") or b.has("side_spots"):
+		out["side_spots"] = SideSpots.merge(a.get("side_spots"), b.get("side_spots"))
 	out["tips"] = _union_map(a.get("tips"), b.get("tips"))
 	out["owned_themes"] = _union_list(a.get("owned_themes"), b.get("owned_themes"))
 	out["trained"] = a.get("trained", false) == true or b.get("trained", false) == true
