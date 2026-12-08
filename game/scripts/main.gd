@@ -134,12 +134,16 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
 		add_child(it)
 		it.run(self)
+	if "--settings-test" in args:
+		var st2 = load("res://tests/settings_test.gd").new()
+		add_child(st2)
+		st2.run(self)
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
 		add_child(tt)
@@ -245,6 +249,8 @@ func _apply_theme() -> void:
 		board.set_palette(pal)
 	if logo:
 		logo.ink = pal["ink"]
+	# Pills on screens that were closed and freed (Academy, Hall, ...) drop out.
+	pills = pills.filter(func(b): return is_instance_valid(b))
 	for b in pills:
 		_pill_style(b)
 	if welcome:

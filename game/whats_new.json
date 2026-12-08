@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.10.11",
+  "date": "2026-12-08",
+  "notes": [
+   "Fixed: picking a theme in Settings no longer leaves a blank page.",
+   "Fixed: changing the theme after visiting the Academy or Puzzle Hall works again.",
+   "Reset progress in Settings now needs a full 2-second hold, then asks to confirm."
+  ]
+ },
+ {
   "version": "0.10.10",
   "date": "2026-12-08",
   "notes": [
