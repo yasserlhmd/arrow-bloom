@@ -141,12 +141,16 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--slide-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--slide-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
 		add_child(it)
 		it.run(self)
+	if "--settings-test" in args:
+		var st2 = load("res://tests/settings_test.gd").new()
+		add_child(st2)
+		st2.run(self)
 	if "--tester-test" in args:
 		var tt = load("res://tests/tester_test.gd").new()
 		add_child(tt)
@@ -184,6 +188,10 @@ func _ready() -> void:
 		var t3 = load("res://tests/shots.gd").new()
 		add_child(t3)
 		t3.demo(self)
+	if "--win-demo" in args:
+		var t7 = load("res://tests/shots.gd").new()
+		add_child(t7)
+		t7.win_demo(self, args[args.find("--win-demo") + 1] if args.size() > args.find("--win-demo") + 1 else "")
 	if "--layout-shots" in args:
 		var t6 = load("res://tests/layout_shots.gd").new()
 		add_child(t6)
@@ -257,6 +265,8 @@ func _apply_theme() -> void:
 		board.set_palette(pal)
 	if logo:
 		logo.ink = pal["ink"]
+	# Pills on screens that were closed and freed (Academy, Hall, ...) drop out.
+	pills = pills.filter(func(b): return is_instance_valid(b))
 	for b in pills:
 		_pill_style(b)
 	if welcome:
@@ -508,7 +518,7 @@ func _train_escaped(ids: Array) -> void:
 func _train_cleared() -> void:
 	board.tutorial_arrow = -1
 	if train_step + 1 < Training.count():
-		get_tree().create_timer(0.9).timeout.connect(func():
+		_after_win(func():
 			Sfx.play("win")
 			_panel(tr("Well done!"), [tr("Arrows leave the way they point."), tr("Clear what's in the way first."), tr("Read the board, then tap in the right order."), ""][train_step], 3, "", [
 				["Next", func(): _start_training(train_step + 1), UiKit.CORAL],
@@ -522,7 +532,7 @@ func _train_cleared() -> void:
 		Save.add_coins(reward)
 	Save.save()
 	Analytics.track("training_done", {"first": first})
-	get_tree().create_timer(0.9).timeout.connect(func():
+	_after_win(func():
 		Sfx.play("win")
 		_panel(tr("Training complete!"), tr("You know the rules. Blocked taps now cost a heart, and you have 3 per level."), 3, tr("+%d coins") % reward if reward > 0 else "", [
 			[tr("Play level 1"), func(): _start_level(1) if int(Save.data["level"]) <= 1 else _open_map(), UiKit.CORAL],
@@ -557,14 +567,14 @@ func _zen_cleared() -> void:
 	earned = 0
 	_refresh_hud()
 	var msg := tr("No mistakes, full reward.") if zen_mistakes == 0 else tr("Mistakes: %d. They cost %d coins of this board's reward.") % [zen_mistakes, lost]
-	get_tree().create_timer(0.9).timeout.connect(func():
-		Sfx.play("win")
+	_after_win(func():
+		Sfx.play("win", 1.0, -3.0, 0.0)
 		var zb := [
-			[tr("Next board"), _start_zen, Color("#14B8A6")],
+			[tr("Next board"), func(): _win_transition(_start_zen), Color("#14B8A6")],
 			["Home", func(): _show(home), null],
 		]
 		_add_replay_button(zb, 1)
-		_panel(tr("Board cleared"), msg, stars, tr("+%d coins") % got, zb))
+		_win_panel(tr("Board cleared"), msg, stars, got, zb))
 
 
 # ---------------------------------------------------------------- pause, back button, splash
@@ -688,11 +698,13 @@ func _go_back() -> void:
 		get_tree().quit()
 
 
-## In-game splash: the boot image (same art) comes alive. The centre pops,
-## eight arrows shoot out one by one, each with a whoosh and a rising note,
-## the bloom lands with a chord, the name drops in letter by letter and the
-## tagline chimes. On the web, browsers keep sound off until the first tap, so
-## the splash waits on a "Tap to start" there. Tap later to skip.
+## The loader (one screen, Yaser 2026-12-08): the boot picture (the closed
+## bud) comes alive at once. The centre pulses, eight arrows shoot out, the
+## bloom lands, the name drops in and the tagline chimes, while a thin bar
+## shows loading (the music being made). When both are done a gently pulsing
+## "Tap anywhere to start" appears; that tap turns sound on (browsers keep it
+## off until a tap, so on the web the show itself is silent) and the loader
+## fades straight into the game.
 func _splash() -> void:
 	var sp := Control.new()
 	sp.name = "Splash"
@@ -710,24 +722,18 @@ func _splash() -> void:
 	art.full = false
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(art)
-	var done := func():
-		if not is_instance_valid(sp) or sp.get_meta("closing", false):
+	sp.gui_input.connect(func(ev):
+		var down: bool = (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed
+		if not down or not art.ready_to_start or sp.get_meta("closing", false):
 			return
 		sp.set_meta("closing", true)
+		Sfx.unlocked = true
+		Sfx.play("sting", 1.0, -3.0, 0.0)
+		Sfx.buzz(18, 0.4)
 		var tw := create_tween()
-		tw.tween_property(sp, "modulate:a", 0.0, 0.4)
-		tw.tween_callback(sp.queue_free)
-	art.finished.connect(done)
-	sp.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed:
-			if not art.started:
-				art.start()
-			elif art.k > 0.6:
-				done.call())
-	if OS.has_feature("web"):
-		art.waiting = true   # first tap unlocks audio, then the show starts
-	else:
-		art.start()
+		tw.tween_property(sp, "modulate:a", 0.0, 0.35)
+		tw.tween_callback(sp.queue_free))
+	art.start()
 
 
 ## The splash picture and its timeline. full = true draws the finished frame
@@ -736,8 +742,9 @@ class SplashArt extends Control:
 	signal finished
 	var full := true
 	var font: Font
-	var waiting := false
 	var started := false
+	var ready_to_start := false   # show done and loading done: tap to start
+	var bud := false        # draw only the closed bud (the boot picture)
 	var k := 0.0            # seconds since the show started
 	var _fired := {}
 	var _sparks: Array = []
@@ -750,10 +757,10 @@ class SplashArt extends Control:
 	const LETTERS := 1.55
 	const TAG := 2.35
 	const END := 3.3
+	const WAIT_MAX := 3.0   # longest wait for loading after the show
 
 	func start() -> void:
 		started = true
-		waiting = false
 		k = 0.0
 		Sfx.duck(END + 0.5)
 
@@ -797,7 +804,10 @@ class SplashArt extends Control:
 			s["v"] *= 0.93
 			s["v"].y += 220.0 * delta
 		_sparks = _sparks.filter(func(s): return s["life"] > 0)
-		if k >= END and _once("end"):
+		# Ready once the show is done and loading is done, or at most
+		# WAIT_MAX later (slow phones): the music then fades in when made.
+		if k >= END and (Sfx.load_progress() >= 1.0 or k >= END + WAIT_MAX) and _once("end"):
+			ready_to_start = true
 			finished.emit()
 
 	## Text scale: the width of a phone-shaped screen of this height.
@@ -813,20 +823,15 @@ class SplashArt extends Control:
 		# foldables, tablets, monitors), so the name and tagline always fit.
 		var r := minf(size.x * 0.3, size.y * 0.2)
 		var kk := 99.0 if full else k
-		if waiting:
-			# Closed bud, gently pulsing, and the prompt.
-			var p := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
-			draw_circle(c, r * 0.17 * p, CORAL)
-			draw_circle(c, r * 0.08 * p, Color("#FFD24A"))
-			_centered(tr("Tap to start"), c.y + r * 0.9, int(_w() * 0.05), Color(INK, 0.55 + 0.35 * sin(Time.get_ticks_msec() / 300.0)))
-			return
 		if not full and not started:
 			return
-		# The centre pops first.
+		# The centre (the bud from the boot picture) pulses first.
 		var cp := clampf(kk / 0.25, 0.0, 1.0)
-		var ce := 1.0 + 2.7 * pow(cp - 1.0, 3.0) + 1.7 * pow(cp - 1.0, 2.0)
+		var ce := 1.0 + 0.35 * sin(PI * cp)
 		draw_circle(c, r * 0.17 * ce, CORAL)
 		draw_circle(c, r * 0.08 * ce, Color("#FFD24A"))
+		if bud:
+			return
 		# Arrows shoot out; after landing the flower slowly turns and breathes.
 		var tb := clampf((kk - SHOOT) / 1.5, 0.0, 1.0)
 		var clock := maxf(0.0, kk - LANDED) if not full else 0.0
@@ -856,6 +861,23 @@ class SplashArt extends Control:
 			x += w
 		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
 		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, int(_w() * 0.042), Color(CORAL, ta))
+		if full:
+			return
+		var low_y := minf(size.y - _w() * 0.12, base_y + fs * 2.6)
+		if ready_to_start:
+			# Gently pulsing prompt, fading in.
+			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 380.0)
+			var fin := clampf((kk - END) / 0.4, 0.0, 1.0) if kk < END + 0.4 else 1.0
+			_centered(tr("Tap anywhere to start"), low_y, int(_w() * 0.05), Color(INK, pulse * fin))
+		else:
+			# Loading bar: the slower of the show and the loading.
+			var p := minf(clampf(kk / END, 0.0, 1.0), maxf(Sfx.load_progress(), kk / (END + WAIT_MAX)))
+			var bw := _w() * 0.42
+			var bh := maxf(4.0, _w() * 0.012)
+			var r0 := Rect2((size.x - bw) / 2, low_y - bh * 3.0, bw, bh)
+			draw_rect(r0, Color(INK, 0.12))
+			if p > 0.0:
+				draw_rect(Rect2(r0.position, Vector2(bw * p, bh)), CORAL)
 
 	func _centered(t: String, y: float, fs: int, col: Color) -> void:
 		var ts := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
@@ -1497,10 +1519,28 @@ func _map_tap(n: int) -> void:
 	sv.stars = s
 	sv.radius = 30.0
 	sv.custom_minimum_size.y = 80
-	_panel(tr("Level %d") % n, tr("%s  ·  best: %d of 3 stars") % [LevelSource.album_of(n), s], -1, "", [
-		[tr("Play again"), func(): _start_level(n), UiKit.CORAL],
-		["Close", func(): overlay.visible = false, null],
-	], sv)
+	var opts := [[tr("Play again"), func(): _start_level(n), UiKit.CORAL]]
+	# Share later: the latest replay of this level and its picture, if any.
+	var r := _saved_replay(n)
+	var shape: String = LevelSource.get_level(n).get("shape", "rect")
+	if r != null or shape != "rect":
+		opts.append([tr("Share"), func(): _open_share(r, shape if shape != "rect" else "", _map_tap.bind(n)), null, "share"])
+	opts.append(["Close", func(): overlay.visible = false, null])
+	_panel(tr("Level %d") % n, tr("%s  ·  best: %d of 3 stars") % [LevelSource.album_of(n), s], -1, "", opts, sv)
+
+
+## Only the latest win of each level is kept, as a compact replay code.
+func _store_replay(n: int, r: Replay) -> void:
+	if r == null or r.is_empty():
+		return
+	var all: Dictionary = Save.data.get("replays", {})
+	all[str(n)] = r.encode(ReplayStage.DEFAULT_OPTS)
+	Save.data["replays"] = all
+
+
+func _saved_replay(n: int) -> Replay:
+	var code := str(Save.data.get("replays", {}).get(str(n), ""))
+	return Replay.decode(Replay.LINK_PREFIX + code) if code != "" else null
 
 
 # ---------------------------------------------------------------- shop
@@ -1871,6 +1911,13 @@ func _build_play() -> void:
 	board.slide_refused.connect(func(_i): _toast(tr("Only glowing arrows can slide. Tap Slide again to cancel.")))
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
+	board.celebration_skippable.connect(_on_celebration_start)
+	board.celebration_handover.connect(_on_win_handover)
+	var keeper := Timer.new()
+	keeper.wait_time = 0.5
+	keeper.autostart = true
+	keeper.timeout.connect(_keep_win_card)
+	add_child(keeper)
 	board.touched.connect(func(): idle = 0.0)
 	board.locked_tap.connect(func(_i): _toast(tr("Locked: clear the arrow with the key first")))
 	board.auto_escaped.connect(_on_auto_escaped)
@@ -2369,6 +2416,9 @@ func _start_challenge(code: int) -> void:
 
 func _start_board(l: Dictionary, title: String) -> void:
 	var n := level_no
+	_win_pending = Callable()
+	_win_cb = Callable()
+	_win_gen += 1
 	Save.mark_played()
 	hearts = MAX_HEARTS
 	hearts_lost = 0
@@ -2397,6 +2447,9 @@ func _start_board(l: Dictionary, title: String) -> void:
 		"size": "%dx%d" % [int(l.get("width", 0)), int(l.get("height", 0))], "beat": LevelSource.beat(n) if mode == "level" else ""})
 	board.load_level(l, pal)
 	board.arm_on_wrong = mode == "zen"
+	# Replaying a level you've beaten: the same celebration, twice as fast.
+	# Free run and editor test plays get the short version too.
+	board.celebrate_quick = mode == "free" or (mode == "level" and level_no < int(Save.data["level"])) or (mode == "daily" and Save.daily_done_today())
 	if mode != "training" and mode != "free":
 		academy.on_board(l, board.state)
 	_replay_meta(title)
@@ -2783,7 +2836,6 @@ func _restart() -> void:
 
 ## Hard and Super hard levels (every 5th and 10th, see LevelSource.beat):
 ## a banner before the board and a bonus on a win.
-const WIN_PANEL_DELAY := 0.45
 var CONTINUE_PRICE_HARD: int = Balance.i("prices.continue_hard", 150)
 var CONTINUE_PRICE_SUPER: int = Balance.i("prices.continue_super_hard", 250)
 ## Hold-to-peek on tough boards: seconds of peeking per attempt, and the
@@ -2919,7 +2971,7 @@ func _on_cleared() -> void:
 		_zen_cleared()
 		return
 	if mode == "free":
-		get_tree().create_timer(0.9).timeout.connect(free_run.finish)
+		_after_win(free_run.finish)
 		return
 	var stars := 3 - mini(hearts_lost, 2)
 	var bonus := Balance.i("rewards.win_base", 10) + (Balance.i("rewards.win_flawless", 5) if hearts_lost == 0 else 0)
@@ -2951,10 +3003,9 @@ func _on_cleared() -> void:
 			Save.data["fail_streak"] = 0
 			var was_new := level_no == int(Save.data["level"])
 			Save.record_win(level_no, stars)
+			_store_replay(level_no, board.replay)
 			var lv := level_no
-			buttons = [[tr("Next level"), _next_level, Color("#FF7A3D")], [tr("Level map"), func(): _open_map(lv + 1 if was_new else -1), null]]
-			if picture:
-				buttons.insert(1, [tr("Share picture"), func(): _share_picture(shape), null])
+			buttons = [[tr("Next level"), func(): _win_transition(_next_level), Color("#FF7A3D")], [tr("Level map"), func(): _open_map(lv + 1 if was_new else -1), null]]
 		"daily":
 			title = tr("Daily puzzle done")
 			buttons = [["Menu", func(): _show(home), Color("#FF7A3D")]]
@@ -2981,7 +3032,7 @@ func _on_cleared() -> void:
 				[tr("New challenge"), func(): _start_challenge(randi_range(100000, 999999)), null],
 				["Menu", func(): _show(home), null],
 			]
-	var tally: Control = null
+	var make_tally := Callable()
 	if not perf.is_empty():
 		Analytics.track("perf_bonus", {"level": _level_key(), "score": perf["total"], "coins": perf["coins"], "time": int(elapsed)})
 		var rows := []
@@ -2996,8 +3047,11 @@ func _on_cleared() -> void:
 		rows.append([tr("Help used: %d") % aids_used, "%d/%d" % [perf["solo"], int(Balance.f("perf.w_solo", 15))], "pts"])
 		rows.append([tr("Combos: %d") % combos_hit, "%d/%d" % [perf["combo"], int(Balance.f("perf.w_combo", 10))], "pts"])
 		rows.append([tr("%s play") % Perf.grade(int(perf["total"])), "+%d" % int(perf["coins"]), "coin"])
-		tally = Perf.Tally.new(rows, earned + bonus, ui_theme.default_font, _ink())
-		tally.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var total := earned + bonus
+		make_tally = func() -> Control:
+			var t := Perf.Tally.new(rows, total, ui_theme.default_font, _ink())
+			t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			return t
 	_add_replay_button(buttons, mini(1, buttons.size()))
 	earned += bonus
 	Save.add_coins(earned)
@@ -3005,12 +3059,9 @@ func _on_cleared() -> void:
 	var earned_now := earned
 	earned = 0
 	_refresh_hud()
-	get_tree().create_timer(WIN_PANEL_DELAY).timeout.connect(func():
-		Sfx.play("win")
-		if tally:
-			_panel(title, msg, stars, "", buttons, tally)
-		else:
-			_panel(title, msg, stars, tr("+%d coins") % earned_now, buttons))
+	_after_win(func():
+		Sfx.play("win", 1.0, -3.0, 0.0)
+		_win_panel(title, msg, stars, earned_now, buttons, "+%d coins", make_tally))
 
 
 ## Every mode keeps time (stats only for now): last and best seconds per board.
@@ -3045,7 +3096,7 @@ func _streak_milestone(r: Dictionary, bonus: int) -> void:
 	var flame := StreakFlame.new()
 	flame.days = days
 	flame.custom_minimum_size = Vector2(0, 220)
-	get_tree().create_timer(0.9).timeout.connect(func():
+	_after_win(func():
 		Sfx.play("win")
 		Sfx.duck(3.0)
 		get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play("bloom", 0.75))
@@ -3072,11 +3123,81 @@ func _replay_meta(title: String) -> void:
 		_: r.source = {}
 
 
-func _add_replay_button(buttons: Array, at: int, text := tr("Replay & share")) -> void:
-	if board.replay == null or board.replay.is_empty() or mode in ["training", "free"]:
-		return
+func _add_replay_button(buttons: Array, at: int, text := "") -> void:
 	var r := board.replay
-	buttons.insert(clampi(at, 0, buttons.size()), [text, func(): ReplayStudio.open(self, r), null, "restart"])
+	var has_replay := r != null and not r.is_empty() and not mode in ["training", "free"]
+	var shape: String = board.level.get("shape", "rect")
+	var has_picture := shape != "rect" and board.state.remaining == 0
+	if text != "":
+		# A lost board: just the replay, to see what happened.
+		if has_replay:
+			buttons.insert(clampi(at, 0, buttons.size()), [text, func(): ReplayStudio.open(self, r), null, "restart"])
+		return
+	if not has_replay and not has_picture:
+		return
+	# One Share button on the result card; it offers the replay video and
+	# the picture together.
+	buttons.insert(clampi(at, 0, buttons.size()), [tr("Share"), func(): _open_share(r if has_replay else null, shape if has_picture else ""), null, "share"])
+
+
+## The share screen behind the result card's Share button: the replay video
+## and, on picture levels, the picture. Only one of them: go straight to it.
+func _open_share(r: Replay, shape: String, back := Callable()) -> void:
+	if r != null and shape == "":
+		ReplayStudio.open(self, r)
+		return
+	if r == null and shape != "":
+		_share_picture(shape)
+		return
+	var opts := []
+	opts.append([tr("Replay video"), func(): ReplayStudio.open(self, r), UiKit.CORAL, "restart"])
+	opts.append([tr("Picture"), func(): _share_picture(shape), null, "album"])
+	opts.append([tr("Back"), back if back.is_valid() else _reshow_win_card, null, "close"])
+	var pc: Control = null
+	for x in _shapes():
+		if x["name"] == shape:
+			var card := PictureCard.new()
+			card.rows = x["rows"]
+			card.color = BoardView.PICTURE_COLORS.get(shape, Color("#2B2D42"))
+			card.collected = true
+			card.title = _shape_title(shape)
+			card.ink = pal["ink"]
+			card.custom_minimum_size = Vector2(0, 240)
+			pc = card
+	_panel(tr("Share"), tr("Pick what to share."), -1, "", opts, pc)
+
+
+## Back from the share screen: the result card again, already settled.
+func _reshow_win_card() -> void:
+	win_skipped = true
+	if not _win_last.is_empty():
+		_win_panel.callv(_win_last)
+	elif _win_cb.is_valid():
+		_win_cb.call()
+	else:
+		overlay.visible = false
+
+
+## Card keeper: a cleared board on the play screen must always have its
+## result card (or another panel, or the clip screen) on top. If the card
+## goes missing after it was shown (a share sheet, the browser's back, a
+## resize, anything), it comes back within about a second.
+var _keeper_misses := 0
+var _win_leaving := false   # "Next level" fade in progress
+
+
+func _keep_win_card() -> void:
+	var cleared := play.visible and board.state.w > 0 and board.state.remaining == 0 and board.locked
+	if not cleared or _win_leaving or _win_card_up != _win_gen or not board.handed_over() \
+			or get_node_or_null("ReplayStudio") or get_node_or_null("Splash") or _card_ok():
+		_keeper_misses = 0
+		return
+	_keeper_misses += 1
+	if _keeper_misses >= 2:
+		_keeper_misses = 0
+		push_warning("card keeper: result card was missing, showing it again")
+		Analytics.track("win_card_restored", {"level": _level_key()})
+		_reshow_win_card()
 
 
 func _open_replay_link(h: String) -> void:
@@ -3554,7 +3675,8 @@ func _undo() -> void:
 	hearts_lost = maxi(0, hearts_lost - 1)
 	if board.replay:
 		board.replay.add(elapsed, Replay.UNDO)
-	board.last_wrong = -1
+	board.last_wrong = -1   # clears the red mistake mark too
+	board.queue_redraw()
 	board.locked = false
 	overlay.visible = false
 	Sfx.play("unlock", 0.9)
@@ -3578,6 +3700,7 @@ func _revive() -> void:
 func _panel(title: String, body: String, stars: int, extra: String, buttons: Array, custom: Control = null) -> void:
 	for c in overlay.get_children():
 		c.queue_free()
+	overlay.modulate.a = 1.0
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3607,28 +3730,339 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 	if custom:
 		v.add_child(custom)
 	for b in buttons:
-		var btn := _button(b[0], b[1], 30)
-		if b.size() > 3:
-			_icon_label(btn, b[3], b[2] != null)
-		if b[2] is Dictionary:
-			# Theme swatch: the button shows the theme's own colours.
-			for st in ["normal", "hover", "pressed"]:
-				var sb := StyleBoxFlat.new()
-				sb.bg_color = Color(b[2]["bg"])
-				sb.border_color = Color(b[2]["button"])
-				sb.set_border_width_all(4)
-				sb.set_corner_radius_all(22)
-				sb.content_margin_top = 16
-				sb.content_margin_bottom = 16
-				btn.add_theme_stylebox_override(st, sb)
-			for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-				btn.add_theme_color_override(fc, Color(b[2]["ink"]))
-		elif b[2] != null:
-			_accent_button(btn, b[2])
-		v.add_child(btn)
+		v.add_child(_panel_button(b))
 	overlay.visible = true
 	p.scale = Vector2(0.85, 0.85)
 	_pop_panel.call_deferred(p)
+
+
+## One button of a panel: [text, callable, accent colour or theme or null, icon?].
+func _panel_button(b: Array) -> Button:
+	var btn := _button(b[0], b[1], 30)
+	if b.size() > 3:
+		_icon_label(btn, b[3], b[2] != null)
+	if b[2] is Dictionary:
+		# Theme swatch: the button shows the theme's own colours.
+		for st in ["normal", "hover", "pressed"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(b[2]["bg"])
+			sb.border_color = Color(b[2]["button"])
+			sb.set_border_width_all(4)
+			sb.set_corner_radius_all(22)
+			sb.content_margin_top = 16
+			sb.content_margin_bottom = 16
+			btn.add_theme_stylebox_override(st, sb)
+		for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+			btn.add_theme_color_override(fc, Color(b[2]["ink"]))
+	elif b[2] != null:
+		_accent_button(btn, b[2])
+	return btn
+
+
+# ---------------------------------------------------------------- win card
+
+## The result card after a cleared board. It arrives in beats instead of
+## all at once: the Arrow Bloom mark opens, the title settles, stars land one
+## by one up the pentatonic ladder, coins count up, then the buttons. A tap
+## anywhere finishes it; replays of beaten levels run at double speed and
+## Reduce motion keeps only gentle fades.
+var win_skipped := false
+var _win_tw: Tween
+var _win_items: Array = []
+var _win_stars: StarsView
+var _win_logo: UiKit.BloomLogo
+var _win_coins: Label
+var _win_coin_total := 0
+var _win_coin_fmt := ""
+
+
+## Celebration started on the board: a tap anywhere skips to the card.
+func _on_celebration_start() -> void:
+	win_skipped = false
+	create_tween().tween_property(toast, "modulate:a", 0.0, 0.2)
+	for c in overlay.get_children():
+		c.queue_free()
+	var catcher := Control.new()
+	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
+	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
+	catcher.gui_input.connect(func(e):
+		if _is_press(e) and board.celebrating():
+			win_skipped = true
+			board.skip_celebration())
+	overlay.add_child(catcher)
+	overlay.visible = true
+
+
+func _is_press(e: InputEvent) -> bool:
+	return (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)
+
+
+## Seconds between the board's celebration handing over and the card.
+func _win_delay() -> float:
+	if win_skipped or mode == "free":
+		return 0.0
+	return 0.12 if board.celebrate_quick else 0.25
+
+
+## Runs cb once the board's celebration hands over (or right away after a
+## skip), plus a short breath.
+var _win_pending := Callable()
+var _win_cb := Callable()     # what shows the result, kept for the watchdog
+var _win_gen := 0             # bumps per board, so an old watchdog stands down
+const WIN_WATCHDOG := 4.0     # seconds after the clear by which a card must be up
+var _win_card_up := -1        # _win_gen of the board whose card made it on screen
+
+
+func _after_win(cb: Callable) -> void:
+	_win_cb = cb
+	_start_win_watchdog()
+	if not board.handed_over():
+		_win_pending = cb
+		return
+	_run_after_win(cb)
+
+
+func _on_win_handover() -> void:
+	if _win_pending.is_valid():
+		var cb := _win_pending
+		_win_pending = Callable()
+		_run_after_win(cb)
+
+
+## Whatever happens (a lost timer, a tween on a freed node, a card measured
+## wrong), a cleared board always ends with a readable result card: if none
+## is up a few seconds after the clear, skip the celebration and show it.
+func _start_win_watchdog() -> void:
+	var gen := _win_gen
+	get_tree().create_timer(WIN_WATCHDOG, true, false, true).timeout.connect(func():
+		if gen != _win_gen or _win_card_up == gen or not play.visible or board.state.remaining != 0:
+			return
+		if _card_ok():
+			return
+		push_warning("win watchdog: no result card, showing it now")
+		Analytics.track("win_watchdog", {"level": _level_key(), "pending": _win_pending.is_valid()})
+		win_skipped = true
+		board.skip_celebration()
+		var cb := _win_pending if _win_pending.is_valid() else _win_cb
+		_win_pending = Callable()
+		if not _card_ok() and cb.is_valid():
+			cb.call()
+		# A card that exists but is invisible or tiny: put it right.
+		for c in overlay.get_children():
+			if c is PanelContainer:
+				c.modulate.a = 1.0
+				c.scale = Vector2.ONE * _fit_panel(c)
+				for k in c.find_children("*", "Control", true, false):
+					k.modulate.a = 1.0
+		overlay.visible = true
+		overlay.modulate.a = 1.0)
+
+
+## Is a result card (or any panel) up, visible and a sensible size?
+func _card_ok() -> bool:
+	if not overlay.visible or overlay.modulate.a < 0.5:
+		return false
+	for c in overlay.get_children():
+		if c is PanelContainer and c.visible and not c.is_queued_for_deletion() and c.modulate.a > 0.5 and c.scale.x >= 0.45:
+			var r := Rect2(c.position + c.size * (1.0 - c.scale.x) / 2.0, c.size * c.scale.x)
+			if r.intersects(Rect2(Vector2.ZERO, overlay.size)):
+				return true
+	return false
+
+
+func _run_after_win(cb: Callable) -> void:
+	var d := _win_delay()
+	if d <= 0.0:
+		cb.call()
+	else:
+		get_tree().create_timer(d).timeout.connect(cb)
+
+
+var _win_last: Array = []   # the last result card's arguments, for Back from Share
+
+
+## make_custom (optional) builds a Control shown in place of the coin row,
+## such as the bonus tally; it is a builder so Back from Share can rebuild it.
+func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins", make_custom := Callable()) -> void:
+	_win_last = [title, body, stars, coins, buttons, coin_fmt, make_custom]
+	for c in overlay.get_children():
+		c.queue_free()
+	var instant := win_skipped
+	var sp := 0.5 if board.celebrate_quick else 1.0
+	var calm := Sfx.reduced_motion
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.3)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e):
+		if _is_press(e):
+			_finish_win_card())
+	overlay.add_child(dim)
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.custom_minimum_size.x = 580
+	p.gui_input.connect(func(e):
+		if _is_press(e):
+			_finish_win_card())
+	overlay.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	p.add_child(v)
+	_win_items.clear()
+	_win_logo = UiKit.BloomLogo.new()
+	_win_logo.custom_minimum_size = Vector2(0, 92)
+	_win_logo.ink = pal["ink"]
+	_win_logo.t = 1.0 if instant else 0.0
+	_win_logo.idle = instant
+	_win_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_win_logo)
+	var tl := _label(title, 42)
+	v.add_child(tl)
+	_win_items.append([tl, 0.08])
+	_win_stars = null
+	if stars >= 0:
+		_win_stars = StarsView.new()
+		_win_stars.stars = stars
+		_win_stars.radius = 36.0
+		_win_stars.speed = 1.0 / sp
+		_win_stars.t = -0.25 * sp
+		_win_stars.custom_minimum_size.y = 96
+		v.add_child(_win_stars)
+	_win_coins = null
+	_win_coin_total = coins
+	_win_coin_fmt = coin_fmt
+	var coin_at := (0.35 + 0.24 * maxi(stars, 0) + 0.1) * sp
+	if make_custom.is_valid():
+		var cu: Control = make_custom.call()
+		v.add_child(cu)
+		_win_items.append([cu, coin_at - 0.1 * sp])
+		coins = 0
+	if coins > 0:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 10)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := UiKit.Icon.new("coin", Color.WHITE, 40)
+		row.add_child(ic)
+		_win_coins = _label(tr(coin_fmt) % (coins if instant else 0), 32)
+		_win_coins.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_win_coins.add_theme_color_override("font_color", Color("#C99700"))
+		row.add_child(_win_coins)
+		v.add_child(row)
+		_win_items.append([row, coin_at - 0.1 * sp])
+	if body != "":
+		var bl := _label(body, 27)
+		bl.add_theme_color_override("font_color", Color(pal["ink"], 0.78))
+		v.add_child(bl)
+		_win_items.append([bl, 0.3 * sp])
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4
+	v.add_child(gap)
+	var bt := 0.55 * sp
+	for b in buttons:
+		var btn := _panel_button(b)
+		v.add_child(btn)
+		_win_items.append([btn, bt])
+		bt += 0.06 * sp
+	overlay.visible = true
+	overlay.modulate.a = 1.0
+	if instant:
+		if _win_stars:
+			_win_stars.skip()
+		_win_card_in.call_deferred(p, true, 0.4)
+		return
+	for it in _win_items:
+		it[0].modulate.a = 0.0
+	_win_tw = create_tween().set_parallel(true)
+	dim.modulate.a = 0.0
+	_win_tw.tween_property(dim, "modulate:a", 1.0, 0.3 * sp)
+	_win_tw.tween_property(_win_logo, "t", 1.0, 0.8 * sp).set_delay(0.05 * sp)
+	_win_tw.tween_callback(_win_logo.set.bind("idle", true)).set_delay(0.85 * sp)
+	for it in _win_items:
+		_win_tw.tween_property(it[0], "modulate:a", 1.0, 0.28 * sp).set_delay(it[1])
+	if coins > 0:
+		var last := [0]
+		_win_tw.tween_method(func(x: float):
+			var n := roundi(x)
+			if not is_instance_valid(_win_coins) or n == last[0]:
+				return
+			_win_coins.text = tr(coin_fmt) % n
+			# A soft coin tick on every few coins, climbing as the total grows.
+			var step := maxi(1, coins / 7)
+			if n / step != last[0] / step:
+				Sfx.play("coin", Sfx.step_pitch(mini(n * 6 / maxi(coins, 1), 8)) * 0.8, -12.0, 0.0)
+			last[0] = n
+			if n == coins:
+				Sfx.buzz(16, 0.35)
+				_pulse(_win_coins), 0.0, float(coins), (0.55 if coins > 10 else 0.35) * sp).set_delay(coin_at).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_win_card_in.call_deferred(p, calm, sp)
+
+
+## Slides the card up into place once it has its real size.
+func _win_card_in(p: Control, calm: bool, sp: float) -> void:
+	if not is_instance_valid(p):
+		return
+	p.modulate.a = 0.0
+	# Wrapped labels settle a frame late; measure after that.
+	await get_tree().process_frame
+	if not is_instance_valid(p):
+		return
+	var k := _fit_panel(p)
+	p.scale = Vector2(k, k)
+	_watch_panel_size(p)
+	_win_card_up = _win_gen
+	var home_y := p.position.y
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(p, "modulate:a", 1.0, 0.3 * sp)
+	if not calm:
+		p.position.y = home_y + 48.0
+		p.scale = Vector2(k, k) * 0.97
+		tw.tween_property(p, "position:y", home_y, 0.45 * sp).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "scale", Vector2(k, k), 0.45 * sp).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+
+func _pulse(c: Control) -> void:
+	if Sfx.reduced_motion or not is_instance_valid(c):
+		return
+	c.pivot_offset = c.size / 2
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(1.12, 1.12), 0.08).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## A tap on the card while it is still arriving: show its final state.
+func _finish_win_card() -> void:
+	if _win_tw and _win_tw.is_valid() and _win_tw.is_running():
+		_win_tw.custom_step(60.0)
+		_win_tw.kill()
+	for it in _win_items:
+		if is_instance_valid(it[0]):
+			it[0].modulate.a = 1.0
+	if is_instance_valid(_win_logo):
+		_win_logo.t = 1.0
+		_win_logo.idle = true
+	if is_instance_valid(_win_stars):
+		_win_stars.skip()
+	if is_instance_valid(_win_coins):
+		_win_coins.text = tr(_win_coin_fmt) % _win_coin_total
+
+
+## "Next level" from the card: the card and board fade out together, then
+## the next board fades in while its arrows pop in.
+func _win_transition(cb: Callable) -> void:
+	_win_leaving = true
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(overlay, "modulate:a", 0.0, 0.18)
+	tw.tween_property(board, "modulate:a", 0.0, 0.22)
+	Sfx.play("whoosh", 1.25, -12.0, 0.0)
+	tw.chain().tween_callback(func():
+		overlay.visible = false
+		overlay.modulate.a = 1.0
+		_win_leaving = false
+		cb.call()
+		board.modulate.a = 0.0
+		create_tween().tween_property(board, "modulate:a", 1.0, 0.25))
 
 
 ## Pops a panel in once it has its real size. Short screens (a phone on its
@@ -3636,14 +4070,49 @@ func _panel(title: String, body: String, stars: int, extra: String, buttons: Arr
 func _pop_panel(p) -> void:
 	if not is_instance_valid(p):
 		return
-	# Wrapped labels can report a tall size before the card has its width.
-	if p.size.y > p.get_combined_minimum_size().y + 1:
-		p.reset_size()
-		p.position = ((p.get_parent_area_size() - p.size) / 2).floor()
-	var k := minf(1.0, (Layout.size.y - 40.0) / maxf(1.0, p.size.y))
-	p.pivot_offset = p.size / 2
+	# Wrapped labels report a far too tall size until the container has laid
+	# them out at their real width. Measuring that first size shrank cards to
+	# a speck (a "stuck" win screen) or made Settings tiny, so measure a frame
+	# later, and refit whenever the card or the screen changes size.
+	p.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(p):
+		return
+	var k := _fit_panel(p)
+	p.modulate.a = 1.0
+	_win_card_up = _win_gen
+	_watch_panel_size(p)
 	p.scale = Vector2(0.85, 0.85) * k
 	create_tween().tween_property(p, "scale", Vector2(k, k), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Centres a panel on the overlay and returns the scale that keeps it on
+## screen. Uses the overlay's real size, never less than half size.
+func _fit_panel(p: Control) -> float:
+	p.reset_size()
+	var avail := overlay.size.y if overlay.size.y > 100.0 else Layout.size.y
+	var k := clampf((avail - 40.0) / maxf(1.0, p.size.y), 0.5, 1.0)
+	p.pivot_offset = p.size / 2
+	p.position = ((overlay.size - p.size) / 2.0).round()
+	return k
+
+
+func _watch_panel_size(p: Control) -> void:
+	var refit := func():
+		if is_instance_valid(p) and p.is_inside_tree():
+			var k := _fit_panel(p)
+			p.scale = Vector2(k, k)
+	if not p.resized.is_connected(refit):
+		p.resized.connect(refit, CONNECT_DEFERRED)
+	if not overlay.resized.is_connected(_refit_overlay_panels):
+		overlay.resized.connect(_refit_overlay_panels, CONNECT_DEFERRED)
+
+
+func _refit_overlay_panels() -> void:
+	for c in overlay.get_children():
+		if c is PanelContainer and c.is_inside_tree():
+			var k := _fit_panel(c)
+			c.scale = Vector2(k, k)
 
 
 ## Rewarded ads go through the Ads plug (daily cap, editions, age check).
@@ -3766,39 +4235,77 @@ class StarsView extends Control:
 	var stars := 0
 	var radius := 20.0
 	var t := 0.0
+	var speed := 1.0
 	var played := 0
 	const FIRST := 0.3
 	const GAP := 0.24
+	const LAND := 0.26
+
+	## Jump to the end: every star in place, no sounds.
+	func skip() -> void:
+		t = FIRST + GAP * 3 + 1.2
+		played = stars
+		queue_redraw()
 
 	func _process(delta: float) -> void:
-		if t > FIRST + GAP * 3 + 0.4:
+		if t > FIRST + GAP * 3 + 1.2:
 			return
-		t += delta
-		# Each earned star lands with its own note, one step higher.
-		while played < stars and t >= FIRST + played * GAP:
-			Sfx.play("star", Sfx.step_pitch(played * 2), -2.0, 0.0)
+		t += delta * speed
+		# Each earned star lands with its own note, one step higher; a full
+		# set resolves on the octave with a fuller buzz.
+		while played < stars and t >= FIRST + played * GAP + LAND * 0.7:
+			Sfx.play("star", Sfx.step_pitch(played * 2 + (1 if played == 2 else 0)), -2.0, 0.0)
 			Sfx.buzz(12 + played * 6, 0.3 + played * 0.15)
 			played += 1
 		queue_redraw()
 
+	func _star(c: Vector2, r: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for kk in 10:
+			var rr := (r if kk % 2 == 0 else r * 0.46)
+			var a := -PI / 2 + kk * PI / 5
+			pts.append(c + Vector2(cos(a), sin(a)) * rr)
+		return pts
+
 	func _draw() -> void:
-		var gap := radius * 2.6
-		var start := size.x / 2 - gap
+		var gold := Color("#F2A900")
+		var gap := radius * 2.7
+		var calm := Sfx.reduced_motion
 		for i in 3:
-			var c := Vector2(start + i * gap, size.y / 2)
-			var earned := i < stars
-			var k := clampf((t - FIRST - i * GAP) / 0.22, 0.0, 1.0) if earned else 1.0
-			var sc := 1.0 + 2.7 * pow(k - 1.0, 3.0) + 1.7 * pow(k - 1.0, 2.0) if earned else 1.0
-			if earned and k < 1.0 and k > 0.0:
-				draw_arc(c, radius * (1.0 + k * 1.2), 0, TAU, 32, Color("#F2A900", 1.0 - k), 4.0, true)
-			var pts := PackedVector2Array()
-			for kk in 10:
-				var r := (radius if kk % 2 == 0 else radius * 0.45) * sc
-				var a := -PI / 2 + kk * PI / 5
-				pts.append(c + Vector2(cos(a), sin(a)) * r)
-			draw_colored_polygon(pts, Color(0.6, 0.6, 0.65, 0.35))
-			if earned and k > 0.0:
-				draw_colored_polygon(pts, Color("#F2A900"))
+			# Left to right in reading order (right to left in Arabic).
+			var slot := i if not is_layout_rtl() else 2 - i
+			var c := Vector2(size.x / 2 + (slot - 1) * gap, size.y / 2 + (6.0 if i != 1 else -4.0))
+			var r := radius * (1.12 if i == 1 else 1.0)
+			draw_colored_polygon(_star(c, r), Color(0.6, 0.6, 0.65, 0.28))
+			if i >= stars:
+				continue
+			var k := clampf((t - FIRST - i * GAP) / LAND, 0.0, 1.0)
+			if k <= 0.0:
+				continue
+			var after := t - FIRST - i * GAP - LAND
+			if calm:
+				var cc := gold
+				cc.a = k
+				draw_colored_polygon(_star(c, r), cc)
+				continue
+			# Drops in from above, a little big, and settles with a soft overshoot.
+			var e := 1.0 + 2.2 * pow(k - 1.0, 3.0) + 1.2 * pow(k - 1.0, 2.0)
+			var pos := c + Vector2(0, -radius * 0.9 * (1.0 - k) * (1.0 - k))
+			var sc := lerpf(1.6, 1.0, e)
+			# Soft halo after landing, then it fades to a faint glow.
+			if after > 0.0:
+				var ha := 0.22 * exp(-after * 3.0) + 0.05
+				draw_circle(c, r * 1.4, Color(gold, ha * 0.5))
+				draw_circle(c, r * 1.15, Color(gold, ha))
+				# A ring of tiny sparks on landing.
+				if after < 0.45:
+					var u := after / 0.45
+					for s in 8:
+						var d := Vector2.from_angle(s * TAU / 8.0 + i)
+						var p0 := c + d * r * (1.1 + u * 0.9)
+						draw_line(p0, p0 + d * r * 0.3 * (1.0 - u), Color(gold, 1.0 - u), 3.0, true)
+			var col := gold.lerp(Color.WHITE, 0.45 * (1.0 - k))
+			draw_colored_polygon(_star(pos, r * sc), col)
 
 
 class PictureCard extends Control:
