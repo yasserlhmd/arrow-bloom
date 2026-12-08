@@ -11,11 +11,17 @@ extends Control
 ## finger barely moved, so a drag never opens a level. Pinch out (or the
 ## overview button, or a double-tap on empty space) shows every album at once
 ## with its stars; tap an album there to fly back into it.
+##
+## Side spots (side_spots.gd) branch off the path: treasure chests, bloom
+## gardens, event gardens and a shortcut past a Hard level. Each shows its
+## coin price before it is tapped; the path itself never needs one.
 
 signal level_tapped(n: int)
 signal locked_tapped(n: int)
 ## The view moved between the normal map and the overview.
 signal overview_changed(on: bool)
+## A side spot was tapped (id from SideSpots).
+signal spot_tapped(id: String)
 
 const STEP := 150.0       # vertical distance between nodes
 const BANNER := 170.0     # extra space for an album banner
@@ -66,6 +72,12 @@ var _settling := false
 var _anim := {}           # fly-to animation {from_y, to_y, from_z, to_z, t, dur}
 var _last_empty_tap := -10.0
 var _last_empty_pos := Vector2.ZERO
+## Side spots on this map (SideSpots.spots) and where each one sits.
+var spots: Array = []
+var skipped := {}         # level (as string) -> true: passed with a shortcut
+var _spot_at := {}        # id -> content position
+const SPOT_R := 40.0
+var _xf := Transform2D.IDENTITY   # the camera transform the map is drawn with
 
 
 func _ready() -> void:
@@ -73,9 +85,10 @@ func _ready() -> void:
 	clip_contents = true
 
 
-func setup(total: int, unlocked_level: int, star_map: Dictionary) -> void:
+func setup(total: int, unlocked_level: int, star_map: Dictionary, side: Array = []) -> void:
 	unlocked = unlocked_level
 	stars = star_map
+	spots = side
 	# Show every album up to the current one, plus the next album as a locked
 	# preview so there is always somewhere to go.
 	var a := (unlocked - 1) / LevelSource.ALBUM_SIZE
@@ -100,7 +113,41 @@ func _layout() -> void:
 		var x := w / 2 + sin(n * 0.85) * minf(210.0, w * 0.3)
 		_pos.append(Vector2(x, y))
 		y -= STEP
+	_place_spots()
 	_clamp_hard()
+
+
+## Each side spot sits beside its level, on whichever side is further from
+## the path, a little above it (a shortcut sits level with its node).
+func _place_spots() -> void:
+	_spot_at.clear()
+	var w := _w()
+	var used: Array[Vector2] = []
+	for s in spots:
+		var n := int(s["anchor"])
+		if n < 1 or n > _pos.size():
+			continue
+		var p := node_pos(n)
+		var up := 0.0 if s["kind"] == "shortcut" else STEP * 0.45
+		var best := Vector2.ZERO
+		var best_d := -1.0
+		for side in [-1.0, 1.0]:
+			for reach in [210.0, 170.0, 250.0]:
+				var q := Vector2(clampf(p.x + side * minf(reach, w * 0.36), SPOT_R + 34.0, w - SPOT_R - 34.0), p.y - up)
+				var d := INF
+				for m in range(maxi(1, n - 2), mini(_pos.size(), n + 3) + 1):
+					d = minf(d, q.distance_to(node_pos(m)))
+				for u in used:
+					d = minf(d, q.distance_to(u) * 0.8)
+				if d > best_d + 1.0:
+					best_d = d
+					best = q
+		_spot_at[s["id"]] = best
+		used.append(best)
+
+
+func spot_pos(id: String) -> Vector2:
+	return _spot_at.get(id, Vector2.ZERO)
 
 
 func _w() -> float:
@@ -411,6 +458,12 @@ func _tap(screen: Vector2) -> void:
 			var target := node_pos(clampi(unlocked, best * LevelSource.ALBUM_SIZE + 1, (best + 1) * LevelSource.ALBUM_SIZE)).y
 			fly_to(target, 1.0)
 		return
+	for s in spots:
+		if _spot_at.has(s["id"]) and p.distance_to(_spot_at[s["id"]]) <= SPOT_R * 1.35:
+			_shake["spot:" + str(s["id"])] = 0.4 if s.get("state", "") == "teaser" else 0.0
+			spot_tapped.emit(str(s["id"]))
+			_last_empty_tap = -10.0
+			return
 	for n in range(1, count + 1):
 		if p.distance_to(node_pos(n)) <= NODE_R * 1.25:
 			if n <= unlocked:
@@ -495,7 +548,8 @@ func _draw() -> void:
 		return
 	# Content rows in view (plus a margin), then draw the map scaled.
 	var view := Rect2(Vector2(0, cam_y - 200.0 / zoom), Vector2(_w(), size.y / zoom + 400.0 / zoom))
-	draw_set_transform(Vector2(size.x / 2.0 - _w() / 2.0 * zoom, -cam_y * zoom), 0.0, Vector2(zoom, zoom))
+	_xf = Transform2D(0.0, Vector2(zoom, zoom), 0.0, Vector2(size.x / 2.0 - _w() / 2.0 * zoom, -cam_y * zoom))
+	draw_set_transform_matrix(_xf)
 	var over := is_overview()
 	# Path: the walked part in colour, the rest as soft dots.
 	for n in range(1, count):
@@ -550,6 +604,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 		_draw_overview()
 		return
+	_draw_spots(view)
 	for n in range(1, count + 1):
 		var p := node_pos(n)
 		if p.y < view.position.y - 80 or p.y > view.end.y + 80:
@@ -563,6 +618,12 @@ func _draw() -> void:
 			draw_circle(p, r - 6, ink.lightened(0.12))
 			_text(str(n), p + Vector2(0, 11), 32, panel)
 			_peak_mark(n, p, r)
+			if skipped.has(str(n)):
+				# Passed with a shortcut: still open for its stars.
+				var c := p + Vector2(-r * 0.78, -r * 0.78)
+				draw_circle(c, 18.0, Color.WHITE)
+				draw_circle(c, 15.0, Color("#22A06B"))
+				UiKit.draw_icon(self, "skip", c, 11.0, Color.WHITE)
 			var s: int = int(stars.get(str(n), 0))
 			for k in 3:
 				var sp := p + Vector2((k - 1) * 26, r + 10 - (6 if k == 1 else 0))
@@ -596,6 +657,119 @@ func _draw() -> void:
 			UiKit.draw_icon(self, "lock", p + Vector2(0, -6), 22.0, Color(ink, 0.35))
 			_text(str(n), p + Vector2(0, 30), 18, Color(ink, 0.4))
 			_peak_mark(n, p, r * 0.88)
+
+
+## Side spots: a dotted branch from the level, the spot itself, and a pill
+## with its price (or progress, or a check once finished).
+func _draw_spots(view: Rect2) -> void:
+	for s in spots:
+		var id := str(s["id"])
+		if not _spot_at.has(id):
+			continue
+		var q: Vector2 = _spot_at[id]
+		if q.y < view.position.y - 120 or q.y > view.end.y + 120:
+			continue
+		var st := str(s.get("state", "locked"))
+		var kind := str(s["kind"])
+		var col := Color(str(s.get("color", "#F2A900")))
+		var fade := 0.45 if st == "teaser" else 1.0
+		var k := "spot:" + id
+		if _shake.has(k):
+			q.x += sin(_shake[k] * 50.0) * 7.0
+		var from := node_pos(int(s["anchor"]))
+		var segs := 7
+		for i in range(1, segs):
+			var u := float(i) / segs
+			draw_circle(from.lerp(q, u), 5.0, Color(col, 0.5 * fade))
+		if kind == "shortcut":
+			_draw_shortcut(s, q)
+			continue
+		# Bed: a soft round patch with a ring.
+		var bed := Color(col, 0.16 * fade) if st != "done" else Color(col, 0.28)
+		draw_circle(q + Vector2(0, 5), SPOT_R + 6, Color(0, 0, 0, 0.10 * fade))
+		draw_circle(q, SPOT_R + 6, Color(panel, fade))
+		draw_circle(q, SPOT_R + 2, bed)
+		draw_arc(q, SPOT_R + 6, 0, TAU, 40, Color(col, 0.8 * fade), 4.0, true)
+		if st == "open":
+			var rt := fposmod(_time * 0.7, 1.0)
+			draw_arc(q, SPOT_R + 8 + rt * 22.0, 0, TAU, 40, Color(col, 0.5 * (1.0 - rt)), 4.0, true)
+		if kind == "treasure":
+			UiKit.draw_icon(self, "chest", q + Vector2(0, 2), SPOT_R * 0.8, Color(col.darkened(0.1), fade) if st != "done" else Color(col, 0.55))
+		else:
+			var opened := 1.0 if st == "done" else (0.35 + 0.65 * float(SideSpots.step(id)) / maxf(1.0, float(s.get("boards", 4)))) if st == "open" else 0.3
+			var sway := sin(_time * 1.6 + q.y) * 0.08 if st != "teaser" else 0.0
+			UiKit.draw_flower(self, q, SPOT_R * (0.85 if st == "done" else 0.75), Color(col, fade), int(s.get("petals", 5)), opened, sway)
+		if st == "teaser" or st == "locked":
+			if st == "teaser":
+				draw_circle(q + Vector2(SPOT_R * 0.7, -SPOT_R * 0.7), 15.0, Color(panel))
+				UiKit.draw_icon(self, "lock", q + Vector2(SPOT_R * 0.7, -SPOT_R * 0.72), 13.0, Color(ink, 0.5))
+			_spot_pill(q + Vector2(0, SPOT_R + 22), str(s["price"]), Color("#FFF3C4") if st == "locked" else Color(dot), Color(ink, fade), true)
+		elif st == "open":
+			_spot_pill(q + Vector2(0, SPOT_R + 22), "%d/%d" % [SideSpots.step(id), int(s.get("boards", 1))], col, Color.WHITE, false)
+		else:
+			var cc := q + Vector2(SPOT_R * 0.72, -SPOT_R * 0.72)
+			draw_circle(cc, 15.0, Color("#22A06B"))
+			draw_polyline(PackedVector2Array([cc + Vector2(-7, 0), cc + Vector2(-2, 5), cc + Vector2(8, -6)]), Color.WHITE, 3.5, true)
+		var tag := ""
+		if kind == "sponsored":
+			tag = tr("Sponsored") + ((" · " + str(s.get("sponsor_name", ""))) if str(s.get("sponsor_name", "")) != "" else "")
+		elif kind == "event":
+			tag = tr("Event")
+		if tag != "" and font:
+			_spot_pill(q + Vector2(0, -SPOT_R - 22), tag, Color(ink, 0.85), Color.WHITE, false, 18)
+
+
+## The shortcut: a green pill beside the stuck level, with its price.
+func _draw_shortcut(s: Dictionary, q: Vector2) -> void:
+	if not font:
+		return
+	var fs := 22
+	var word := tr("Skip")
+	var price := str(s["price"])
+	var ww := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var pw := font.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	# [skip icon] Skip  (coin) 300
+	var w := 22.0 + 26.0 + 8.0 + ww + 14.0 + 22.0 + 6.0 + pw + 22.0
+	var r := Rect2(q - Vector2(w / 2, 30), Vector2(w, 60))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#22A06B")
+	sb.set_corner_radius_all(30)
+	sb.shadow_color = Color(0, 0, 0, 0.18)
+	sb.shadow_size = 6
+	draw_style_box(sb, r)
+	var x := r.position.x + 22.0
+	UiKit.draw_icon(self, "skip", Vector2(x + 13, q.y), 14.0, Color.WHITE)
+	x += 34.0
+	draw_string(font, Vector2(x, q.y + fs * 0.36), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	x += ww + 14.0
+	_coin(Vector2(x + 11, q.y), 11.0)
+	x += 28.0
+	draw_string(font, Vector2(x, q.y + fs * 0.36), price, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
+
+## A coin in map space (UiKit.draw_coin sets its own transform, so the
+## camera transform is put back afterwards).
+func _coin(c: Vector2, r: float) -> void:
+	UiKit.draw_coin(self, _xf * c, r * _xf.get_scale().x)
+	draw_set_transform_matrix(_xf)
+
+
+## Small rounded label under or over a spot; with_coin puts a coin before it.
+func _spot_pill(c: Vector2, t: String, bgc: Color, fg: Color, with_coin: bool, fs := 20) -> void:
+	if not font:
+		return
+	var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := tw + 28.0 + (26.0 if with_coin else 0.0)
+	var r := Rect2(c - Vector2(w / 2, 17), Vector2(w, 34))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bgc
+	sb.set_corner_radius_all(17)
+	draw_style_box(sb, r)
+	var x := r.position.x + 14.0
+	if with_coin:
+		_coin(Vector2(x + 10, c.y), 10.0)
+		x += 26.0
+	draw_string(font, Vector2(x, c.y + fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, fg)
 
 
 ## Hard levels wear a flame badge on the map (two for Super hard), so a
