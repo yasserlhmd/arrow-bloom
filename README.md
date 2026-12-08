@@ -25,7 +25,18 @@ arrow is in its path it bounces back and you lose a heart. Clear the board to wi
 `arrow_core::pack::make_level(n)` and `make_seeded(seed)` are deterministic.
 Native builds call them through the GDExtension; the web build calls the same
 code compiled to WebAssembly. Levels 1-300 also ship as `game/levels/levels.json`
-as a fallback. Daily puzzles use the date as seed (YYYYMMDD); friend challenges
+as a fallback.
+
+From level 301 the path is endless: `arrow_core::endless::make_endless(n, version)`
+plans each level (beat, album, featured piece, size, shape, pattern recipe, with
+variety rules against the last 30 levels), sets two separate dials (arrow
+**length** and **tangle**), and keeps only boards that pass the quality gates
+(solvable, free-arrow band for the beat, recipe signature, at most 30% stubs).
+Board outlines come from `core/src/outlines.rs`. Rules are versioned
+(`ENGINE_VERSION`); the save keeps where each version starts, so a board a player
+has seen never changes. The next level is built in the background (a Rust thread
+natively, a web worker on the web). `levelgen endless 301 400` prints a report;
+`levelgen json <n>` prints one level. Daily puzzles use the date as seed (YYYYMMDD); friend challenges
 use a 6-digit code, so everyone with the code gets the same board.
 
 Special pieces: chain (orange, clears touching arrows), coin (gold), two-way

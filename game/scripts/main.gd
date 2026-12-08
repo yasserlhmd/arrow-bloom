@@ -2054,6 +2054,8 @@ func _start_level(n: int) -> void:
 	level_no = n
 	mode = "level"
 	_start_board(l, "%d · %s" % [n, _lname(l["name"])])
+	# Endless path: build the next board while this one is played.
+	LevelSource.prefetch(n + 1)
 
 
 func _today_seed() -> int:
@@ -2179,7 +2181,7 @@ func _teach(l: Dictionary, n: int) -> void:
 	var coin: int = first.call(func(a): return a["kind"] == "Coin")
 	if coin >= 0:
 		guide.tip("coin", tr("Coin arrow"), tr("Gold arrows pay 5 bonus coins when they leave."), coin)
-	if l.get("shape", "rect") != "rect" and mode == "level":
+	if BoardView.is_picture(l.get("shape", "rect")) and mode == "level":
 		guide.tip("picture", tr("Picture board"), tr("Clear every arrow to reveal the picture and add it to your album."))
 	if s.w >= 11 or s.h >= 12:
 		guide.tip("zoom", tr("Big board?"), tr("Pinch (or mouse wheel) to zoom, or double-tap an empty spot. Drag to move. Double-tap again or tap the corners button to fit."), board)
@@ -2574,7 +2576,7 @@ func _on_cleared() -> void:
 	var peak_bonus := _peak_bonus()
 	bonus += peak_bonus
 	var shape: String = board.level.get("shape", "rect")
-	var picture := shape != "rect"
+	var picture := BoardView.is_picture(shape)
 	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
 	if picture:
 		Save.data["pictures"][shape] = true
@@ -2671,7 +2673,10 @@ func _replay_meta(title: String) -> void:
 	r.mode = mode
 	r.max_hearts = MAX_HEARTS
 	match mode:
-		"level": r.source = {"kind": "level", "n": level_no}
+		"level":
+			r.source = {"kind": "level", "n": level_no}
+			if level_no >= LevelSource.FIRST_ENDLESS:
+				r.source["v"] = LevelSource.rules_version(level_no)
 		"daily": r.source = {"kind": "daily", "seed": _today_seed()}
 		"challenge": r.source = {"kind": "challenge", "code": challenge_code}
 		"zen": r.source = {"kind": "zen", "n": _zen_no()}
