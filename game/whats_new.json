@@ -1,11 +1,19 @@
 [
  {
-  "version": "0.11.7",
+  "version": "0.11.9",
   "date": "2026-12-08",
   "notes": [
    "No more \"When were you born?\" question after a level. The game never asks your age or name by itself.",
    "Want to add your birth month and year? It's optional, in Settings, Privacy, and you can clear it any time. Left empty, the game stays child-safe: no offers and no personalised ads.",
    "Play with friends and Puzzle Hall publish open straight away. Change your silly name any time in your Profile."
+  ]
+ },
+ {
+  "version": "0.11.7",
+  "date": "2026-12-08",
+  "notes": [
+   "New booster: Slide. Tap it and blocked arrows glow, with their own music. Tap a glowing one and it slides forward until it touches the arrow in its way. No heart lost. Tap Slide again to cancel for free.",
+   "Slide is next to Hint in the tool row, in the shop (100 coins, or 3 for 250), in the ? guide and in the Academy lesson \"Who's in the way?\". It's off in friend challenges."
   ]
  },
  {

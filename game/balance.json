@@ -5,6 +5,7 @@
   "hint": 60,
   "continue": 100,
   "magnet": 150,
+  "slide": 100,
   "xray": 80,
   "undo": 40,
   "continue_hard": 150,
@@ -90,6 +91,16 @@
    "price": 375,
    "grants": {
     "magnets": 3
+   }
+  },
+  {
+   "id": "slide3",
+   "icon": "slide",
+   "title": "3 slides",
+   "desc": "Move one blocked arrow up to the arrow in its way, free of mistakes.",
+   "price": 250,
+   "grants": {
+    "slides": 3
    }
   },
   {

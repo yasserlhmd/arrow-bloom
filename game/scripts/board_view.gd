@@ -9,6 +9,9 @@ signal touched
 signal locked_tap(arrow: int)
 ## An armed arrow launched by itself once its path cleared (Zen penalty).
 signal auto_escaped(ids: Array, cells: int)
+## Slide booster: an arrow slid up to its blocker, or a tap missed the glow.
+signal slid(arrow: int, dist: int)
+signal slide_refused(arrow: int)
 
 const PICTURE_COLORS := {
 	"heart": Color("#E5484D"), "house": Color("#C8553D"), "fish": Color("#0F9D8F"),
@@ -23,6 +26,7 @@ const TWO_WAY_COLOR := Color("#2F80ED")
 const HINT_COLOR := Color("#22C08A")
 const PEEK_COLOR := Color("#F59E0B")
 const ERROR_COLOR := Color("#E5484D")
+const SLIDE_COLOR := Color("#14B8A6")
 
 var level: Dictionary = {}
 var state := PuzzleState.new()
@@ -57,6 +61,9 @@ signal combo_reached(n: int)
 ## the level reloads. Tapping it again while marked is free.
 var last_wrong := -1
 var locked := false
+var slide_mode := false   # Slide booster armed: glowing arrows slide instead of leaving
+var slide_opts := {}      # arrow -> [ends] it may slide from (PuzzleState.slide_options)
+var _slide_t := 0.0
 ## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
 ## red and launches by itself as soon as its path is clear, earning nothing.
 var arm_on_wrong := false
@@ -206,6 +213,8 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	last_wrong = -1
 	locked = false
 	armed.clear()
+	slide_mode = false
+	slide_opts = {}
 	queue_redraw()
 
 
@@ -221,6 +230,7 @@ func set_palette(p: Dictionary) -> void:
 
 ## Magnet booster: every free arrow leaves at once. Returns how many left.
 func magnet() -> int:
+	slide_mode = false
 	var free := state.free_arrows()
 	for f in free:
 		_tap(f, -1)
@@ -242,6 +252,71 @@ func spawn(a: Dictionary, delay := 0.3) -> int:
 			"c": Color(_arrow_color(i), 0.5), "r0": cell * 0.2, "r1": cell * 0.9, "w": cell * 0.08}))
 	queue_redraw()
 	return i
+
+
+## Slide booster: light up every arrow that can slide (blocked, with room to
+## move, and the board stays solvable). Returns how many glow; 0 = nothing to
+## slide and the mode stays off.
+func start_slide() -> int:
+	slide_opts = state.slide_options()
+	slide_mode = not slide_opts.is_empty()
+	_slide_t = 0.0
+	queue_redraw()
+	return slide_opts.size()
+
+
+func stop_slide() -> void:
+	slide_mode = false
+	slide_opts = {}
+	queue_redraw()
+
+
+## Slides arrow i up to its blocker with a snake-like glide. end: 0 head,
+## 1 tail, -1 the first end on offer. Returns the cells travelled.
+func slide_arrow(i: int, end := -1) -> int:
+	var ends: Array = slide_opts.get(i, [])
+	if not slide_mode:
+		ends = []
+		for e in [0, 1]:
+			if state.slide_distance(i, e == 1) > 0:
+				ends.append(e)
+	if ends.is_empty():
+		return 0
+	if not ends.has(end):
+		end = int(ends[0])
+	var tail := end == 1
+	var a: Dictionary = state.arrows[i]
+	var from: Array = a["cells"].duplicate()
+	var from_dir: Vector2i = a["dir"]
+	var from_tail: Vector2i = a["tail_dir"]
+	var b := state.blocker(i, tail)
+	var dist := state.slide(i, tail)
+	if dist <= 0:
+		return 0
+	_rec(Replay.SLIDE, i, end)
+	slide_mode = false
+	slide_opts = {}
+	var dur := 0.2 + dist * 0.05
+	anims[i] = {"type": "slide", "t": 0.0, "dur": dur, "dist": dist, "tail": tail,
+		"from": from, "from_dir": from_dir, "from_tail": from_tail}
+	if last_wrong == i:
+		last_wrong = -1
+	hint_arrow = -1
+	armed.erase(i)
+	Sfx.play("whoosh", 1.25, -6.0)
+	var gen := _gen
+	var hit_dir := Vector2(from_tail if tail else from_dir)
+	var blk: int = b[0] if not b.is_empty() else -1
+	get_tree().create_timer(dur * 0.9).timeout.connect(func():
+		if gen != _gen:
+			return
+		if blk >= 0:
+			bumps[blk] = {"t": 0.0, "dir": hit_dir * 0.5}
+		Sfx.play("tick", 0.8, -4.0)
+		Sfx.buzz(8, 0.15))
+	slid.emit(i, dist)
+	queue_redraw()
+	return dist
 
 
 ## X-ray booster: draw every arrow's path for a few seconds.
@@ -641,6 +716,9 @@ func _process(delta: float) -> void:
 		dirty = true
 	if tutorial_arrow >= 0:
 		dirty = true
+	if slide_mode:
+		_slide_t += delta
+		dirty = true
 	if combo_timer > 0:
 		combo_timer -= delta
 		if combo_timer <= 0:
@@ -854,6 +932,14 @@ func _end_for(i: int, p: Vector2) -> int:
 
 func _tap(i: int, end := -1, auto := false) -> void:
 	if anims.has(i) or state.removed[i]:
+		return
+	if slide_mode and not auto:
+		if slide_opts.has(i):
+			slide_arrow(i, end)
+		else:
+			lock_shake[i] = 0.3
+			Sfx.play("tick", 1.3, -6.0)
+			slide_refused.emit(i)
 		return
 	_rec(Replay.AUTO if auto else Replay.TAP, i, end)
 	var a: Dictionary = state.arrows[i]
@@ -1291,6 +1377,8 @@ func _draw() -> void:
 	for i in state.arrows.size():
 		if state.removed[i] and not anims.has(i):
 			continue
+		if slide_mode and slide_opts.has(i):
+			_draw_slide_glow(i)
 		_draw_arrow(i)
 	if peek >= 0:
 		_draw_peek()
@@ -1483,6 +1571,33 @@ func is_mistake(i: int) -> bool:
 	return i == last_wrong and not state.removed[i] and not armed.has(i)
 
 
+## Slide mode: a soft pulsing glow around an arrow that can slide, plus small
+## dots on the cells it would glide over.
+func _draw_slide_glow(i: int) -> void:
+	var a: Dictionary = state.arrows[i]
+	var cells: Array = a["cells"]
+	var pulse := 0.5 + 0.5 * sin(_slide_t * 5.0 + i * 0.7)
+	var gc := SLIDE_COLOR if not Palette.colorblind else Color("#FFFFFF")
+	var pts := PackedVector2Array()
+	for c in cells:
+		pts.append(_center(Vector2(c)))
+	var w := cell * (0.62 + 0.1 * pulse)
+	for layer in 2:
+		var lw := w * (1.0 + 0.45 * layer)
+		var lc := Color(gc, (0.5 - 0.26 * layer) * (0.7 + 0.3 * pulse))
+		if pts.size() >= 2:
+			draw_polyline(pts, lc, lw, true)
+		for p in pts:
+			draw_circle(p, lw * 0.5, lc)
+	for end in slide_opts.get(i, []):
+		var tail: bool = end == 1
+		var d: Vector2i = a["tail_dir"] if tail else a["dir"]
+		var c: Vector2i = cells[0] if tail else cells[-1]
+		for k in state.slide_distance(i, tail):
+			c += d
+			draw_circle(_center(Vector2(c)), cell * (0.08 + 0.03 * pulse), Color(gc, 0.75))
+
+
 ## Point at distance u along the arrow's path (cells, then the head's ray).
 func _path_pos(cells: Array, d: Vector2, u: float) -> Vector2:
 	var n := cells.size()
@@ -1529,12 +1644,22 @@ func _draw_arrow(i: int) -> void:
 	var scale := 1.0
 	if anims.has(i):
 		var an: Dictionary = anims[i]
-		if an.get("tail", false):
+		if an["type"] == "slide":
+			# Drawn on its old cells, moved forward along its own path.
+			cells = an["from"].duplicate()
+			d = Vector2(an["from_dir"])
+			if an["tail"]:
+				cells.reverse()
+				d = Vector2(an["from_tail"])
+		elif an.get("tail", false):
 			cells = cells.duplicate()
 			cells.reverse()
 			d = Vector2(a["tail_dir"])
 		var t: float = maxf(0.0, an["t"]) / an["dur"]
 		match an["type"]:
+			"slide":
+				# Glide out, ease in to a soft stop against the blocker.
+				s = an["dist"] * (1.0 - pow(1.0 - t, 3.0))
 			"escape":
 				# Anticipation: a tiny pull back, then accelerate away.
 				const K := 0.1
@@ -1567,6 +1692,8 @@ func _draw_arrow(i: int) -> void:
 		draw_set_transform(_off + push)
 		restore = true
 	var col := _arrow_color(i)
+	if slide_mode and not slide_opts.has(i):
+		col = col.lerp(dot, 0.55)
 	var locked_now := state.is_locked(i)
 	if locked_now:
 		col = col.lerp(dot, 0.45)

@@ -10,6 +10,7 @@ const HINT := 2     # a: hinted arrow
 const XRAY := 3     # a: tenths of a second
 const UNDO := 4     # heart given back
 const REVIVE := 5   # continued with one heart
+const SLIDE := 6    # Slide booster: a: arrow, b: end (0 head, 1 tail)
 
 const LINK_VERSION := 1
 const LINK_PREFIX := "#r-"
@@ -85,6 +86,11 @@ func analyze() -> Array:
 						for g in gone:
 							s.remove(g)
 						info["removed"] = gone.size()
+			SLIDE:
+				if i >= 0 and i < s.arrows.size():
+					s.slide(i, int(e[3]) == 1)
+					if last_wrong == i:
+						last_wrong = -1
 			UNDO:
 				hearts = mini(max_hearts, hearts + 1)
 				last_wrong = -1
