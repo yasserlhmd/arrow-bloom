@@ -1,5 +1,34 @@
 [
  {
+  "version": "0.10.9",
+  "date": "2026-12-08",
+  "notes": [
+   "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
+   "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
+   "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
+  ]
+ },
+ {
+  "version": "0.10.8",
+  "date": "2026-12-08",
+  "notes": [
+   "A new win moment: the last arrow rings out, the cleared arrows come back as dots that dance in a ripple and fade, then the result card arrives step by step.",
+   "Tap during the celebration to skip it. Levels you replay celebrate twice as fast, and Reduce motion keeps it calm.",
+   "One Share button on the result card: share the replay video or the picture from one screen. Missed it? Tap a cleared level on the map to share it later.",
+   "Fixed: the win screen could get stuck without a result card, and some panels could show up tiny."
+  ]
+ },
+ {
+  "version": "0.10.7",
+  "date": "2026-12-07",
+  "notes": [
+   "A welcome card on Home, once a day: it greets you by name and tells you when you last played.",
+   "Today's gift opens by itself and the coins fly into your wallet.",
+   "Your daily streak shows as a flickering flame with the day count and the freezes you hold.",
+   "Tap the card to skip it. It never covers PLAY, and Reduce motion keeps it still."
+  ]
+ },
+ {
   "version": "0.10.6",
   "date": "2026-12-07",
   "notes": [
