@@ -853,6 +853,7 @@ func _editor_tests() -> void:
 # ------------------------------------------------------------ multiplayer board
 
 func _duel_tests() -> void:
+	Profile._p()["social_asked"] = true   # skip the one-time name prompt
 	main.open_online()
 	await frame()
 	var scr = main.online_screen

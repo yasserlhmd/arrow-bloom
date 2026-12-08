@@ -1,11 +1,26 @@
 [
  {
-  "version": "0.10.15",
-  "date": "2026-12-07",
+  "version": "0.11.5",
+  "date": "2026-12-08",
   "notes": [
    "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.",
    "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
    "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ]
+ },
+ {
+  "version": "0.11.0",
+  "date": "2026-12-07",
+  "notes": [
+   "Rebalanced coins and prices to match what you really earn. Shop prices follow your country.",
+   "Every player gets a silly name like Captain Noodle and a cool or silly avatar. Tap your avatar on the home screen to change them.",
+   "Boosters show how many you have. Out of one? Tap it for a quick shop, then carry on.",
+   "Finish a level fast, clean and without help for bonus coins, with a quick tally at the end. Bigger combos pay more.",
+   "New Privacy settings: personalised ads, play statistics, sponsored messages, and Delete my data.",
+   "New Inbox (the envelope on the home screen): gifts, news, friends and replies in one place.",
+   "Arrow skins: new looks for your arrows. Earn them with stars, medals and skin shards, or buy them. Find them in your profile or the shop.",
+   "Season pass: earn XP as you play for free rewards each month, with an optional premium track. Bloom Plus adds a daily gift and no ads, with a 7-day free trial.",
+   "Surprise drops can now hold skin shards."
   ]
  },
  {

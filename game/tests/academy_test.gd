@@ -117,7 +117,7 @@ func run(main) -> int:
 		ac._check(k != 2)
 		ac._qi += 1
 		ac._next_question()
-	f += check(Save.coins() == coins + Academy.DAILY_COINS and not ac.daily_ready(), "daily quiz pays once")
+	f += check(Save.coins() == coins + Academy.daily_coins() and not ac.daily_ready(), "daily quiz pays once")
 	ac.note_fail("L5", 0, false)
 	ac.note_fail("L5", 0, false)
 	f += check(ac.fails_for("L5") == 2, "fails are counted per level")

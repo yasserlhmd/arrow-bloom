@@ -30,6 +30,8 @@ var mask: Array[bool] = []
 var ink := Color("#2B2D42")
 var dot := Color("#E3DDD2")
 var accent := Color("#2B2D42")
+var skin: Dictionary = {}
+var skin_on := false   # the player's arrow skin applies (levels, daily, zen; not training or multiplayer)
 
 var cell := 40.0
 var origin := Vector2.ZERO
@@ -991,7 +993,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	combo += 1
 	combo_timer = 1.4
 	if combo >= 3:
-		floaters.append({"text": tr("Combo x%d") % combo, "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
+		floaters.append({"text": tr("Combo x%d") % combo + "  +%d" % Perf.combo_coins(combo), "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
 		combo_reached.emit(combo)
 	if state.remaining == 0 and full_celebration:
 		_last_arrow(i, tail)
@@ -1334,8 +1336,17 @@ func _draw() -> void:
 		var fp: Vector2 = f["p"]
 		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
 		f["p"] = fp
-		draw_string_outline(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(6, fs / 6), Color(bgc.darkened(0.3) if bgc.get_luminance() < 0.5 else Color.WHITE, c.a))
-		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+		# A solid coral pill with white text reads on light and dark boards alike.
+		var asc := font.get_ascent(fs)
+		var pad := Vector2(fs * 0.45, fs * 0.18)
+		var pill := Rect2(f["p"] - Vector2(tsz.x / 2, asc) - pad, tsz + pad * 2)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(c, c.a * 0.95)
+		sb.set_corner_radius_all(int(pill.size.y / 2))
+		sb.shadow_color = Color(0, 0, 0, 0.25 * c.a)
+		sb.shadow_size = 6
+		draw_style_box(sb, pill)
+		draw_string(font, f["p"] - Vector2(tsz.x / 2, 0), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, c.a))
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
 		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
 	draw_set_transform(Vector2.ZERO)
@@ -1475,9 +1486,17 @@ func _col(key: String) -> Color:
 	return ink
 
 
+## Regular arrows can wear a cosmetic skin (monet/skins.gd); special arrows never do.
+func _regular(i: int) -> bool:
+	var kind: String = state.arrows[i]["kind"]
+	return not state.arrows[i]["two_way"] and kind != "Chain" and kind != "Coin" and level.get("shape", "rect") == "rect" and not _is_key(i)
+
+
 func _arrow_color(i: int) -> Color:
 	var kind: String = state.arrows[i]["kind"]
 	var c := ink
+	if skin_on and _regular(i):
+		c = Skins.body_color(skin, ink, pal["bg"], Palette.is_dark(pal))
 	if level.get("shape", "rect") != "rect":
 		c = accent.lerp(ink, 0.25)
 	if state.arrows[i]["two_way"]:
@@ -1635,10 +1654,13 @@ func _draw_arrow(i: int) -> void:
 		for p in pts:
 			draw_circle(p, ow * 0.5, oc)
 		_draw_head(head, d, oc, scale * 1.25)
-	if pts.size() >= 2:
-		draw_polyline(pts, col, width, true)
-	for p in pts:
-		draw_circle(p, width * 0.5, col)
+	if skin_on and str(skin.get("style", "")) != "" and _regular(i) and not locked_now and not marked:
+		Skins.draw_body(self, pts, col, width, skin, pal["bg"])
+	else:
+		if pts.size() >= 2:
+			draw_polyline(pts, col, width, true)
+		for p in pts:
+			draw_circle(p, width * 0.5, col)
 	_draw_head(head, d, col, scale)
 	if marked:
 		# A cross badge on the tail end: "this one was blocked".

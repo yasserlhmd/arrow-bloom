@@ -105,6 +105,9 @@ func _record(event: String, props: Dictionary) -> Dictionary:
 
 
 func track(event: String, props := {}) -> void:
+	# "Share play statistics" off in Settings, Privacy: record nothing.
+	if not Privacy.analytics_on():
+		return
 	var e := props.duplicate()
 	e["event"] = event
 	e["t"] = int(Time.get_unix_time_from_system())
