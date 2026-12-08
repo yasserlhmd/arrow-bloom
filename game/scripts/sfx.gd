@@ -282,6 +282,20 @@ const MOODS := [
 			[46, 53, 57, 62], [41, 48, 52, 57], [43, 50, 53, 55], [48, 52, 55, 60]],
 		"bells": [72, 74, 77, 79, 81, 84, 86]},
 ]
+## Slide booster mood: a dreamy, floaty loop that plays only while slide mode
+## is on. Kept out of MOODS so modes that pick "seed % MOODS.size()" never land
+## on it.
+const SLIDE_MOOD := 5
+const GLIDE := {"name": "Glide", "secs": 24.0, "seed": 59, "gap": [0.45, 1.1], "echo": 0.55, "shine": 0.3,
+	"chords": [[50, 57, 62, 64], [48, 55, 60, 62], [46, 53, 58, 60], [48, 55, 60, 65],
+		[50, 57, 62, 64], [53, 60, 65, 67], [46, 53, 58, 60], [48, 55, 60, 62]],
+	"bells": [74, 76, 79, 81, 83, 86, 88, 91]}
+
+
+func _mood_def(m: int) -> Dictionary:
+	return GLIDE if m == SLIDE_MOOD else MOODS[m]
+
+
 ## Album index (LevelSource.ALBUMS order) -> mood.
 const ALBUM_MOODS := [0, 4, 2, 4, 0, 1, 4, 3, 2, 4, 3, 2, 1, 4, 0]
 
@@ -290,11 +304,11 @@ func mood_for_album(album: int) -> int:
 	return ALBUM_MOODS[album % ALBUM_MOODS.size()]
 
 
-func set_mood(m: int) -> void:
-	m = clampi(m, 0, MOODS.size() - 1)
+func set_mood(m: int, fade := 2.0) -> void:
+	m = clampi(m, 0, SLIDE_MOOD)
 	mood = m
 	if _music_cache.has(m):
-		_switch_to(_music_cache[m])
+		_switch_to(_music_cache[m], fade)
 		return
 	if _music_job.get("mood", -1) == m or m in _music_queue:
 		return
@@ -303,7 +317,7 @@ func set_mood(m: int) -> void:
 		_start_music_render(_music_queue.pop_front())
 
 
-func _switch_to(stream: AudioStreamWAV) -> void:
+func _switch_to(stream: AudioStreamWAV, fade := 2.0) -> void:
 	if _music.stream == stream:
 		_apply_music()
 		return
@@ -322,8 +336,8 @@ func _switch_to(stream: AudioStreamWAV) -> void:
 	_music.play()
 	var old := _music_old
 	var tw := _music_tween().set_parallel(true)
-	tw.tween_property(_music, "volume_db", MUSIC_DB, 2.0)
-	tw.tween_property(old, "volume_db", -40.0, 2.0)
+	tw.tween_property(_music, "volume_db", MUSIC_DB, fade)
+	tw.tween_property(old, "volume_db", -40.0, fade)
 	tw.chain().tween_callback(old.stop)
 
 
@@ -331,7 +345,7 @@ func _switch_to(stream: AudioStreamWAV) -> void:
 ## pentatonic bell notes (with an optional echo). Rendered a slice per frame
 ## (pad, then bells, then packing to 16-bit) so play stays smooth.
 func _start_music_render(m: int) -> void:
-	var md: Dictionary = MOODS[m]
+	var md: Dictionary = _mood_def(m)
 	var secs: float = md["secs"]
 	var n := int(RATE * secs)
 	var buf := PackedFloat32Array()
@@ -469,10 +483,10 @@ func _render_step() -> void:
 					_switch_to(wav)
 				if not _music_queue.is_empty():
 					_start_music_render(_music_queue.pop_front())
-				elif _music_cache.size() < MOODS.size():
+				elif _music_cache.size() < SLIDE_MOOD + 1:
 					# Idle: render the other moods ahead of time, so starting
-					# a level in another album switches music at once.
-					for k in MOODS.size():
+					# a level in another album (or Slide) switches music at once.
+					for k in SLIDE_MOOD + 1:
 						if not _music_cache.has(k):
 							_start_music_render(k)
 							break

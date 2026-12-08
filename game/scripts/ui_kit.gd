@@ -196,6 +196,14 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_rect(Rect2(c + Vector2(r * 0.33, -r * 0.65), Vector2(r * 0.34, r * 0.6)), col)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.67, -r * 0.8), Vector2(r * 0.34, r * 0.22)), Color.WHITE)
 			ci.draw_rect(Rect2(c + Vector2(r * 0.33, -r * 0.8), Vector2(r * 0.34, r * 0.22)), Color.WHITE)
+		"slide":
+			# An arrow gliding right, with speed lines behind it, up to a wall.
+			ci.draw_line(c + Vector2(-r * 0.35, 0), c + Vector2(r * 0.3, 0), col, r * 0.26)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.62, 0), c + Vector2(r * 0.22, -r * 0.34), c + Vector2(r * 0.22, r * 0.34)]), col)
+			for k in 3:
+				var y := (k - 1) * r * 0.32
+				ci.draw_line(c + Vector2(-r * 0.95, y), c + Vector2(-r * (0.55 if k == 1 else 0.65), y), Color(col, 0.75), r * 0.12)
+			ci.draw_line(c + Vector2(r * 0.82, -r * 0.6), c + Vector2(r * 0.82, r * 0.6), col, r * 0.16)
 		"xray":
 			# An eye.
 			var pts := PackedVector2Array()
