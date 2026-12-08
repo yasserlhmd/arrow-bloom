@@ -54,6 +54,7 @@ func run(main) -> void:
 	failures += await _replays(main)
 	failures += await _academy(main)
 	failures += await _economy(main)
+	failures += load("res://tests/slide_test.gd").new().run(main)
 	failures += await _monet(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
