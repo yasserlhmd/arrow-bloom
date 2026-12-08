@@ -145,6 +145,10 @@ func _popups(main) -> void:
 	await _snap(main, "17b-inbox-gifts", 1.0)
 	main.tester.show_whats_new(Tester.notes().slice(0, 3))
 	await _snap(main, "18-whats-new", 1.0)
+	main.tester.whats_new._turn(1)
+	await _snap(main, "18b-whats-new-next", 0.6)
+	main.tester.whats_new.show_all(true)
+	await _snap(main, "19-all-updates", 1.0)
 	get_tree().quit()
 
 

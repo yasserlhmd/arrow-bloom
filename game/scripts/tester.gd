@@ -29,6 +29,7 @@ var _note := ""
 var _rating := 0
 var _stars: Array = []
 var _share_wait := -1.0
+var whats_new: WhatsNew   # the open What's new pages (kept so its buttons stay alive)
 
 
 func _ready() -> void:
@@ -214,24 +215,11 @@ func _maybe_whats_new() -> bool:
 
 func show_whats_new(list: Array = []) -> void:
 	if list.is_empty():
-		list = notes().slice(0, 1)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	for e in list.slice(0, 3):
-		if list.size() > 1:
-			var h: Label = main._label(tr("Version %s") % e.get("version", ""), 26)
-			h.modulate.a = 0.7
-			box.add_child(h)
-		for line in e.get("notes", []):
-			var l: Label = main._label("•  " + tr(str(line)), 26)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size.x = 520
-			box.add_child(l)
-	main._panel(tr("What's new"), "", -1, "", [
-		[tr("Nice!"), func(): main.overlay.visible = false, UiKit.CORAL, "sparkle"],
-		[tr("Send feedback"), func(): open_feedback(), null, "feedback"],
-	], box)
+		list = notes().filter(func(e): return str(e.get("version", "")) == version())
+		if list.is_empty():
+			list = notes().slice(0, 1)
+	whats_new = WhatsNew.new(main, self)
+	whats_new.show(list)
 
 
 # ---------------------------------------------------------------- install tip
