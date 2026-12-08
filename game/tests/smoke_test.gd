@@ -344,9 +344,24 @@ func _round8(main) -> int:
 	art._process(0.0)
 	for step in 40:
 		art._process(0.1)
-	if not art._fired.has("end"):
+	if not art._fired.has("end") or not art.ready_to_start:
 		f += 1
-		print("FAIL splash timeline")
+		print("FAIL splash timeline (loader never ready)")
+	# The loader waits for a tap, then fades into the game.
+	var sp: Control = main.get_node_or_null("Splash")
+	await get_tree().create_timer(0.5).timeout
+	if not is_instance_valid(sp) or sp.get_meta("closing", false):
+		f += 1
+		print("FAIL loader closed without a tap")
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	if is_instance_valid(sp):
+		sp.gui_input.emit(tap)
+	await get_tree().create_timer(0.6).timeout
+	if is_instance_valid(sp) and sp.is_inside_tree():
+		f += 1
+		print("FAIL loader did not close on tap")
 	main._show(main.home)
 	Save.data = saved
 	Save.save()
