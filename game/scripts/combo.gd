@@ -87,13 +87,8 @@ static func tier_up(n: int) -> bool:
 
 ## Coins for one combo step: bigger combos pay more.
 static func coins(n: int) -> int:
-	if n >= 8:
-		return 3
-	if n >= 5:
-		return 2
-	if n >= START:
-		return 1
-	return 0
+	# Amounts come from the economy (Perf.combo_coins, game/balance.json).
+	return Perf.combo_coins(n) if n >= START else 0
 
 
 ## The short text that pops up over the arrow, e.g. "Great! x5  +2".
