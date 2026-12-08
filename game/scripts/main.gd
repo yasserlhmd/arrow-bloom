@@ -8,6 +8,7 @@ const MAX_HEARTS := 3
 const IDLE_HINT_SECONDS := 9.0
 var MAGNET_PRICE: int = Balance.i("prices.magnet", 120)
 var XRAY_PRICE: int = Balance.i("prices.xray", 60)
+var SLIDE_PRICE: int = Balance.i("prices.slide", 100)
 var AD_COINS: int = Balance.i("rewards.rewarded_ad", 50)
 
 var level_no := 1
@@ -50,6 +51,8 @@ var magnet_btn: Button
 var aids_used := 0     # hints, boosters, peek top-ups, undos this board (performance bonus)
 var combos_hit := 0
 var xray_btn: Button
+var slide_btn: Button
+var _slide_mood_back := -1   # 1 while slide mode's music plays
 var can_undo := false
 var restart_btn: Button
 var undos_used := 0
@@ -140,7 +143,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -195,6 +198,10 @@ func _ready() -> void:
 		var t6 = load("res://tests/layout_shots.gd").new()
 		add_child(t6)
 		t6.run(self, args[args.find("--layout-shots") + 1], "--live" in args)
+	if "--slide-shots" in args:
+		var t8 = load("res://tests/slide_test.gd").new()
+		add_child(t8)
+		t8.shots(self, args[args.find("--slide-shots") + 1], args[args.find("--lang") + 1] if "--lang" in args else "en")
 	if "--drops-demo" in args:
 		var t7 = load("res://tests/drops_test.gd").new()
 		add_child(t7)
@@ -384,6 +391,8 @@ func _show(screen: Control) -> void:
 		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null, academy.screen if academy else null]:
 			if extra and is_instance_valid(extra):
 				screens.append(extra)
+	if screen != play and board and board.slide_mode:
+		_end_slide_mode()
 	for s in screens:
 		if s.visible and s != screen:
 			_clear_toast()
@@ -1892,6 +1901,7 @@ var shop_coin: Array
 func _i18n_shop_keys() -> Array:
 	return [tr("3 hints"), tr("Each shows one arrow that can leave."), tr("10 hints"), tr("Best value for tricky albums."),
 		tr("3 magnets"), tr("Pull out every free arrow at once."), tr("3 X-rays"), tr("See every path for 5 seconds."),
+		tr("3 slides"), tr("Move one blocked arrow up to the arrow in its way, free of mistakes."),
 		tr("Streak freeze"), tr("Covers one missed daily. Hold up to 2.")]
 
 
@@ -1957,7 +1967,7 @@ func _shop_card(icon: String, title: String, desc: String, price_text: String, c
 	bs.set_corner_radius_all(22)
 	badge.add_theme_stylebox_override("panel", bs)
 	h.add_child(badge)
-	var col: Color = {"hint": UiKit.GREEN, "magnet": UiKit.PURPLE, "xray": UiKit.SKY, "freeze": Color("#38BDF8"),
+	var col: Color = {"hint": UiKit.GREEN, "magnet": UiKit.PURPLE, "xray": UiKit.SKY, "slide": BoardView.SLIDE_COLOR, "freeze": Color("#38BDF8"),
 		"gift": UiKit.CORAL, "noads": Color("#E5484D"), "coin": UiKit.GOLD, "play": UiKit.GREEN}.get(icon, _ink())
 	if swatch is Dictionary:
 		col = Color(swatch["ink"])
@@ -2024,6 +2034,7 @@ func _refresh_shop() -> void:
 			"hint3", "hint10": have = tr("  ·  you have %d") % Save.hints()
 			"magnet3": have = tr("  ·  you have %d") % Save.item("magnets")
 			"xray3": have = tr("  ·  you have %d") % Save.item("xrays")
+			"slide3": have = tr("  ·  you have %d") % Save.item("slides")
 			"freeze": have = tr("  ·  you have %d") % Save.freezes()
 		var id: String = it["id"]
 		var ok := not (id == "freeze" and Save.freezes() >= Save.MAX_FREEZES)
@@ -2113,6 +2124,7 @@ func _buy(id: String) -> void:
 		"hint10": Save.data["hints"] = Save.hints() + 10
 		"magnet3": Save.add_item("magnets", 3)
 		"xray3": Save.add_item("xrays", 3)
+		"slide3": Save.add_item("slides", 3)
 		"freeze": Save.data["freezes"] = mini(Save.MAX_FREEZES, Save.freezes() + 1)
 	Save.save()
 	Analytics.track("shop_buy", {"item": id, "price": price})
@@ -2244,6 +2256,8 @@ func _build_play() -> void:
 	play.add_child(board)
 	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
+	board.slid.connect(_on_slid)
+	board.slide_refused.connect(func(_i): _toast(tr("Only glowing arrows can slide. Tap Slide again to cancel.")))
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
 	board.celebration_skippable.connect(_on_celebration_start)
@@ -2292,6 +2306,8 @@ func _build_play() -> void:
 	bottom.add_child(undo_btn)
 	hint_btn = _tool("hint", tr("Hint"), _use_hint, Color("#22A06B"))
 	bottom.add_child(hint_btn)
+	slide_btn = _tool("slide", tr("Slide"), _use_slide, BoardView.SLIDE_COLOR.darkened(0.15))
+	bottom.add_child(slide_btn)
 	magnet_btn = _tool("magnet", tr("Magnet"), _use_magnet, Color("#8B5CF6"))
 	bottom.add_child(magnet_btn)
 	xray_btn = _tool("xray", tr("X-ray"), _use_xray, Color("#0EA5E9"))
@@ -2595,18 +2611,71 @@ func _use_xray() -> void:
 	_toast(tr("Green paths are clear, red ones are blocked"))
 
 
+## Slide booster: tap it and every blocked arrow that has room to move glows,
+## with its own music. Tap a glowing arrow and it slides up to the arrow in its
+## way and stops there: no heart, no mistake. Free arrows don't glow and can't
+## be picked. Tapping Slide again cancels for free; one is used only when an
+## arrow actually slides. Off in competitive modes (no pay-to-win).
+func _slide_allowed() -> bool:
+	if mode == "training" or mode == "zen" or mode == "free":
+		return false
+	return mode != "challenge" or bool(Balance.value("fairness.competitive_boosters", false))
+
+
+func _use_slide() -> void:
+	if board.slide_mode:
+		_end_slide_mode()
+		_toast(tr("Slide cancelled. Nothing used."))
+		return
+	if board.locked or not _slide_allowed():
+		return
+	if Save.item("slides") <= 0:
+		_quick_shop("slide")
+		return
+	if board.start_slide() == 0:
+		_toast(tr("No arrow can slide right now. Nothing used."))
+		return
+	_slide_mood_back = 1
+	Sfx.set_mood(Sfx.SLIDE_MOOD, 0.6)
+	Sfx.play("whoosh", 1.6, -8.0)
+	board.hint_arrow = -1
+	_toast(tr("Tap a glowing arrow: it slides up to the arrow in its way."))
+	_refresh_hud()
+
+
+## Leaves slide mode without using anything and brings the music back.
+func _end_slide_mode() -> void:
+	if board and board.slide_mode:
+		board.stop_slide()
+	if _slide_mood_back >= 0:
+		Sfx.end_slide_mood(0.8)
+		_slide_mood_back = -1
+	if slide_btn:
+		_refresh_hud()
+
+
+func _on_slid(arrow: int, dist: int) -> void:
+	Save.add_item("slides", -1)
+	Save.save()
+	aids_used += 1
+	Analytics.track("booster_used", {"level": _level_key(), "booster": "slide", "cells": dist})
+	_end_slide_mode()
+	_toast(tr("Slid %d cells. No heart lost.") % dist if dist != 1 else tr("Slid 1 cell. No heart lost."))
+
+
 ## Out of a booster: the game pauses (the overlay stops the clock) and a small
 ## shop for that booster opens. Buy and you're back where you were.
 const QUICK_SHOP := {
 	"hint": {"title": "Get more hints", "items": [["", 1, "hint"], ["hint3", 3, ""], ["hint10", 10, ""]], "one": "1 hint", "many": "%d hints"},
 	"magnet": {"title": "Get more magnets", "items": [["", 1, "magnet"], ["magnet3", 3, ""]], "one": "1 magnet", "many": "%d magnets"},
 	"xray": {"title": "Get more X-rays", "items": [["", 1, "xray"], ["xray3", 3, ""]], "one": "1 X-ray", "many": "%d X-rays"},
+	"slide": {"title": "Get more slides", "items": [["", 1, "slide"], ["slide3", 3, ""]], "one": "1 slide", "many": "%d slides"},
 }
 
 
 func _i18n_quick_shop() -> Array:
 	return [tr("Get more hints"), tr("Get more magnets"), tr("Get more X-rays"), tr("1 hint"), tr("%d hints"),
-		tr("1 magnet"), tr("%d magnets"), tr("1 X-ray"), tr("%d X-rays")]
+		tr("1 magnet"), tr("%d magnets"), tr("1 X-ray"), tr("%d X-rays"), tr("Get more slides"), tr("1 slide"), tr("%d slides")]
 
 
 func _quick_shop(kind: String) -> void:
@@ -2627,6 +2696,7 @@ func _quick_shop(kind: String) -> void:
 				"hint": Save.data["hints"] = Save.hints() + n
 				"magnet": Save.add_item("magnets", n)
 				"xray": Save.add_item("xrays", n)
+				"slide": Save.add_item("slides", n)
 			Save.save()
 			Analytics.track("quick_buy", {"item": kind, "n": n, "price": price, "level": _level_key()})
 			Sfx.play("coin")
@@ -2718,6 +2788,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	undo_btn.disabled = true
 	guide.clear()
 	zen_mistakes = 0
+	_slide_mood_back = -1
 	match mode:
 		"level", "training": Sfx.set_mood(Sfx.mood_for_album((n - 1) / LevelSource.ALBUM_SIZE) if mode == "level" else 0)
 		"daily": Sfx.set_mood(_today_seed() % Sfx.MOODS.size())
@@ -2746,6 +2817,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	mistakes_label.visible = mode == "zen" or (mode == "free" and not free_hearts)
 	magnet_btn.visible = not calm
 	xray_btn.visible = not calm
+	slide_btn.visible = _slide_allowed()
 	undo_btn.visible = not calm
 	coach.visible = calm
 	play_calm = calm
@@ -2825,6 +2897,8 @@ func _teach(l: Dictionary, n: int) -> void:
 	if mode == "level" and n >= 6:
 		guide.tip("magnet", tr("Magnet"), tr("Stuck? Magnet pulls out every free arrow at once, for coins."), magnet_btn)
 		guide.tip("xray", tr("X-ray"), tr("X-ray shows each arrow's path for 5 seconds: green is clear, red is blocked."), xray_btn)
+	if mode == "level" and n >= 8 and _slide_allowed():
+		guide.tip("slide", tr("Slide"), tr("Slide nudges one blocked arrow forward until it touches the arrow in its way. No heart lost. Tap Slide, then a glowing arrow."), slide_btn)
 
 
 func _play_tour() -> void:
@@ -2834,6 +2908,7 @@ func _play_tour() -> void:
 		["t_undo", tr("Undo"), tr("Mis-tapped? Undo returns the heart. The first one each level is free."), undo_btn],
 		["t_hint", tr("Hint"), tr("Shows a free arrow. You get one free hint every day."), hint_btn],
 		["t_restart", tr("Restart"), tr("Start this board again from the beginning."), restart_btn],
+		["t_slide", tr("Slide"), tr("Moves one blocked arrow up to the arrow in its way. No heart lost."), slide_btn],
 		["t_magnet", tr("Magnet"), tr("Pulls out every free arrow at once, for coins."), magnet_btn],
 		["t_xray", tr("X-ray"), tr("Shows each arrow's path for 5 seconds: green is clear, red is blocked."), xray_btn],
 		["t_help", tr("The ? guide"), tr("Explains every special piece on the current board, any time."), help_btn],
@@ -2888,6 +2963,8 @@ func _refresh_hud() -> void:
 		_cap(hint_btn, tr("Hint · free"))
 	_cap(magnet_btn, tr("Magnet ×%d") % Save.item("magnets"))
 	_cap(xray_btn, tr("X-ray ×%d") % Save.item("xrays"))
+	if slide_btn:
+		_cap(slide_btn, tr("Cancel") if board.slide_mode else tr("Slide ×%d") % Save.item("slides"))
 	_cap(undo_btn, tr("Undo") if undos_used == 0 else tr("Undo · %d") % UNDO_PRICE)
 	hearts_view.queue_redraw()
 
