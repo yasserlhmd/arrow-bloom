@@ -164,19 +164,19 @@
    },
    {
     "w": "Streak",
-    "d": "How many days in a row you played the daily puzzle.",
+    "d": "How many days in a row you cleared at least one board, in any mode.",
     "icon": "ui:flame",
     "needs": ""
    },
    {
     "w": "Streak freeze",
-    "d": "Saves your streak when you miss a day. You can hold 2.",
+    "d": "Saves your streak when you miss a day. You can hold 2 (3 with Bloom Plus).",
     "icon": "ui:freeze",
     "needs": ""
    },
    {
     "w": "Daily gift",
-    "d": "Free coins once a day, just for opening the game.",
+    "d": "Free coins once a day when you open the game. It grows with your streak.",
     "icon": "ui:gift",
     "needs": ""
    },
@@ -190,6 +190,18 @@
     "w": "Rank",
     "d": "Your Academy title, from Beginner to Arrow master, as your medals grow.",
     "icon": "ui:school",
+    "needs": ""
+   },
+   {
+    "w": "Nectar",
+    "d": "Made by the bees of your Home garden while you're away, up to a full jar. Spend it on decorations and a bigger hive. It never turns into coins.",
+    "icon": "ui:flower",
+    "needs": ""
+   },
+   {
+    "w": "Hive",
+    "d": "How many hours of nectar your garden can hold before you collect it. A bigger hive holds more.",
+    "icon": "ui:flower",
     "needs": ""
    }
   ]
@@ -288,7 +300,7 @@
    },
    {
     "w": "Daily puzzle",
-    "d": "One new board each day, the same for everyone. Play it to grow your streak.",
+    "d": "One new board each day, the same for everyone.",
     "icon": "ui:daily",
     "needs": ""
    },

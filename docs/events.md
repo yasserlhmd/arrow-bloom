@@ -1,6 +1,6 @@
 # Weekly events and the sticker book
 
-Built from the premium-games review (Dec 2026, items 4 and 5). Version 0.11.19.
+Built from the premium-games review (Dec 2026, items 4 and 5). Version 0.11.22.
 
 ## Weekly events (`game/events.json`, `game/scripts/weekly_events.gd`)
 
