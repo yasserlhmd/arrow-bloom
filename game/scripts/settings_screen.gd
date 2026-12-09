@@ -689,18 +689,23 @@ func _sec_controls(box: VBoxContainer) -> void:
 	_try_area(box, tr("Try it here"))
 
 
+## Saves the language and reloads the game in it (also used by Home's globe).
+static func switch_lang(m: Node, code: String) -> void:
+	if code == I18n.lang or not I18n.has(code):
+		return
+	set_pref("lang", code)
+	I18n.set_lang(code)
+	I18n.reloaded = true
+	m.get_tree().reload_current_scene.call_deferred()
+
+
 func _sec_language(box: VBoxContainer) -> void:
 	var c := _card(box)
 	for e in I18n.LANGS:
 		var code: String = e[0]
 		var on: bool = code == I18n.lang
 		var r := _nav_row(c, "globe", Color("#14B8A6"), e[1], tr("In use") if on else "", func():
-			if code == I18n.lang:
-				return
-			set_pref("lang", code)
-			I18n.set_lang(code)
-			I18n.reloaded = true
-			main.get_tree().reload_current_scene.call_deferred(), on, not on)
+			switch_lang(main, code), on, not on)
 		if r:
 			r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			r.set_meta("test_skip", true)   # reloads the whole game
@@ -799,9 +804,12 @@ func _sec_help(box: VBoxContainer) -> void:
 		main.guide.reset()
 		main.tour_pending = true
 		main._toast(tr("The tour starts in your next level")), null)
-	_action(c, "play", tr("Play training again"), tr("The four practice boards from the start."), func():
+	_action(c, "play", tr("Play training again"), tr("The five practice boards from the start."), func():
 		close()
 		main._start_training(0), null)
+	_action(c, "sparkle", tr("How combos work"), tr("The rules, your best combos and your combo medals."), func():
+		close()
+		main._open_combos(), null)
 	_action(c, "school", tr("Academy"), tr("Lessons for the techniques strong players use."), func():
 		close()
 		main.academy.open(), Academy.ACCENT)
