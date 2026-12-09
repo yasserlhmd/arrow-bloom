@@ -35,6 +35,15 @@
   ]
  },
  {
+  "version": "0.11.5",
+  "date": "2026-12-08",
+  "notes": [
+   "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.",
+   "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
+   "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ]
+ },
+ {
   "version": "0.11.4",
   "date": "2026-12-08",
   "notes": [
@@ -72,7 +81,7 @@
   "date": "2026-12-08",
   "notes": [
    "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.",
-   "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves."
+   "The blocked arrow then stays red, with an outline and a cross, so you can see your mis-tap. It clears when you undo or another arrow leaves."
   ]
  },
  {

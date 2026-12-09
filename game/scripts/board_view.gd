@@ -78,6 +78,10 @@ var armed := {}          # arrow -> seconds its path has been clear (-1 = still 
 const ARMED_DELAY := 0.35
 var _time := 0.0
 var rings: Array = []   # {p, life, max, c, r0, r1, w}: expanding shockwave rings
+## Bloom: every arrow that leaves drops a faint petal where it sat (cells, so
+## zoom and pan keep them in place). When the board is cleared the petals
+## gather in the middle as the celebration's bloom opens: "Bloomed!".
+var petals: Array = []  # {c: Vector2 cell, col: Color, a: float angle, t: float age}
 var bumps := {}         # arrow -> {t, dir}: a blocker recoiling when hit
 var intro := 9.0        # seconds since the level appeared (drives the pop-in)
 var _off := Vector2.ZERO
@@ -197,6 +201,7 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	floaters.clear()
 	combo = 0
 	rings.clear()
+	petals.clear()
 	bumps.clear()
 	_gen += 1
 	intro = 9.0 if Sfx.reduced_motion else 0.0
@@ -788,6 +793,10 @@ func _process(delta: float) -> void:
 	if reveal >= 0 and reveal < 1.0 and celebrate_t < 0.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
 		dirty = true
+	for pt in petals:
+		if pt["t"] < 1.0:
+			pt["t"] += delta
+			dirty = true
 	if celebrate_t >= 0.0:
 		_tick_celebration(delta)
 		dirty = true
@@ -1075,6 +1084,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 			_burst(g, int(mini(6 + len_g * 2, 22) * mult))
 	for g in gone:
 		armed.erase(g)
+		_drop_petal(g)
 	if auto:
 		# Self-launch: its own sound and a red streak, but no combo and no coins.
 		Sfx.play("whoosh", 0.8, 0.0)
@@ -1390,6 +1400,7 @@ func _draw() -> void:
 	if celebrate_t >= 0.0:
 		_draw_dots()
 
+	_draw_petals()
 	if xray > 0:
 		_draw_xray()
 	for i in state.arrows.size():
@@ -1445,6 +1456,50 @@ func _draw() -> void:
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
 		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
 	draw_set_transform(Vector2.ZERO)
+
+
+const PETAL_GATHER := 0.45
+const PETAL_COLS := ["#FF7A3D", "#22A06B", "#E9B10A", "#E5484D"]
+
+
+func _drop_petal(i: int) -> void:
+	var cells: Array = state.arrows[i]["cells"]
+	var c := Vector2(cells[cells.size() / 2])
+	# Plain arrows take the logo's petal colours; special arrows keep their own.
+	var col := _arrow_color(i)
+	if state.arrows[i]["kind"] not in ["Chain", "Coin"] and not state.arrows[i]["two_way"]:
+		col = Color(PETAL_COLS[petals.size() % PETAL_COLS.size()])
+	petals.append({"c": c, "col": col, "a": randf() * TAU, "t": 0.0})
+
+
+func _board_mid() -> Vector2:
+	return origin + Vector2(state.w, state.h) * cell / 2
+
+
+## Faint five-dot flowers on the cells arrows have left. Kept small and pale so
+## they never read as something in an arrow's way.
+func _draw_petals() -> void:
+	if petals.is_empty():
+		return
+	# When the board clears, the petals gather into the celebration's bloom.
+	var g := 0.0
+	if celebrate_t >= 0.0:
+		g = 1.0 if Sfx.reduced_motion else clampf(celebrate_t / PETAL_GATHER, 0.0, 1.0)
+	var e := g * g * (3.0 - 2.0 * g)
+	var fade := 1.0 - e
+	if fade <= 0.01:
+		return
+	var mid := _board_mid()
+	for pt in petals:
+		var k: float = clampf(pt["t"] / 0.35, 0.0, 1.0)
+		var p := _center(pt["c"]).lerp(mid, e)
+		var col: Color = pt["col"]
+		col.a = 0.4 * k * fade
+		var r := cell * 0.085 * (0.6 + 0.4 * k)
+		for j in 5:
+			var a: float = pt["a"] + j * TAU / 5.0
+			draw_circle(p + Vector2(cos(a), sin(a)) * r, r * 0.75, col)
+		draw_circle(p, r * 0.55, Color(dot.lerp(col, 0.4), col.a * 1.4))
 
 
 ## A simple pointing hand that taps up and down over the target.
