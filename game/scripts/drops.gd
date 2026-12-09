@@ -4,9 +4,14 @@ extends Control
 ## carried by a little canopy of arrow petals. Tap it to collect it, or let it
 ## drift away; nothing happens if you ignore it.
 ##
-## Where they fly: only through the HUD lane (the title and progress line on
-## phones, the HUD column on wide screens), never over the board, so a seed can
-## never catch a tap meant for an arrow.
+## Where they fly: they parachute down from the top into the free strip
+## above the board (or the title line on phones, or down the HUD column on
+## wide screens), sway there, then drift away. Never over the board, so a seed
+## can never catch a tap meant for an arrow; that is also why there is only one
+## at a time during play.
+## Result shower: sometimes a coin seed is kept for the result card instead,
+## where three small parachutes fall over the card (nothing to cover there);
+## the coins are paid first, so missed parachutes still count (GiftShower).
 ##
 ## What they hold:
 ##   good (green ring)    coins, a free hint, an extra heart, a shield
@@ -42,6 +47,8 @@ const DEFAULTS := {
 	"mystery_good": 0.65,
 	"weights": {"coins": 25, "hint": 15, "heart": 15, "gamble": 15, "mystery": 20, "shard": 10},
 	"shards": 1,              # skin shards per shard seed (A6l arrow skins)
+	"shower_chance": 0.4,     # a coin seed comes as a result-card shower instead
+	"shower_coins": [5, 5, 5],
 }
 const SKINS_PATH := "res://scripts/monet/skins.gd"
 
@@ -66,6 +73,7 @@ var shield := false
 var _spawn_at := -1.0       # play seconds when this board's seed appears
 var _play_t := 0.0
 var _plan := {}             # what this board's seed will be
+var pending_shower := false # this board's seed falls on the result card instead
 
 
 func _init(m) -> void:
@@ -196,6 +204,10 @@ func on_board_start() -> void:
 	_play_t = 0.0
 	_spawn_at = -1.0
 	_plan = plan() if auto else {}
+	pending_shower = false
+	if str(_plan.get("kind", "")) == "coins" and rng.randf() < float(cfg("shower_chance")):
+		pending_shower = true
+		_plan = {}
 	if not _plan.is_empty():
 		_spawn_at = rng.randf_range(float(cfg("spawn_min")), float(cfg("spawn_max")))
 
@@ -320,10 +332,16 @@ func _lane(p: Pod) -> void:
 				x1 = strip.end.x - Pod.R
 		var a := Vector2(x0, y)
 		var b := Vector2(x1, y)
-		p.from = b if rtl else a
-		p.to = a if rtl else b
-		p.sway = Vector2(0, 6)
 		p.rest = a.lerp(b, 0.3 if rtl else 0.7)
+		# Parachute in from above (or from the strip's top edge when the
+		# strip is under the board), sway, then drift off sideways.
+		var top := -Pod.R * 3.0
+		if strip.size.y > 0.0 and strip.get_center().y > main.board.get_global_rect().get_center().y - get_global_rect().position.y:
+			top = strip.position.y + Pod.R * 0.4
+		p.from = Vector2(p.rest.x, top)
+		p.to = a if rtl else b
+		p.sway = Vector2(14, 0)
+		p.fall = true
 	else:
 		# Down the HUD column, under the title and progress.
 		var x := sr.get_center().x
@@ -349,6 +367,17 @@ func _move(p: Pod, delta: float) -> void:
 	var c: Vector2
 	if p.still:
 		c = p.rest
+	elif p.fall:
+		if k < 0.35:
+			var u := k / 0.35
+			c = p.from.lerp(p.rest, 1.0 - (1.0 - u) * (1.0 - u))
+		elif k < 0.75:
+			c = p.rest + Vector2(0, sin((k - 0.35) * 12.0) * 4.0)
+		else:
+			var u := (k - 0.75) / 0.25
+			c = p.rest.lerp(p.to, u * u)
+		c += p.sway * sin(p.t * 2.4)
+		p.rotation = sin(p.t * 2.4 + 0.6) * 0.12
 	else:
 		c = p.from.lerp(p.to, k) + p.sway * sin(p.t * 2.4)
 	p.position = c - p.size / 2.0
@@ -373,6 +402,34 @@ func _collect(p: Pod) -> void:
 			Sponsors.clicked(info["sponsor"], "drop")
 	Analytics.track("drop_tap", {"kind": info["kind"], "outcome": outcome, "level": main._level_key(), "sponsor": str(info.get("sponsor", {}).get("id", ""))})
 	main._refresh_hud()
+
+
+## A few small parachutes over the result card (called by main once the card
+## is up). Pays the coins first, then shows them falling to the coin line.
+## Returns the shower, or null when this board has none.
+func result_shower(card: Control, target: Control = null) -> GiftShower:
+	if not pending_shower or not is_instance_valid(card):
+		return null
+	pending_shower = false
+	var amounts: Array = cfg("shower_coins")
+	var total := 0
+	for a in amounts:
+		total += int(a)
+	Save.next_reason = "drop"
+	Save.add_coins(total)
+	_count("n")
+	Analytics.track("drop_shower", {"level": main._level_key(), "coins": total})
+	if Sfx.reduced_motion:
+		main._toast(tr("+%d coins") % total)
+		main._refresh_hud()
+		return null
+	var r := card.get_global_rect()
+	var to := (target.get_global_rect().get_center() if is_instance_valid(target) else r.get_center())
+	var s := GiftShower.make(main, amounts, Rect2(r.position, Vector2(r.size.x, 1)), to, card.scale.x)
+	s.done.connect(func():
+		if is_instance_valid(main):
+			main._refresh_hud())
+	return s
 
 
 ## Gives what the seed holds. Returns the outcome name.
@@ -498,6 +555,7 @@ class Pod extends Control:
 	var rest := Vector2.ZERO
 	var sway := Vector2.ZERO
 	var still := false
+	var fall := false        # down to rest, sway, then off to the side
 	var popped := -1.0
 	var outcome := ""
 

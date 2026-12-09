@@ -18,10 +18,10 @@
   "cells_per_coin": 15,
   "coin_arrow": 5,
   "combo": 1,
-  "daily_base": 20,
-  "daily_per_streak_day": 3,
+  "daily_base": 30,
+  "daily_per_streak_day": 0,
   "daily_streak_cap": 10,
-  "gift": 20,
+  "gift": 15,
   "training_first": 50,
   "zen_full": 12,
   "zen_per_mistake": 3,
@@ -39,34 +39,92 @@
   "share_max": 500,
   "unlock_level": 8
  },
+ "streak": {
+  "_about": "Play streak and daily gift (scripts/streak.gd). gift[i] = coins on streak day i+1, flat after the last entry.",
+  "gift": [
+   15,
+   20,
+   30,
+   40,
+   55,
+   70,
+   90
+  ],
+  "chest_every": 7,
+  "chest": {
+   "hints": 1,
+   "freezes": 1
+  },
+  "comeback_floor": 3,
+  "repair_coins": 200,
+  "repair_max_gap": 3,
+  "repair_every_days": 30
+ },
  "streak_milestones": {
-  "3": [
-   50,
-   0
-  ],
-  "7": [
-   100,
-   1
-  ],
   "14": [
-   150,
+   200,
    0
   ],
   "30": [
-   300,
+   500,
    1
   ],
-  "50": [
-   400,
-   1
+  "60": [
+   800,
+   0
   ],
   "100": [
-   1000,
+   1500,
    2
   ],
   "365": [
-   3000,
-   2
+   5000,
+   0
+  ]
+ },
+ "garden": {
+  "_about": "Idle bloom garden (scripts/nectar.gd). Nectar is its own resource: never coins, never sold, no ads speed it up. rate = rate_per_hour + decor_rate per decoration; the jar holds hive[level].hours.",
+  "rate_per_hour": 6,
+  "decor_rate": 1,
+  "hive": [
+   {
+    "hours": 8,
+    "cost": 0
+   },
+   {
+    "hours": 10,
+    "cost": 120
+   },
+   {
+    "hours": 12,
+    "cost": 300
+   }
+  ],
+  "decor": [
+   {
+    "id": "mushrooms",
+    "cost": 30
+   },
+   {
+    "id": "butterflies",
+    "cost": 60
+   },
+   {
+    "id": "birdbath",
+    "cost": 100
+   },
+   {
+    "id": "lanterns",
+    "cost": 150
+   },
+   {
+    "id": "pond",
+    "cost": 220
+   },
+   {
+    "id": "rainbow",
+    "cost": 320
+   }
   ]
  },
  "shop_items": [
