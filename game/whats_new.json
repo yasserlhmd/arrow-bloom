@@ -1,10 +1,38 @@
 [
  {
+  "version": "0.11.12",
+  "date": "2026-12-08",
+  "notes": [
+   "What's new is easier to read: one idea per page with an icon, swipe or tap Next, two pages side by side on big screens, and every change in All updates.",
+   "The Inbox is easier to read: bigger text, a bullet per change, a wider card on unfolded and big screens, and no empty space under short messages."
+  ],
+  "highlights": [
+   {
+    "icon": "sparkle",
+    "title": "Easier to read updates",
+    "text": "What's new now shows one idea per page. Swipe or tap Next, and find every change in All updates."
+   },
+   {
+    "icon": "inbox",
+    "title": "A clearer Inbox",
+    "text": "Bigger text, a bullet for each change and a wider card on big screens.",
+    "go": "inbox"
+   }
+  ]
+ },
+ {
   "version": "0.11.11",
   "date": "2026-12-08",
   "notes": [
    "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.",
    "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo."
+  ],
+  "highlights": [
+   {
+    "icon": "target",
+    "title": "Mis-taps stay red",
+    "text": "A blocked arrow you tap stays red until it leaves, then flies away by itself."
+   }
   ]
  },
  {
@@ -14,6 +42,19 @@
    "Levels never run out: after level 300 the path keeps going with new albums, built fresh for you by the game's rules.",
    "New boards are made of long, winding arrows. Rest levels keep them untangled; tough levels knot them up.",
    "New board shapes after level 300: flowers, rings, arches, islands and more, never the same twice in a row."
+  ],
+  "highlights": [
+   {
+    "icon": "infinite",
+    "title": "Levels never run out",
+    "text": "After level 300 the path keeps going, with new albums built fresh by the game.",
+    "go": "map"
+   },
+   {
+    "icon": "flower",
+    "title": "New board shapes",
+    "text": "Flowers, rings, arches and islands made of long, winding arrows."
+   }
   ]
  },
  {
@@ -22,6 +63,14 @@
   "notes": [
    "New booster: Slide. Tap it and blocked arrows glow, with their own music. Tap a glowing one and it slides forward until it touches the arrow in its way. No heart lost. Tap Slide again to cancel for free.",
    "Slide is next to Hint in the tool row, in the shop (100 coins, or 3 for 250), in the ? guide and in the Academy lesson \"Who's in the way?\". It's off in friend challenges."
+  ],
+  "highlights": [
+   {
+    "icon": "slide",
+    "title": "New booster: Slide",
+    "text": "Tap Slide, then a glowing arrow: it slides up to the arrow in its way. No heart lost.",
+    "go": "shop"
+   }
   ]
  },
  {
@@ -32,6 +81,19 @@
    "See your next reward at a glance, like a new picture coming up.",
    "Tap your coins for a quick Get coins sheet: free coins first, then coin packs and your recent coins. Shop is still the full store.",
    "A tab bar at the bottom: Shop, Map, Home, Modes and Album. Zen, Free run, friends, Puzzle Hall and challenges are under Modes."
+  ],
+  "highlights": [
+   {
+    "icon": "home",
+    "title": "A brand-new Home",
+    "text": "One big PLAY, and your album grows into a little garden as you win."
+   },
+   {
+    "icon": "coin",
+    "title": "Coins in one tap",
+    "text": "Tap your coins for free coins, coin packs and your recent coins.",
+    "go": "coins"
+   }
   ]
  },
  {
@@ -41,6 +103,19 @@
    "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.",
    "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
    "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ],
+  "highlights": [
+   {
+    "icon": "flower",
+    "title": "Petals into the bloom",
+    "text": "Arrows leave petals behind, and they gather into the bloom when you clear the board."
+   },
+   {
+    "icon": "school",
+    "title": "Words to know",
+    "text": "Every word in the game and what it means, in the Academy and the ? button.",
+    "go": "academy"
+   }
   ]
  },
  {
@@ -50,6 +125,19 @@
    "Side spots on the level map: treasure chests and bloom gardens branch off the path. Open them with coins for extra boards and rewards.",
    "Every price shows on the map before you tap, and nothing on the main path ever needs one.",
    "Stuck on a Hard level? After two tries a Skip button appears beside it. The level stays open for its stars."
+  ],
+  "highlights": [
+   {
+    "icon": "chest",
+    "title": "Side spots on the map",
+    "text": "Treasures and bloom gardens branch off the path. Open them with coins.",
+    "go": "map"
+   },
+   {
+    "icon": "skip",
+    "title": "Skip a Hard level",
+    "text": "Stuck after two tries? A Skip button appears. The level stays open for its stars."
+   }
   ]
  },
  {
@@ -65,6 +153,25 @@
    "Arrow skins: new looks for your arrows. Earn them with stars, medals and skin shards, or buy them. Find them in your profile or the shop.",
    "Season pass: earn XP as you play for free rewards each month, with an optional premium track. Bloom Plus adds a daily gift and no ads, with a 7-day free trial.",
    "Surprise drops can now hold skin shards."
+  ],
+  "highlights": [
+   {
+    "icon": "palette",
+    "title": "Arrow skins",
+    "text": "New looks for your arrows. Earn them with stars, medals and shards, or buy them.",
+    "go": "shop"
+   },
+   {
+    "icon": "gift",
+    "title": "Season pass and Bloom Plus",
+    "text": "Earn XP as you play for free rewards each month, with an optional premium track."
+   },
+   {
+    "icon": "inbox",
+    "title": "New Inbox",
+    "text": "Gifts, news, friends and replies in one place, under the envelope.",
+    "go": "inbox"
+   }
   ]
  },
  {

@@ -53,6 +53,9 @@ func run(main, out: String, live: bool) -> void:
 	if "--play-only" in args:
 		await _play_only(main, args)
 		return
+	if "--popups-only" in args:
+		await _popups(main)
+		return
 	main._splash()
 	await _snap(main, "00-splash", 3.0)
 	await _snap(main, "00b-splash-ready", 2.5)
@@ -127,6 +130,25 @@ func run(main, out: String, live: bool) -> void:
 	await _snap(main, "15-academy", 1.0)
 	main.academy.open_lesson("dir")
 	await _snap(main, "16-academy-lesson", 1.5)
+	get_tree().quit()
+
+
+## Inbox and What's new over Home (add --popups-only).
+func _popups(main) -> void:
+	if main.has_node("Splash"):
+		main.get_node("Splash").free()
+	main._show(main.home)
+	await get_tree().create_timer(1.0).timeout
+	Inbox.open(main, "news")
+	await _snap(main, "17-inbox-news", 1.0)
+	Inbox.open(main, "gifts")
+	await _snap(main, "17b-inbox-gifts", 1.0)
+	main.tester.show_whats_new(Tester.notes().slice(0, 3))
+	await _snap(main, "18-whats-new", 1.0)
+	main.tester.whats_new._turn(1)
+	await _snap(main, "18b-whats-new-next", 0.6)
+	main.tester.whats_new.show_all(true)
+	await _snap(main, "19-all-updates", 1.0)
 	get_tree().quit()
 
 
