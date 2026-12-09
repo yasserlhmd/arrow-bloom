@@ -68,6 +68,10 @@ jobs:
         run: |
           timeout 300 godot --headless --path game -- --tester-test | tee tester.log
           grep -q "TESTER failures=0" tester.log
+      - name: Reminders (one a day, quiet hours, switches, soft ask)
+        run: |
+          timeout 120 godot --headless --path game -- --reminders-test | tee reminders.log
+          grep -q "reminders failures=0" reminders.log
       - name: Puzzle Hall server module (Lua, mock Nakama)
         run: |
           pip install -q lupa
@@ -212,7 +216,7 @@ jobs:
           curl -sSL -o templates.tpz "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           mkdir -p $T
-          unzip -q -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d $T
+          unzip -q -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/android_source.zip' 'templates/version.txt' -d $T
           rm templates.tpz
       - name: Configure Android SDK and debug keystore
         run: |
@@ -233,8 +237,21 @@ jobs:
         run: |
           mkdir -p build/android
           godot --headless --path game --import || true
+          # Gradle build: the reminders receiver (addons/arrow_android) is Java.
+          godot --headless --path game --install-android-build-template || true
+          test -d game/android/build
           godot --headless --path game --export-debug "Android" ../build/android/arrow-bloom.apk
           ls -la build/android
+      - name: The APK has the reminders receiver and its permissions
+        run: |
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $AAPT dump xmltree --file AndroidManifest.xml build/android/arrow-bloom.apk > manifest.txt
+          grep -q "org.arrowbloom.Reminders" manifest.txt
+          grep -q "android.permission.POST_NOTIFICATIONS" manifest.txt
+          DEX=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
+          unzip -o -q build/android/arrow-bloom.apk 'classes*.dex' -d dex
+          for d in dex/classes*.dex; do $DEX "$d"; done | grep -q "Lorg/arrowbloom/Reminders;"
+          echo "reminders receiver OK"
       - uses: actions/upload-artifact@v4
         with:
           name: arrow-bloom-apk

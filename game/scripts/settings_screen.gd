@@ -717,12 +717,27 @@ func _sec_language(box: VBoxContainer) -> void:
 func _sec_notify(box: VBoxContainer) -> void:
 	var c := _card(box)
 	_toggle(c, tr("Daily puzzle reminder"), tr("One nudge a day when the new daily board is ready."),
-		func(): return bool(pref("notify_daily", true)), func(on: bool): set_pref("notify_daily", on))
+		func(): return bool(pref("notify_daily", true)), func(on: bool):
+			set_pref("notify_daily", on)
+			Reminders.sync(main))
 	_toggle(c, tr("Streak reminder"), tr("A heads-up in the evening if your streak is about to end."),
-		func(): return bool(pref("notify_streak", true)), func(on: bool): set_pref("notify_streak", on))
+		func(): return bool(pref("notify_streak", true)), func(on: bool):
+			set_pref("notify_streak", on)
+			Reminders.sync(main))
 	_toggle(c, tr("Events and new albums"), tr("When a weekly event or a new picture album starts."),
-		func(): return bool(pref("notify_events", true)), func(on: bool): set_pref("notify_events", on))
-	_note(c, tr("Reminders arrive in the phone app once it is in the store. Your choices are kept until then."))
+		func(): return bool(pref("notify_events", true)), func(on: bool):
+			set_pref("notify_events", on)
+			Reminders.sync(main))
+	match Reminders.permission():
+		"default":
+			_action(c, "daily", tr("Turn on reminders"), tr("Your phone or browser asks once. Never more than one reminder a day."), func():
+				Reminders.request(main), UiKit.CORAL)
+		"denied":
+			_note(c, tr("Notifications are blocked for Arrow Bloom. Turn them on in your phone or browser settings."))
+		"granted":
+			_note(c, tr("At most one reminder a day, between 10:00 and 20:30. After three days without playing they stop."))
+		_:
+			_note(c, tr("Reminders work in the Android app, and on the web in Chrome on Android once the game is added to your Home screen."))
 	var c2 := _card(box)
 	var P = _global("Privacy")
 	_toggle(c2, tr("Sponsor messages in the Inbox"), tr("Always marked Sponsored, always with a real reward, at most one at a time. Never for players under 13. Turning them off keeps every normal reward."),

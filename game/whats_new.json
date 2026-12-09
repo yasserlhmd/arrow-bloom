@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.13",
+  "date": "2026-12-09",
+  "notes": [
+   "Reminders are real now: one gentle nudge a day when the daily puzzle is ready, and a heads-up at 7 pm if your streak is about to end. Never more than one a day, never at night, and they stop after three days away. Turn each one on or off in Settings > Notifications."
+  ]
+ },
+ {
   "version": "0.11.12",
   "date": "2026-12-09",
   "notes": [
