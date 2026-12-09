@@ -605,7 +605,7 @@ func _sec_gameplay(box: VBoxContainer) -> void:
 			set_pref("peek", on))
 	_toggle(c, tr("Welcome card"), tr("Once a day on Home: your gift, your streak and when you last played."),
 		func(): return bool(pref("welcome_card", true)), func(on: bool): set_pref("welcome_card", on))
-	_toggle(c, tr("Surprise drops"), tr("Now and then a bonus gift drops onto the board."),
+	_toggle(c, tr("Bloom seeds"), tr("Now and then a bloom seed floats past. Tap it for a surprise."),
 		func(): return Drops.enabled(), func(on: bool):
 			Drops.set_enabled(on)
 			if not on and main.get("drops"):
@@ -795,16 +795,19 @@ func _sec_privacy(box: VBoxContainer) -> void:
 
 func _sec_help(box: VBoxContainer) -> void:
 	var c := _card(box)
-	_action(c, "sparkle", tr("Replay tips and tour"), tr("The tips come back and the tour runs in your next level."), func():
+	_action(c, "sparkle", tr("Show tips and tour again"), tr("The tips come back and the tour runs in your next level."), func():
 		main.guide.reset()
 		main.tour_pending = true
 		main._toast(tr("The tour starts in your next level")), null)
-	_action(c, "play", tr("Replay training"), tr("The four practice boards from the start."), func():
+	_action(c, "play", tr("Play training again"), tr("The four practice boards from the start."), func():
 		close()
 		main._start_training(0), null)
 	_action(c, "school", tr("Academy"), tr("Lessons for the techniques strong players use."), func():
 		close()
 		main.academy.open(), Academy.ACCENT)
+	_action(c, "hint", tr("Words to know"), tr("Every word in the game, with what it means."), func():
+		close()
+		main.academy.open_words(func(): main._show(main.home)), null)
 	var c2 := _card(box)
 	_action(c2, "feedback", tr("Send feedback"), tr("Tell us what was fun, confusing or broken."), func(): main.tester.open_feedback(), UiKit.CORAL)
 	_action(c2, "sparkle", tr("What's new"), tr("Changes in this version."), func(): main.tester.show_whats_new(), null)

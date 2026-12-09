@@ -463,7 +463,7 @@ func share() -> void:
 		if r.has("error"):
 			main._toast(tr("Couldn't publish: %s") % str(r["error"]))
 		else:
-			main._toast(tr("Already in the Hall") if r.get("existed", false) else tr("Published! Find it under New in the Puzzle Hall"))
+			main._toast(tr("Already in the Puzzle Hall") if r.get("existed", false) else tr("Published! Find it under New in the Puzzle Hall"))
 	var sharer := func():
 		if OS.has_feature("web"):
 			JavaScriptBridge.eval("""(function(t){ if (navigator.share) { navigator.share({text: t}).catch(function(){}); }
