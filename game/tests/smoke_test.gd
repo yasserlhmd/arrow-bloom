@@ -70,6 +70,7 @@ func run(main) -> void:
 	failures += await _academy(main)
 	failures += await _economy(main)
 	failures += load("res://tests/slide_test.gd").new().run(main)
+	failures += load("res://tests/audit_test.gd").new().run(main)
 	failures += await _monet(main)
 	failures += await _free_run(main)
 	failures += await _editor(main)
@@ -79,6 +80,7 @@ func run(main) -> void:
 	failures += await _phase1(main)
 	failures += await load("res://tests/drops_test.gd").new().run_in(main, self)
 	failures += await load("res://tests/combo_test.gd").new().run_in(main, self)
+	failures += await load("res://tests/modes_test.gd").new().run_in(main, self)
 	failures += await load("res://tests/pass_rate_test.gd").new().run(main)
 	var side = load("res://tests/side_spots_test.gd").new()
 	add_child(side)
@@ -164,6 +166,40 @@ func _win_card(main) -> int:
 		f += 1
 		print("FAIL share screen from the map not shown")
 	main._show(main.home)
+	# A first-time tip never lands on top of the result card.
+	main._start_level(2)
+	var tb: BoardView = main.board
+	while tb.state.remaining > 0:
+		tb.anims.erase(tb.state.best_hint())
+		tb._tap(tb.state.best_hint())
+	main.win_skipped = true
+	tb.skip_celebration()
+	await get_tree().create_timer(0.4).timeout
+	var tips_before: Dictionary = Save.data.get("tips", {}).duplicate()
+	Save.data["tips"] = {}
+	main.guide.tip("test_tip", "Tip", "Should wait", null)
+	if main.guide.busy():
+		f += 1
+		print("FAIL tip shown over the result card")
+	Save.data["tips"] = tips_before
+	main.overlay.visible = false
+	# The Out of hearts card always has a way home.
+	main._start_level(3)
+	main._show_lose()
+	await get_tree().create_timer(0.3).timeout
+	var home_btn: Button = null
+	for b in main.overlay.find_children("*", "Button", true, false):
+		if b.text == tr("Home") or str(b.tooltip_text) == tr("Home") or b.find_children("*", "Label", true, false).any(func(l): return l.text == tr("Home")):
+			home_btn = b
+	if home_btn == null:
+		f += 1
+		print("FAIL lose card has no Home button")
+	else:
+		home_btn.pressed.emit()
+		await get_tree().process_frame
+		if not main.home.visible:
+			f += 1
+			print("FAIL lose card Home did not go home")
 	# A panel measured on its first, too tall frame still ends up readable.
 	main._open_legend()
 	await get_tree().create_timer(0.5).timeout

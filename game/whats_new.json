@@ -1,10 +1,55 @@
 [
  {
-  "version": "0.11.16",
+  "version": "0.11.19",
   "date": "2026-12-09",
   "notes": [
    "Weekly events: a stamp card or a picture to fill in each week, and a 1-hour sprint race against bots every weekend. Clear levels to take part. Find them on Home and under Modes.",
    "New sticker book: sets of 9 stickers you earn in events and every 5 levels you clear. Swap 3 spares for any sticker you pick. Stickers are never sold."
+  ]
+ },
+ {
+  "version": "0.11.18",
+  "date": "2026-12-09",
+  "notes": [
+   "Share is now one tap: your replay video gets ready while you watch it, then Share sends it straight to any app.",
+   "New Picture option: a card with your stars, time, hearts and the board, ready to share or save at once.",
+   "Your name, face and the date now show on shared videos and pictures. Turn it off in Clip options.",
+   "Clip options moved into a small sheet. On big screens they sit beside the preview."
+  ]
+ },
+ {
+  "version": "0.11.17",
+  "date": "2026-12-08",
+  "notes": [
+   "No more \"When were you born?\" question after a level. The game never asks your age or name by itself.",
+   "Want to add your birth month and year? It's optional, in Settings, Privacy, and you can clear it any time. Left empty, the game stays child-safe: no offers and no personalised ads.",
+   "Play with friends and Puzzle Hall publish open straight away. Change your silly name any time in your Profile."
+  ]
+ },
+ {
+  "version": "0.11.16",
+  "date": "2026-12-08",
+  "notes": [
+   "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
+   "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
+   "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
+  ]
+ },
+ {
+  "version": "0.11.15",
+  "date": "2026-12-09",
+  "notes": [
+   "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button."
+  ]
+ },
+ {
+  "version": "0.11.14",
+  "date": "2026-12-09",
+  "notes": [
+   "Two new modes under Modes. Time attack: clear as many boards as you can before the clock runs out. Each board adds time; a mis-tap takes 3 seconds.",
+   "Puzzle rush: quick boards one after another until your third mis-tap. Beat your best for bonus coins.",
+   "Saves battery: the game now draws the screen only when something moves, so a still board uses almost no power.",
+   "The web version downloads faster: the level pack is about 1.7 MB smaller."
   ]
  },
  {
