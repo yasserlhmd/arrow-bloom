@@ -1720,5 +1720,22 @@
  "No arrow is blocked right now. Nothing used.": "لا يوجد سهم مسدود الآن. لم يُستخدم شيء.",
  "This arrow is locked until its key arrow leaves. Tap Slide again to cancel.": "هذا السهم مقفل حتى يغادر سهم المفتاح. اضغط انزلاق مرة أخرى للإلغاء.",
  "Tap a bright arrow: it slides up to its blocker.": "اضغط سهمًا متوهجًا بقوة: ينزلق حتى يلامس ما يسدّه.",
- "Slide fixed: once you tap Slide, every blocked arrow glows and a tap never bounces an arrow back or costs a heart. Bright arrows slide forward and stop right next to the arrow in their way. Faint ones say why they can't move.": "إصلاح الانزلاق: بعد الضغط على انزلاق يتوهج كل سهم مسدود، ولا يرتد أي سهم ولا تخسر قلبًا. الأسهم المتوهجة بقوة تنزلق وتتوقف بجانب السهم الذي يسدّها مباشرة. والباهتة تخبرك لماذا لا تتحرك."
+ "Slide fixed: once you tap Slide, every blocked arrow glows and a tap never bounces an arrow back or costs a heart. Bright arrows slide forward and stop right next to the arrow in their way. Faint ones say why they can't move.": "إصلاح الانزلاق: بعد الضغط على انزلاق يتوهج كل سهم مسدود، ولا يرتد أي سهم ولا تخسر قلبًا. الأسهم المتوهجة بقوة تنزلق وتتوقف بجانب السهم الذي يسدّها مباشرة. والباهتة تخبرك لماذا لا تتحرك.",
+ "No arrow can slide right now. Nothing used.": "لا يوجد سهم يمكنه الانزلاق الآن. لم يُستخدم شيء.",
+ "Only glowing arrows can slide. Tap Slide again to cancel.": "الأسهم المتوهجة فقط تنزلق. اضغط انزلاق مرة أخرى للإلغاء.",
+ "Saves battery: the game now draws the screen only when something moves, so a still board uses almost no power.": "توفير البطارية: اللعبة ترسم الشاشة الآن فقط عندما يتحرك شيء، فاللوحة الساكنة لا تستهلك طاقة تقريبًا.",
+ "The web version downloads faster: the level pack is about 1.7 MB smaller.": "نسخة الويب تُحمَّل أسرع: حزمة المراحل أصغر بنحو 1.7 ميغابايت.",
+ "Time attack": "سباق الوقت",
+ "Puzzle rush": "اندفاع الألغاز",
+ "board %d": "اللوحة %d",
+ "%d:%02d left · %d cleared": "بقي %d:%02d · أنهيت %d",
+ "%d cleared · best %d": "أنهيت %d · أفضل نتيجة %d",
+ "-%d seconds": "-%d ثوانٍ",
+ "Boards cleared: %d": "اللوحات المنجزة: %d",
+ "New personal best!": "رقم شخصي جديد!",
+ "Your best: %d": "أفضل نتيجة لك: %d",
+ "Clear boards before the clock runs out.": "أنهِ اللوحات قبل أن ينتهي الوقت.",
+ "Quick boards until your third mis-tap.": "لوحات سريعة حتى ضغطتك الخاطئة الثالثة.",
+ "Two new modes under Modes. Time attack: clear as many boards as you can before the clock runs out. Each board adds time; a mis-tap takes 3 seconds.": "وضعان جديدان في قائمة الأوضاع. سباق الوقت: أنهِ أكبر عدد من اللوحات قبل أن ينتهي الوقت. كل لوحة تضيف وقتًا، والضغطة الخاطئة تخصم 3 ثوانٍ.",
+ "Puzzle rush: quick boards one after another until your third mis-tap. Beat your best for bonus coins.": "اندفاع الألغاز: لوحات سريعة واحدة تلو الأخرى حتى ضغطتك الخاطئة الثالثة. حطّم رقمك لتحصل على عملات إضافية."
 }

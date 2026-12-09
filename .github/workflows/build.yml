@@ -101,6 +101,9 @@ jobs:
       - name: Export
         run: |
           mkdir -p build/web
+          # The level pack goes in gzipped (1.9 MB -> 0.2 MB); the game unpacks it.
+          # Make it before --import so the export sees the file.
+          gzip -9 -k -f game/levels/levels.json
           godot --headless --path game --import || true
           godot --headless --path game --export-release "Web" ../build/web/index.html
           cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
