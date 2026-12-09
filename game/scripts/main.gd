@@ -1196,11 +1196,11 @@ func _build_home() -> void:
 	bsb.bg_color = Color("#E5484D")
 	bsb.set_corner_radius_all(12)
 	home_inbox_badge.add_theme_stylebox_override("normal", bsb)
-	home_inbox_badge.size = Vector2(24, 24)
-	home_inbox_badge.position = Vector2(42, -4)
+	_corner_badge(home_inbox_badge, Vector2(24, 24))
 	home_inbox_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_inbox.add_child(home_inbox_badge)
 	top.add_child(home_inbox)
+	top.add_child(_lang_button())
 	top.add_child(_top_icon("gear", _open_settings))
 
 	# Reward strip: gift, pass, event, one offer (each only when live).
@@ -1341,6 +1341,49 @@ func _nowrap(size: int) -> Label:
 
 
 ## A round icon button for the top bar (inbox, settings).
+## Home's globe: with two languages one tap switches to the other (the badge
+## shows which); with more it opens Settings > Language to pick one.
+func _lang_button() -> Button:
+	var others: Array = []
+	for e in I18n.LANGS:
+		if e[0] != I18n.lang:
+			others.append(e)
+	var b := _top_icon("globe", func():
+		if others.size() == 1:
+			SettingsScreen.switch_lang(self, others[0][0])
+		else:
+			_open_settings("language"))
+	b.name = "LangButton"
+	b.tooltip_text = tr("Language")
+	b.set_meta("test_skip", true)   # reloads the whole game
+	if others.size() == 1:
+		var code: String = others[0][0]
+		var tag := Label.new()
+		tag.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		tag.text = "ع" if code == "ar" else code.to_upper()
+		tag.add_theme_font_size_override("font_size", 17 if code == "ar" else 15)
+		tag.add_theme_color_override("font_color", Color.WHITE)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var tsb := StyleBoxFlat.new()
+		tsb.bg_color = Color("#14B8A6")
+		tsb.set_corner_radius_all(11)
+		tag.add_theme_stylebox_override("normal", tsb)
+		_corner_badge(tag, Vector2(32, 24))
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tag)
+	return b
+
+
+## Pins a small badge to a top-bar button's top corner (mirrors in Arabic).
+func _corner_badge(l: Control, sz: Vector2) -> void:
+	l.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	l.offset_left = -sz.x + 6
+	l.offset_right = 6
+	l.offset_top = -4
+	l.offset_bottom = sz.y - 4
+
+
 func _top_icon(kind: String, cb: Callable) -> Button:
 	var b := _button("", cb, 24)
 	b.custom_minimum_size = Vector2(64, 64)
