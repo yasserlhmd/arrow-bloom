@@ -476,7 +476,7 @@ func _seg_pick(store: Dictionary, key: String) -> void:
 func _option_list() -> Array:
 	var out := [
 		[ReplayStage.SHOW_TAPS, tr("Taps")],
-		[ReplayStage.SHOW_MISTAKES, tr("Mistakes")],
+		[ReplayStage.SHOW_MISTAKES, tr("Mis-taps")],
 		[ReplayStage.SHOW_TIMER, tr("Timer")],
 		[ReplayStage.SHOW_HINTS, tr("Hints")],
 		[ReplayStage.SOUND, tr("Sound")],

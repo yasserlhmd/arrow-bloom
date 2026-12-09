@@ -422,7 +422,7 @@ func setup_play() -> void:
 		main.restart_btn.get_parent().add_child(finish_btn)
 	finish_btn.visible = infinite()
 	if not fixed.is_empty():
-		main.coach.text = tr("Your board: clear every arrow to prove it can be beaten.") if from_editor else tr("A board made by a friend. Clear every arrow.")
+		main.coach.text = tr("Your board: clear every arrow to prove it can be solved.") if from_editor else tr("A board made by a friend. Clear every arrow.")
 		return
 	main.coach.text = (tr("Infinite: each arrow you clear brings a new blocked one. Tap Finish to end the run.") if infinite()
 		else tr("Free run: clear the board. Hints are free here."))
@@ -501,11 +501,11 @@ func finish(out_of_hearts := false) -> void:
 		saved["best"] = cleared
 		Save.data["free_run"] = saved
 		save_settings()
-	var title_text := tr("Out of hearts") if out_of_hearts else (tr("Run finished") if infinite() else tr("Board cleared"))
+	var title_text := tr("Out of hearts") if out_of_hearts else (tr("Run finished") if infinite() else tr("Bloomed!"))
 	var stars := -1
 	if not infinite() and not out_of_hearts:
 		stars = 3 if mistakes == 0 else (2 if mistakes <= 2 else 1)
-	var msg := tr("Arrows cleared: %d  ·  mistakes: %d  ·  hints: %d") % [cleared, mistakes, hints]
+	var msg := tr("Arrows cleared: %d  ·  mis-taps: %d  ·  hints: %d") % [cleared, mistakes, hints]
 	var extra := ""
 	if infinite():
 		extra = tr("New best run!") if new_best else tr("Best run: %d") % best()
@@ -543,7 +543,7 @@ func finish(out_of_hearts := false) -> void:
 					DisplayServer.clipboard_set(text)
 					main._toast(tr("Link copied. Send it to a friend")), null, "share"],
 				[tr("Play again"), again, null, "restart"],
-				[tr("Back to the Hall"), func(): hall.open(), null, "star"],
+				[tr("Back to the Puzzle Hall"), func(): hall.open(), null, "star"],
 				["Report", func():
 					hall.record(id, {"reported": true})
 					main._toast(tr("Reported. We'll take a look")), null, "erase"],
