@@ -1,11 +1,11 @@
 @tool
 extends EditorExportPlugin
 ## Android Gradle builds only: copies Reminders.java into the build template
-## (res://android/build/src) and adds the receiver and the two permissions
+## (res://android/build/src/main/java) and adds the receiver and the two permissions
 ## it needs to the manifest. Other platforms are untouched.
 
 const SRC := "res://addons/arrow_android/java/org/arrowbloom/Reminders.java"
-const DST := "res://android/build/src/org/arrowbloom/Reminders.java"
+const DST := "res://android/build/src/main/java/org/arrowbloom/Reminders.java"
 
 
 func _get_name() -> String:

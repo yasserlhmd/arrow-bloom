@@ -304,12 +304,13 @@ jobs:
           # export again with Reminders.java copied in.
           timeout 1200 godot --headless --path game --install-android-build-template --export-debug "Android" ../build/android/arrow-bloom.apk || true
           test -d game/android/build
-          timeout 1500 godot --headless --path game --export-debug "Android" ../build/android/arrow-bloom.apk
+          timeout 1500 godot --headless --verbose --path game --export-debug "Android" ../build/android/arrow-bloom.apk > export.log 2>&1 || { tail -80 export.log; exit 1; }
+          grep -i "gradle\|BUILD SUCCESSFUL\|BUILD FAILED\|error:" export.log | grep -v "libarrow_gdext\|gdextension" | tail -40 || true
           ls -la build/android
       - name: The APK has the reminders receiver and its permissions
         run: |
-          ls -la game/android/build/src/org/arrowbloom/ || echo "Reminders.java was not copied into the build"
-          grep -c "arrowbloom" game/android/build/src/main/AndroidManifest.xml game/android/build/AndroidManifest.xml 2>/dev/null || true
+          ls -la game/android/build/src/main/java/org/arrowbloom/ || echo "Reminders.java was not copied into the build"
+          grep -rlc "arrowbloom" game/android/build/src --include=AndroidManifest.xml || true
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           $AAPT dump xmltree --file AndroidManifest.xml build/android/arrow-bloom.apk > manifest.txt
           grep -n "receiver\|POST_NOTIFICATIONS\|BOOT_COMPLETED\|arrowbloom" manifest.txt || true
