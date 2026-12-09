@@ -204,25 +204,11 @@ func _round7(main) -> int:
 	main.overlay.visible = false
 	main._play_tour()
 	main.guide.clear()
-	# Streak: a missed day is covered by a freeze, and day 7 is a milestone.
+	# Streak rules live in streak_test.gd now (play streak, any board counts).
 	var saved: Dictionary = Save.data.duplicate(true)
-	var today := Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system())
-	Save.data["daily_done"] = [Time.get_date_string_from_unix_time(today - 2 * 86400)]
-	Save.data["streak"] = 6
-	Save.data["freezes"] = 1
-	if Save.current_streak() != 6:
-		f += 1
-		print("FAIL freeze keeps streak ", Save.current_streak())
-	var r: Dictionary = Save.record_daily_full()
-	if r["streak"] != 7 or r["used_freezes"] != 1 or r["milestone"] != 7 or Save.freezes() != 1:
-		f += 1
-		print("FAIL streak record ", r, " freezes ", Save.freezes())
-	Save.data["daily_done"] = [Time.get_date_string_from_unix_time(today - 3 * 86400)]
-	Save.data["streak"] = 9
-	Save.data["freezes"] = 1
-	if Save.current_streak() != 0:
-		f += 1
-		print("FAIL two missed days with one freeze should break ", Save.current_streak())
+	var st = load("res://tests/streak_test.gd").new()
+	add_child(st)
+	f += await st.run_in(main)
 	Save.data = saved
 	Save.save()
 	return f

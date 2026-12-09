@@ -1474,15 +1474,12 @@ func _refresh_home() -> void:
 		home_play_tag.visible = peak != ""
 		if peak != "":
 			home_play_tag.text = "%s  ·  +%d" % [_peak_name(peak), SUPER_HARD_BONUS if peak == "super_hard" else HARD_BONUS]
-	var streak := Save.current_streak()
 	home_coin[1].text = str(Save.coins())
 	_fit_pill(home_coin)
 	if Save.daily_done_today():
 		home_daily[2].text = tr("Done for today")
-	elif streak > 0:
-		home_daily[2].text = tr("Keep your streak: %d") % streak
 	else:
-		home_daily[2].text = tr("A new puzzle every day")
+		home_daily[2].text = tr("Win +%d coins today") % Balance.i("rewards.daily_base", 30)
 	home_academy[2].text = tr("New lesson ready") if academy.has_news() else tr("Lessons and practice")
 	home_daily[0].disabled = first
 	home_academy[0].disabled = first
