@@ -1490,6 +1490,7 @@
  "top": "الأعلى",
  "up": "للأعلى",
  "you won": "فزت",
+ "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button.": "إصلاح: نصيحة لأول مرة كانت قد تغطي بطاقة النتيجة، وبطاقة نفاد القلوب فيها الآن زر الرئيسية.",
  "Hard level beaten!": "تغلّبت على المستوى الصعب!",
  "Super hard level beaten!": "تغلّبت على المستوى الصعب جدًا!",
  "Bonus for a tough board: +%d coins.": "مكافأة اللوحة الصعبة: +%d عملة.",

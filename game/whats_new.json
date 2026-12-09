@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.15",
+  "date": "2026-12-09",
+  "notes": [
+   "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button."
+  ]
+ },
+ {
   "version": "0.11.14",
   "date": "2026-12-09",
   "notes": [
