@@ -19,10 +19,6 @@ func run(main, dir: String) -> void:
 	Profile.open(main)
 	await get_tree().create_timer(0.5).timeout
 	await _snap(dir + "/p1-profile.png")
-	Profile._p()["social_asked"] = false
-	Profile.social_moment(main, func(): pass)
-	await get_tree().create_timer(0.5).timeout
-	await _snap(dir + "/p2-social.png")
 	Save.data.erase("privacy")
 	Privacy.open_age_gate(main, func(): pass)
 	await get_tree().create_timer(0.5).timeout

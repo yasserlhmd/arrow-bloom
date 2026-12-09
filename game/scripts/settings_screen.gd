@@ -689,18 +689,23 @@ func _sec_controls(box: VBoxContainer) -> void:
 	_try_area(box, tr("Try it here"))
 
 
+## Saves the language and reloads the game in it (also used by Home's globe).
+static func switch_lang(m: Node, code: String) -> void:
+	if code == I18n.lang or not I18n.has(code):
+		return
+	set_pref("lang", code)
+	I18n.set_lang(code)
+	I18n.reloaded = true
+	m.get_tree().reload_current_scene.call_deferred()
+
+
 func _sec_language(box: VBoxContainer) -> void:
 	var c := _card(box)
 	for e in I18n.LANGS:
 		var code: String = e[0]
 		var on: bool = code == I18n.lang
 		var r := _nav_row(c, "globe", Color("#14B8A6"), e[1], tr("In use") if on else "", func():
-			if code == I18n.lang:
-				return
-			set_pref("lang", code)
-			I18n.set_lang(code)
-			I18n.reloaded = true
-			main.get_tree().reload_current_scene.call_deferred(), on, not on)
+			switch_lang(main, code), on, not on)
 		if r:
 			r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			r.set_meta("test_skip", true)   # reloads the whole game
@@ -772,7 +777,7 @@ func _sec_privacy(box: VBoxContainer) -> void:
 				P._p()["analytics"] = on
 				Save.save())
 	var adult: bool = P != null and bool(P.adult_known())
-	var r := _toggle(c, tr("Personalised ads"), tr("Ads picked from your interests. Off until you tell us you're 18 or older; ads still show, just not personalised.") if not adult else tr("Ads picked from your interests. Off shows ads that are not personalised."),
+	var r := _toggle(c, tr("Personalised ads"), tr("Ads picked from your interests. Off until you add a birth month and year below; ads still show, just not personalised.") if not adult else tr("Ads picked from your interests. Off shows ads that are not personalised."),
 		func(): return bool(P.personalised_ads()) if P else false, func(on: bool):
 			if P:
 				P._p()["ads"] = on
@@ -781,10 +786,11 @@ func _sec_privacy(box: VBoxContainer) -> void:
 		r.disabled = true
 	var c2 := _card(box)
 	if P:
-		var age_txt := tr("Not asked yet") if not bool(P.asked()) else (tr("Under 13") if bool(P.is_child()) else tr("Set"))
-		_action(c2, "person", tr("Your age"), age_txt + " · " + tr("We only ask when a feature needs it."), func(): P.open_age_gate(main, func(_a = null): _refresh()), null)
+		var bt: String = P.birth_text(main)
+		var age_sub := (bt + " · " + tr("Tap to change or clear.")) if bt != "" else tr("Optional, never asked in the game. Empty keeps offers off and ads not personalised.")
+		_action(c2, "person", tr("Birth month and year"), age_sub, func(): P.open_age_gate(main, func(_a = null): _refresh()), null)
 	else:
-		_info(c2, tr("Your age"), tr("Asked only when needed"))
+		_info(c2, tr("Birth month and year"), tr("Optional"))
 	_action(c2, "stats", tr("Your stats"), tr("What the game has counted, kept on this device."), func(): main._open_stats(), null)
 	if P:
 		_action(c2, "erase", tr("Delete my data"), tr("Removes what the game keeps about you."), func(): P.confirm_delete(main), Color("#E5484D"))
@@ -798,9 +804,12 @@ func _sec_help(box: VBoxContainer) -> void:
 		main.guide.reset()
 		main.tour_pending = true
 		main._toast(tr("The tour starts in your next level")), null)
-	_action(c, "play", tr("Play training again"), tr("The four practice boards from the start."), func():
+	_action(c, "play", tr("Play training again"), tr("The five practice boards from the start."), func():
 		close()
 		main._start_training(0), null)
+	_action(c, "sparkle", tr("How combos work"), tr("The rules, your best combos and your combo medals."), func():
+		close()
+		main._open_combos(), null)
 	_action(c, "school", tr("Academy"), tr("Lessons for the techniques strong players use."), func():
 		close()
 		main.academy.open(), Academy.ACCENT)

@@ -60,11 +60,30 @@ func run(main) -> int:
 	Analytics.track("monet_probe", {})
 	f += check(Analytics.events.size() == n0, "statistics off records nothing")
 	Save.data["privacy"]["analytics"] = true
-	# Skip waits a few days.
-	Save.data["privacy"] = {"skipped_t": int(Time.get_unix_time_from_system())}
+	# The game never asks for an age by itself (Yaser 2026-12-08): ads show
+	# straight away, no birth month/year picker, and age stays unknown.
+	Save.data.erase("privacy")
+	main.overlay.visible = false
+	Ads.reset_clock()
 	var called := [false]
-	Privacy.ask_if_needed(main, func(): called[0] = true)
-	f += check(called[0] and not main.overlay.visible, "a skipped age question waits")
+	Ads.show_interstitial(main, 30, func(): called[0] = true)
+	await get_tree().process_frame
+	f += check(not _has_picker(main.overlay) and not Privacy.asked(), "short ad after level 30 never asks for an age")
+	_press(main.overlay, main.tr("Continue"))
+	f += check(called[0] and not main.overlay.visible, "short ad continues to the next level")
+	Ads.show_rewarded(main, "probe", func(): pass)
+	await get_tree().process_frame
+	f += check(not _has_picker(main.overlay) and not Privacy.asked(), "rewarded video never asks for an age")
+	main.overlay.visible = false
+	# Settings is the only place to set it, and it can be cleared again.
+	Privacy.open_age_gate(main, func(): pass)
+	await get_tree().process_frame
+	f += check(_has_picker(main.overlay), "Settings opens the optional birth month/year picker")
+	main.overlay.visible = false
+	Privacy.set_answer(y - 30, 3, false)
+	f += check(Privacy.adult_known() and Privacy.birth_text(main) != "", "birth month/year saved: %s" % Privacy.birth_text(main))
+	Privacy.clear_age()
+	f += check(not Privacy.asked() and not Privacy.personalised_ads() and not Entitlements.offers_allowed() and Privacy.birth_text(main) == "", "cleared: back to child-safe defaults")
 	# Profile: funny automatic name in English and Arabic, avatars.
 	Save.data.erase("profile")
 	Save.data.erase("mp_name")
@@ -90,10 +109,6 @@ func run(main) -> int:
 	f += check(not Profile.unlocked(crown), "pass avatar locked")
 	Entitlements.grant("pass_premium", 30)
 	f += check(Profile.unlocked(crown), "pass avatar unlocks with the pass")
-	f += check(not Profile._p().get("social_asked", false), "name not asked before a social moment")
-	Profile.social_moment(main, func(): pass)
-	f += check(main.overlay.visible and Profile._p()["social_asked"], "name asked at the first social moment")
-	main.overlay.visible = false
 	# Inbox: gift, news, friends; one labelled sponsor message only for known adults who allow it.
 	Save.data["inbox"] = []
 	Save.data["gift_day"] = ""
@@ -200,3 +215,21 @@ func run(main) -> int:
 	Save.save()
 	print("MONET failures=", f)
 	return f
+
+
+func _has_picker(n: Node) -> bool:
+	for c in n.get_children():
+		if c is OptionButton or _has_picker(c):
+			return true
+	return false
+
+
+func _press(n: Node, label: String) -> bool:
+	for c in n.get_children():
+		if c is Button and (c as Button).text == label:
+			(c as Button).pressed.emit()
+			return true
+		if _press(c, label):
+			return true
+	return false
+

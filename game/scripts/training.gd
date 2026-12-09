@@ -1,11 +1,12 @@
 class_name Training
 extends RefCounted
-## Three tiny hand-made boards that teach the game before level 1. Nothing is
+## Five small hand-made boards that teach the game before level 1 (the
+## fourth teaches combos, the last one peek and zoom). Nothing is
 ## lost here: blocked taps bounce back for free, and a coach line explains.
 
 const BOARDS := [
 	{
-		"name": "Training 1 of 4", "width": 3, "height": 3, "shape": "rect",
+		"name": "Training 1 of 5", "width": 3, "height": 3, "shape": "rect",
 		"mask": ["###", "###", "###"],
 		"arrows": [
 			{"cells": [[1, 0]], "dir": "Up", "kind": "Normal"},
@@ -15,7 +16,7 @@ const BOARDS := [
 		"coach": "Tap an arrow. It slides out the way it points.",
 	},
 	{
-		"name": "Training 2 of 4", "width": 3, "height": 3, "shape": "rect",
+		"name": "Training 2 of 5", "width": 3, "height": 3, "shape": "rect",
 		"mask": ["###", "###", "###"],
 		"arrows": [
 			{"cells": [[0, 1], [1, 1]], "dir": "Right", "kind": "Normal"},
@@ -25,7 +26,7 @@ const BOARDS := [
 		"coach": "Something is in this arrow's way. Tap it and see what happens.",
 	},
 	{
-		"name": "Training 3 of 4", "width": 4, "height": 4, "shape": "rect",
+		"name": "Training 3 of 5", "width": 4, "height": 4, "shape": "rect",
 		"mask": ["####", "####", "####", "####"],
 		"arrows": [
 			{"cells": [[0, 0], [1, 0]], "dir": "Right", "kind": "Normal"},
@@ -39,7 +40,33 @@ const BOARDS := [
 		"coach": "Your turn. Find the right order. Stuck? Tap Hint, it's free here.",
 	},
 	{
-		"name": "Training 4 of 4", "width": 8, "height": 11, "shape": "rect",
+		"name": "Training 4 of 5", "width": 5, "height": 6, "shape": "rect",
+		"mask": ["#####", "#####", "#####", "#####", "#####", "#####"],
+		"arrows": [
+			{"cells": [[1, 0], [0, 0]], "dir": "Left", "kind": "Normal"},
+			{"cells": [[3, 0], [4, 0]], "dir": "Right", "kind": "Normal"},
+			{"cells": [[1, 1], [0, 1]], "dir": "Left", "kind": "Normal"},
+			{"cells": [[3, 1], [4, 1]], "dir": "Right", "kind": "Normal"},
+			{"cells": [[1, 2], [0, 2]], "dir": "Left", "kind": "Normal"},
+			{"cells": [[3, 2], [4, 2]], "dir": "Right", "kind": "Normal"},
+			{"cells": [[1, 3], [0, 3]], "dir": "Left", "kind": "Normal"},
+			{"cells": [[3, 3], [4, 3]], "dir": "Right", "kind": "Normal"},
+			{"cells": [[1, 4], [0, 4]], "dir": "Left", "kind": "Normal"},
+			{"cells": [[3, 4], [4, 4]], "dir": "Right", "kind": "Normal"},
+			{"cells": [[1, 5], [0, 5]], "dir": "Left", "kind": "Normal"},
+			{"cells": [[3, 5], [4, 5]], "dir": "Right", "kind": "Normal"},
+			{"cells": [[2, 0]], "dir": "Up", "kind": "Normal"},
+			{"cells": [[2, 1]], "dir": "Up", "kind": "Normal"},
+			{"cells": [[2, 2]], "dir": "Up", "kind": "Normal"},
+			{"cells": [[2, 3]], "dir": "Down", "kind": "Normal"},
+			{"cells": [[2, 4]], "dir": "Down", "kind": "Normal"},
+			{"cells": [[2, 5]], "dir": "Down", "kind": "Normal"}
+		],
+		"coach": "Combo time! Clear arrows one after another, each within 1.5 seconds. Reach x5.",
+		"combo": 5,
+	},
+	{
+		"name": "Training 5 of 5", "width": 8, "height": 11, "shape": "rect",
 		"mask": ["########", "########", "########", "########", "########", "########", "########", "########", "########", "########", "########"],
 		"arrows": [
 			{"cells": [[0, 2], [0, 1], [0, 0]], "dir": "Up", "kind": "Normal"},

@@ -119,6 +119,18 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_rect(env, col)
 			var ink := Color(0, 0, 0, 0.35)
 			ci.draw_polyline(PackedVector2Array([env.position, c + Vector2(0, r * 0.12), env.position + Vector2(env.size.x, 0)]), ink, w, true)
+		"globe":
+			# A globe: rim, equator, two latitudes and a meridian.
+			ci.draw_arc(c, r * 0.8, 0, TAU, 40, col, w, true)
+			ci.draw_line(c + Vector2(-r * 0.8, 0), c + Vector2(r * 0.8, 0), col, w * 0.8, true)
+			for yy in [-0.42, 0.42]:
+				var hx := r * 0.8 * sqrt(1.0 - yy * yy / 0.64)
+				ci.draw_line(c + Vector2(-hx, r * yy), c + Vector2(hx, r * yy), col, w * 0.7, true)
+			var mer := PackedVector2Array()
+			for i in 25:
+				var a := -PI / 2 + PI * 2.0 * i / 24.0
+				mer.append(c + Vector2(cos(a) * r * 0.36, sin(a) * r * 0.8))
+			ci.draw_polyline(mer, col, w * 0.8, true)
 		"map":
 			# A winding path with a pin.
 			var pts := PackedVector2Array([c + Vector2(-r * 0.7, r * 0.75), c + Vector2(-r * 0.1, r * 0.35), c + Vector2(-r * 0.55, -r * 0.05), c + Vector2(r * 0.2, -r * 0.35)])
