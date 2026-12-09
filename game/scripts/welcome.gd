@@ -714,7 +714,7 @@ class Art extends Control:
 				draw_string(font, Vector2(-ts.x / 2, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Welcome.FLAME)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			# Weekday (or "Today") under the slot.
-			var lab := TranslationServer.translate("Today") if i == _today_index(slots) else _weekday(str(s["date"]))
+			var lab: String = TranslationServer.translate("Today") if i == _today_index(slots) else _weekday(str(s["date"]))
 			var lfs := int(clampf(sw * 0.24, 13.0, 20.0))
 			var ls := font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs)
 			draw_string(font, Vector2(x + sw / 2 - ls.x / 2, sh + lfs + 8), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Color(ink, 0.6 * u))

@@ -125,7 +125,7 @@ class Chute extends Control:
 		return Rect2(Vector2(-14, -10), size + Vector2(28, 20)).has_point(p)
 
 	func _gui_input(e: InputEvent) -> void:
-		var press := (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed)
+		var press: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed)
 		if press and not gone and t > delay:
 			accept_event()
 			_land(true)
@@ -199,9 +199,9 @@ class Chute extends Control:
 			dome.append(cc + Vector2(x - r / 4.0, r * 0.06 * (1.0 - 2.0 * (i % 2))))
 		dome.append(cc + Vector2(-r, 0))
 		draw_colored_polygon(dome, color)
-		for i in [1, 3]:
-			var a0 := PI + PI * i / 5.0
-			var a1 := PI + PI * (i + 1) / 5.0
+		for i: int in [1, 3]:
+			var a0: float = PI + PI * i / 5.0
+			var a1: float = PI + PI * (i + 1) / 5.0
 			var st := PackedVector2Array([cc])
 			for j in 7:
 				var a := lerpf(a0, a1, j / 6.0)
