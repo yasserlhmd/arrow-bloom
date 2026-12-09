@@ -355,9 +355,6 @@ var settings_screen: SettingsScreen = null   # full-screen Settings (settings_sc
 func open_online() -> void:
 	if online_screen:
 		return
-	if not Profile._p().get("social_asked", false) and not Profile.has_custom():
-		Profile.social_moment(self, open_online)
-		return
 	_show(null)
 	online_screen = load("res://scripts/mp/party_screen.gd").new()
 	online_screen.main = self

@@ -5,9 +5,9 @@ extends RefCounted
 ##
 ## Nothing is asked up front. Every player starts as something like
 ## "Captain Noodle" with a random free avatar. The name is stored as word
-## indexes, so it reads right in English and Arabic. At the first social
-## moment (Play with friends, Puzzle Hall publish) the game offers to change
-## it once. Save.data["profile"] = {t, a, n, custom, avatar, social_asked}.
+## indexes, so it reads right in English and Arabic. The game never pops up
+## a name question (Yaser, 2026-12-08): players change it themselves in the
+## Profile screen or Settings. Save.data["profile"] = {t, a, n, custom, avatar}.
 
 ## Title + silly thing ("Sir Pickle") or silly adjective + animal ("Sneaky Penguin").
 ## Arabic puts the adjective after the noun, so each part is translated alone.
@@ -250,35 +250,6 @@ static func open(main) -> void:
 			set_custom_name(edit.text)
 		main.overlay.visible = false
 		main._refresh_profile_button(), UiKit.CORAL]], box)
-
-
-## First social moment: offer once to change the automatic name, then go on.
-static func social_moment(main, done: Callable) -> void:
-	var p := _p()
-	if p.get("social_asked", false) or has_custom():
-		done.call()
-		return
-	p["social_asked"] = true
-	Save.save()
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
-	var av := AvatarView.new(avatar(), 110)
-	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(av)
-	var edit := _name_edit(main)
-	box.add_child(edit)
-	box.add_child(main._button(main.tr("Another silly name"), func():
-		reroll()
-		p["social_asked"] = true
-		edit.text = display_name(), 24))
-	main._panel(main.tr("Other players will see you as"), main.tr("Keep it, roll a new one or type your own. You can change it any time in your profile."), -1, "", [
-		[main.tr("Let's go"), func():
-			if edit.text.strip_edges() != "" and edit.text.strip_edges() != auto_name():
-				set_custom_name(edit.text)
-			main.overlay.visible = false
-			main._refresh_profile_button()
-			done.call(), UiKit.CORAL],
-	], box)
 
 
 ## Around day 3: one optional card asking country and play style, for coins.

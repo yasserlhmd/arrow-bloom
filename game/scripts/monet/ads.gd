@@ -43,7 +43,7 @@ func show_rewarded(main, placement: String, reward: Callable) -> void:
 	if not rewarded_available():
 		main._toast(main.tr("No more videos today. Come back tomorrow!"))
 		return
-	Privacy.ask_if_needed(main, func(): _play_rewarded(main, placement, reward))
+	_play_rewarded(main, placement, reward)   # never asks for an age (Settings only)
 
 
 func _play_rewarded(main, placement: String, reward: Callable) -> void:
@@ -73,9 +73,8 @@ func interstitial_due(level_no: int, mode: String, lost := false) -> bool:
 
 func show_interstitial(main, level_no: int, then: Callable) -> void:
 	_last_interstitial_ms = Time.get_ticks_msec()
-	Privacy.ask_if_needed(main, func():
-		Analytics.track("ad_interstitial", {"level": str(level_no), "personalised": personalised()})
-		main._stub_ad(false, then))
+	Analytics.track("ad_interstitial", {"level": str(level_no), "personalised": personalised()})
+	main._stub_ad(false, then)
 
 
 ## Tests reset the spacing clock.

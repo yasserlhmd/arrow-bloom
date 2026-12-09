@@ -4,17 +4,16 @@ extends RefCounted
 ## (Phase A, step A6).
 ##
 ## Stored in Save.data["privacy"]: {asked, birth_year, birth_month, ads, analytics}.
-## Children (under 13 by the age gate) get no personalised ads, no offers, and
-## a parent check before any purchase. Until the age gate is answered nothing
-## is personalised and no offers or sponsor messages show.
+## Children (under 13 by birth month/year) get no personalised ads, no offers,
+## and a parent check before any purchase. Until a birth month/year is set
+## nothing is personalised and no offers or sponsor messages show.
 ##
-## Yaser's rule: never ask on first launch. ask_if_needed() asks softly at the
-## first moment that needs it (first ad, first offer, first sponsor message)
-## and can be skipped; a skip waits SKIP_DAYS before asking again.
+## Yaser's rule (2026-12-08): the game NEVER asks for an age by itself, not on
+## launch, not in play, not before an ad. It is an optional field the player
+## can fill in (or clear) in Settings, Privacy. Unset = child-safe defaults.
 
 const POLICY_URL := "https://yasserlhmd.github.io/arrow-bloom/privacy.html"
 const CHILD_AGE := 13
-const SKIP_DAYS := 3
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 
@@ -44,16 +43,6 @@ static func age() -> int:
 ## Age known and 13 or over (offers and sponsor messages need this).
 static func adult_known() -> bool:
 	return asked() and age() >= CHILD_AGE
-
-
-## Ask the age once, softly, when a feature first needs it. Calls done either way.
-static func ask_if_needed(main, done: Callable) -> void:
-	var p := _p()
-	var now := int(Time.get_unix_time_from_system())
-	if asked() or now - int(p.get("skipped_t", 0)) < SKIP_DAYS * 86400:
-		done.call()
-		return
-	open_age_gate(main, done)
 
 
 static func is_child() -> bool:
@@ -88,6 +77,24 @@ static func set_answer(year: int, month: int, ads: bool) -> void:
 	Save.save()
 
 
+## Forget the birth month/year: back to child-safe defaults.
+static func clear_age() -> void:
+	var p := _p()
+	for k in ["asked", "birth_year", "birth_month", "skipped_t"]:
+		p.erase(k)
+	p["ads"] = false
+	Save.save()
+
+
+## "March 1990", or "" when not set.
+static func birth_text(main) -> String:
+	var p := _p()
+	if not asked() or not p.has("birth_year"):
+		return ""
+	var m := clampi(int(p.get("birth_month", 1)), 1, 12)
+	return "%s %d" % [main.tr(MONTHS[m - 1]), int(p["birth_year"])]
+
+
 static func _i18n_keys(main) -> Array:
 	return [main.tr("January"), main.tr("February"), main.tr("March"), main.tr("April"), main.tr("May"), main.tr("June"),
 		main.tr("July"), main.tr("August"), main.tr("September"), main.tr("October"), main.tr("November"), main.tr("December")]
@@ -95,8 +102,11 @@ static func _i18n_keys(main) -> Array:
 
 # ---------------------------------------------------------------- screens
 
-## Neutral age screen: month and year, no default that means "adult".
+## Optional birth month/year picker. Opened only by the player from Settings,
+## never by the game. No default that means "adult". Calls done after
+## Save, Clear or Cancel.
 static func open_age_gate(main, done: Callable) -> void:
+	var p := _p()
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	var row := HBoxContainer.new()
@@ -113,43 +123,31 @@ static func open_age_gate(main, done: Callable) -> void:
 	var this_year := int(Time.get_date_dict_from_system()["year"])
 	for y in range(this_year, this_year - 100, -1):
 		yr.add_item(str(y))
+	if asked() and p.has("birth_year"):
+		mo.selected = clampi(int(p.get("birth_month", 1)), 1, 12)
+		yr.selected = clampi(this_year - int(p["birth_year"]) + 1, 1, 100)
 	row.add_child(mo)
 	row.add_child(yr)
 	box.add_child(row)
-	main._panel(main.tr("Quick question"), main.tr("When were you born? It keeps ads and offers right for your age. We don't share it."), -1, "", [
-		[main.tr("Continue"), func():
+	var close := func():
+		main.overlay.visible = false
+		done.call()
+	var buttons := [
+		[main.tr("Save"), func():
 			if mo.selected <= 0 or yr.selected <= 0:
 				main._toast(main.tr("Pick a month and a year"))
 				return
 			var year := this_year - (yr.selected - 1)
 			set_answer(year, mo.selected, false)
-			Analytics.track("age_gate", {"child": is_child()})
-			if is_child():
-				main.overlay.visible = false
-				done.call()
-			else:
-				open_consent(main, done), UiKit.CORAL],
-		[main.tr("Skip"), func():
-			_p()["skipped_t"] = int(Time.get_unix_time_from_system())
-			Save.save()
-			main.overlay.visible = false
-			done.call(), null],
-	], box)
-
-
-static func open_consent(main, done: Callable) -> void:
-	main._panel(main.tr("Ads that fit you?"), main.tr("Arrow Bloom is free because of ads. With your permission, ad partners can pick ads that fit your interests. You can change this any time in Settings, Privacy."), -1, "", [
-		[main.tr("Allow"), func():
-			_p()["ads"] = true
-			Save.save()
-			main.overlay.visible = false
-			done.call(), UiKit.CORAL],
-		[main.tr("No, thanks"), func():
-			_p()["ads"] = false
-			Save.save()
-			main.overlay.visible = false
-			done.call(), null],
-	])
+			Analytics.track("age_set", {"child": is_child()})
+			close.call(), UiKit.CORAL],
+	]
+	if asked():
+		buttons.append([main.tr("Clear"), func():
+			clear_age()
+			close.call(), null])
+	buttons.append([main.tr("Cancel"), close, null])
+	main._panel(main.tr("Birth month and year"), main.tr("Optional. Leave it empty and the game stays child-safe: no offers and no personalised ads. Kept on this device; we don't share it."), -1, "", buttons, box)
 
 
 static func open_settings(main) -> void:
@@ -183,8 +181,7 @@ static func open_settings(main) -> void:
 		_p()["sponsors"] = on
 		Save.save())
 	box.add_child(sp)
-	if not asked():
-		box.add_child(main._button(main.tr("Set your age"), func(): open_age_gate(main, func(): open_settings(main)), 26))
+	box.add_child(main._button(main.tr("Birth month and year"), func(): open_age_gate(main, func(): open_settings(main)), 26))
 	box.add_child(main._button(main.tr("Privacy policy"), func(): OS.shell_open(POLICY_URL), 26))
 	box.add_child(main._button(main.tr("Delete my data"), func(): confirm_delete(main), 26))
 	main._panel(main.tr("Privacy"), "", -1, "", [[main.tr("Done"), func(): main.overlay.visible = false, UiKit.CORAL]], box)
