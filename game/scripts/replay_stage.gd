@@ -13,7 +13,8 @@ const SHOW_TIMER := 4
 const SHOW_HINTS := 8
 const SOUND := 16
 const SKIP_PAUSES := 32
-const DEFAULT_OPTS := SHOW_TAPS | SHOW_MISTAKES | SHOW_TIMER | SHOW_HINTS | SOUND | SKIP_PAUSES
+const SHOW_NAME := 64     # the player's name, face and the date under the board
+const DEFAULT_OPTS := SHOW_TAPS | SHOW_MISTAKES | SHOW_TIMER | SHOW_HINTS | SOUND | SKIP_PAUSES | SHOW_NAME
 
 const SIZE := Vector2(540, 960)
 const MAX_GAP := 1.2      # longest pause kept when SKIP_PAUSES is on
@@ -56,6 +57,7 @@ func _ready() -> void:
 func prepare(r: Replay, o: int, from_t := 0.0, to_t := -1.0) -> void:
 	rep = r
 	opts = o
+	board.size = Vector2(SIZE.x - 16, SIZE.y - 168 - (150 if shows_name() else 92))
 	info = r.analyze()
 	timeline.clear()
 	pre.clear()
@@ -86,6 +88,10 @@ func prepare(r: Replay, o: int, from_t := 0.0, to_t := -1.0) -> void:
 		if info[k]["cleared"]:
 			cleared_in_clip = true
 	end_t = pt + (WIN_TAIL if cleared_in_clip else END_TAIL)
+
+
+func shows_name() -> bool:
+	return rep != null and (opts & SHOW_NAME) != 0 and rep.player != ""
 
 
 func clip_length() -> float:
@@ -221,6 +227,8 @@ func _draw() -> void:
 		var pill := Rect2(Vector2(SIZE.x - 30 - lw - 28, y - 20), Vector2(lw + 28, 40))
 		draw_style_box(_pill_box(ink), pill)
 		draw_string(f, pill.position + Vector2(14, 28), left, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, ink)
+	if shows_name():
+		draw_name_chip(self, f, rep, Vector2(SIZE.x / 2, SIZE.y - 100), pal)
 	# Footer: small bloom mark, the game's name and where to play.
 	var fy := SIZE.y - 46
 	var name_w := f.get_string_size("Arrow Bloom", HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
@@ -230,6 +238,46 @@ func _draw() -> void:
 	UiKit.draw_bloom(self, Vector2(x0 + 15, fy), 15.0, 1.0, ink)
 	draw_string(f, Vector2(x0 + 34, fy + 9), tr("Arrow Bloom"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink)
 	draw_string(f, Vector2(x0 + 34 + name_w + 12, fy + 8), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(ink, 0.55))
+
+
+## "(face) Captain Noodle · 8 Dec 2026", centred on `c`.
+static func draw_name_chip(ci: CanvasItem, f: Font, r: Replay, c: Vector2, p: Dictionary, fs := 22) -> void:
+	var ink: Color = p["ink"]
+	var nm := r.player
+	var dt := Replay.date_text(r.day)
+	var tail := (" · " + dt) if dt != "" else ""
+	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var tw := f.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var ar := fs * 0.75
+	var w := ar * 2 + 10 + nw + tw + 28
+	var h := fs * 1.9
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(ink, 0.07)
+	box.set_corner_radius_all(int(h / 2))
+	var rect := Rect2(c - Vector2(w, h) / 2, Vector2(w, h))
+	ci.draw_style_box(box, rect)
+	var rtl := TranslationServer.get_locale().begins_with("ar")
+	var fc := rect.position + Vector2(14 + ar, h / 2)
+	if rtl:
+		fc.x = rect.end.x - 14 - ar
+	var col := Color("#FF7A3D")
+	var face := r.avatar
+	for a in Profile.AVATARS:
+		if a["id"] == face:
+			col = Color(a["col"])
+	ci.draw_circle(fc, ar, col)
+	if face != "":
+		Profile.draw_face(ci, face, fc, ar * 0.85)
+	var base := c.y + fs * 0.36
+	if rtl:
+		# Right to left: one run so the text engine orders name and date.
+		var whole := nm + tail
+		var ww := f.get_string_size(whole, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		ci.draw_string(f, Vector2(fc.x - ar - 10 - ww, base), whole, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+	else:
+		var x := fc.x + ar + 10
+		ci.draw_string(f, Vector2(x, base), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		ci.draw_string(f, Vector2(x + nw, base), tail, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, 0.65))
 
 
 ## Tap marks sit above the board (drawn by a child so they cover arrows).

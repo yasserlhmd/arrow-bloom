@@ -40,6 +40,10 @@ func reset() -> void:
 func tip(key: String, title: String, text: String, target = null) -> bool:
 	if seen(key) or _queued(key):
 		return false
+	# Never over a panel (result card, lose card, pause): the tip stays unseen
+	# and shows the next time it comes up.
+	if main and main.overlay.visible:
+		return false
 	_queue.append({"key": key, "title": title, "text": text, "target": target, "force": false})
 	if _card == null:
 		_next()

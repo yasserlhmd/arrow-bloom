@@ -2023,26 +2023,6 @@ func _draw_arrow(i: int) -> void:
 		draw_set_transform(_off)
 
 
-## Thin bar above the board that fills as arrows leave. Progress you can see
-## pulls players toward the finish (goal-gradient effect), and it glows near
-## the end.
-func _draw_progress() -> void:
-	var total := state.arrows.size()
-	if total == 0:
-		return
-	var done := float(total - state.remaining) / total
-	# Fixed above the board area, so it stays put while zoomed.
-	var w := state.w * base_cell
-	var top := (size.y - state.h * base_cell) / 2.0
-	var r := Rect2((size.x - w) / 2.0, maxf(2.0, top - 12.0), w, 6.0)
-	draw_rect(r, Color(dot, 0.9))
-	if done > 0.0:
-		var c := accent
-		if done >= 0.8:
-			c = c.lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 8.0))
-		draw_rect(Rect2(r.position, Vector2(w * done, r.size.y)), c)
-
-
 func _locked_count() -> int:
 	var n := 0
 	for j in state.arrows.size():

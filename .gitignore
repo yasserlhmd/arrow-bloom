@@ -5,3 +5,4 @@ game/bin/*.so
 game/bin/android/
 !game/bin/.gitkeep
 game/android/
+game/levels/levels.json.gz

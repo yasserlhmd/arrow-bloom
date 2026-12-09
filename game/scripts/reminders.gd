@@ -9,7 +9,7 @@ extends RefCounted
 ##   away the plan is made again, so a player who stops playing gets three
 ##   gentle nudges and then silence. Nothing is ever sent while they play.
 ## - Today: only "your streak ends tonight" at 19:00, when the streak is 2+
-##   days and today's daily puzzle is not done yet.
+##   days and no board has been cleared today.
 ## - Tomorrow: the streak heads-up at 19:00 if the streak goes on, else the
 ##   daily puzzle at the hour they usually play. Days 2 and 3: daily puzzle.
 ## - A weekly event or new album that starts on a planned day takes that day.
@@ -96,7 +96,7 @@ static func text_of(main, item: Dictionary) -> Dictionary:
 	var body := ""
 	match str(item.get("kind", "")):
 		"streak":
-			body = main.tr("Your %d-day streak ends at midnight. One daily puzzle keeps it going.") % int(item.get("n", 0))
+			body = main.tr("Your %d-day streak ends at midnight. Clear one board to keep it going.") % int(item.get("n", 0))
 		"event":
 			body = main.tr("%s has started. Come and play!") % main.tr(str(item.get("name", "")))
 		"comeback":
@@ -142,7 +142,7 @@ static func gather() -> Dictionary:
 		"now": now,
 		"tz": _tz(),
 		"streak": Save.current_streak(),
-		"done_today": Save.daily_done_today(),
+		"done_today": Streak.played_today(),
 		"last_played": int(Save.data.get("played_at", Save.last_played_at)),
 		"prefs": {"daily": pref("notify_daily"), "streak": pref("notify_streak"), "events": pref("notify_events")},
 		"events": upcoming_events(now),
@@ -261,7 +261,7 @@ static func ask_due(now: int = -1) -> bool:
 	var r: Dictionary = Save.data.get("remind", {})
 	if int(r.get("asks", 0)) >= MAX_ASKS or now - int(r.get("last_ask", 0)) < ASK_GAP:
 		return false
-	var played: bool = not Save.data["daily_done"].is_empty() or int(Save.data["level"]) >= 6
+	var played: bool = not Streak.days().is_empty() or int(Save.data["level"]) >= 6
 	return played and int(Save.data.get("opens", 0)) >= 2
 
 

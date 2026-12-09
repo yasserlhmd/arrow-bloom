@@ -792,7 +792,7 @@ func _sec_privacy(box: VBoxContainer) -> void:
 				P._p()["analytics"] = on
 				Save.save())
 	var adult: bool = P != null and bool(P.adult_known())
-	var r := _toggle(c, tr("Personalised ads"), tr("Ads picked from your interests. Off until you tell us you're 18 or older; ads still show, just not personalised.") if not adult else tr("Ads picked from your interests. Off shows ads that are not personalised."),
+	var r := _toggle(c, tr("Personalised ads"), tr("Ads picked from your interests. Off until you add a birth month and year below; ads still show, just not personalised.") if not adult else tr("Ads picked from your interests. Off shows ads that are not personalised."),
 		func(): return bool(P.personalised_ads()) if P else false, func(on: bool):
 			if P:
 				P._p()["ads"] = on
@@ -801,10 +801,11 @@ func _sec_privacy(box: VBoxContainer) -> void:
 		r.disabled = true
 	var c2 := _card(box)
 	if P:
-		var age_txt := tr("Not asked yet") if not bool(P.asked()) else (tr("Under 13") if bool(P.is_child()) else tr("Set"))
-		_action(c2, "person", tr("Your age"), age_txt + " · " + tr("We only ask when a feature needs it."), func(): P.open_age_gate(main, func(_a = null): _refresh()), null)
+		var bt: String = P.birth_text(main)
+		var age_sub := (bt + " · " + tr("Tap to change or clear.")) if bt != "" else tr("Optional, never asked in the game. Empty keeps offers off and ads not personalised.")
+		_action(c2, "person", tr("Birth month and year"), age_sub, func(): P.open_age_gate(main, func(_a = null): _refresh()), null)
 	else:
-		_info(c2, tr("Your age"), tr("Asked only when needed"))
+		_info(c2, tr("Birth month and year"), tr("Optional"))
 	_action(c2, "stats", tr("Your stats"), tr("What the game has counted, kept on this device."), func(): main._open_stats(), null)
 	if P:
 		_action(c2, "erase", tr("Delete my data"), tr("Removes what the game keeps about you."), func(): P.confirm_delete(main), Color("#E5484D"))

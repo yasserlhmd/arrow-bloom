@@ -59,6 +59,10 @@ jobs:
         run: |
           timeout 300 godot --headless --path game -- --input-test | tee input.log
           grep -q "INPUT failures=0" input.log
+      - name: Free run Infinite never runs out of moves (every difficulty, real game)
+        run: |
+          timeout 600 godot --headless --path game -- --infinite-test | tee infinite.log
+          grep -q "INFINITE taps=.* failures=0" infinite.log
       - name: Every Settings control (themes, languages, phone and wide)
         run: |
           timeout 600 godot --headless --path game -- --settings-test | tee settings.log
@@ -81,9 +85,44 @@ jobs:
       - name: Purchases and Delete my data server module (Lua, mock Nakama)
         run: python3 server/tests/test_iap.py
 
+  # Slim Godot web engine (2D only, unused modules off): about 27.7 MB instead
+  # of 39.5 MB (7.2 MB instead of 9.9 MB gzipped). Built from source once per
+  # Godot version + profile and cached, so most runs just restore it. If this
+  # job fails, the web build falls back to the stock engine.
+  web-engine:
+    name: Slim web engine (cached)
+    if: ${{ !inputs.promote }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: web-engine
+          key: web-engine-${{ env.GODOT_VERSION }}-${{ hashFiles('tools/web_engine/custom.py') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 4.0.11
+          no-cache: true
+      - name: Build the engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip install -q scons
+          git clone -q --depth 1 --branch ${GODOT_VERSION}-stable https://github.com/godotengine/godot.git godot-src
+          cd godot-src
+          scons platform=web target=template_release profile=../tools/web_engine/custom.py -j$(nproc)
+          mkdir -p ../web-engine
+          cp bin/godot.web.template_release.wasm32.nothreads.zip ../web-engine/web_nothreads_release.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-engine
+          path: web-engine
+
   web:
     name: Web build
-    needs: test
+    needs: [test, web-engine]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -102,9 +141,29 @@ jobs:
           mkdir -p $T
           unzip -q -j templates.tpz 'templates/web_nothreads_*' 'templates/version.txt' -d $T
           rm templates.tpz
+      - name: Get the slim engine
+        id: engine
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: web-engine
+          path: web-engine
       - name: Export
         run: |
           mkdir -p build/web
+          if [ -f web-engine/web_nothreads_release.zip ]; then
+            # Use the slim engine for this export (Web preset only).
+            python3 - <<'PY'
+          p = "game/export_presets.cfg"; s = open(p).read()
+          s = s.replace('custom_template/release=""', 'custom_template/release="%s/web-engine/web_nothreads_release.zip"' % __import__("os").getcwd(), 1)
+          open(p, "w").write(s)
+          PY
+          else
+            echo "::warning::Slim web engine missing: using the stock engine"
+          fi
+          # The level pack goes in gzipped (1.9 MB -> 0.2 MB); the game unpacks it.
+          # Make it before --import so the export sees the file.
+          gzip -9 -k -f game/levels/levels.json
           godot --headless --path game --import || true
           godot --headless --path game --export-release "Web" ../build/web/index.html
           cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web/arrow_core.wasm
@@ -191,6 +250,7 @@ jobs:
     if: ${{ !inputs.promote }}
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -238,9 +298,13 @@ jobs:
           mkdir -p build/android
           godot --headless --path game --import || true
           # Gradle build: the reminders receiver (addons/arrow_android) is Java.
-          godot --headless --path game --install-android-build-template || true
+          # --install-android-build-template only works together with an export
+          # (alone it opens the editor and never quits). The export plugin needs
+          # the template in place first, so export once to install it, then
+          # export again with Reminders.java copied in.
+          timeout 1200 godot --headless --path game --install-android-build-template --export-debug "Android" ../build/android/arrow-bloom.apk || true
           test -d game/android/build
-          godot --headless --path game --export-debug "Android" ../build/android/arrow-bloom.apk
+          timeout 1500 godot --headless --path game --export-debug "Android" ../build/android/arrow-bloom.apk
           ls -la build/android
       - name: The APK has the reminders receiver and its permissions
         run: |

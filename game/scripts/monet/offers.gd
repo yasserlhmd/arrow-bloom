@@ -105,7 +105,7 @@ static func maybe_show(main) -> bool:
 			if g.has("hints"):
 				Save.data["hints"] = Save.hints() + int(g["hints"])
 			if g.has("freezes"):
-				Save.data["freezes"] = mini(Save.MAX_FREEZES, Save.freezes() + int(g["freezes"]))
+				Save.data["freezes"] = mini(Save.max_freezes(), Save.freezes() + int(g["freezes"]))
 			Save.save()
 			Analytics.track("offer_bought", {"trigger": t})
 			Sfx.play("coin")
