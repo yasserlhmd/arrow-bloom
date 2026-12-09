@@ -631,7 +631,7 @@ func _update_badge() -> void:
 	badge.visible = true
 	bar.visible = true
 	if made != "":
-		badge.text = tr("Ready") + " ✓"
+		badge.text = tr("Ready")
 		bar.value = 1.0
 		bar.done = true
 	elif busy != "":
