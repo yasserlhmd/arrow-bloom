@@ -3166,7 +3166,7 @@ func _on_auto_escaped(_ids: Array, _cells: int) -> void:
 func _next_level() -> void:
 	var n := level_no + 1
 	if n > LevelSource.count():
-		_panel(tr("You reached the end of the path!"), tr("You finished every album. New albums are on the way. Until then, keep your streak going with the daily puzzle or send a friend a challenge."), -1, "", [
+		_panel(tr("You reached the end of the path!"), tr("You finished every album. New albums are on the way. Until then, clear a board a day to keep your streak going: the daily puzzle, Zen or a friend's challenge."), -1, "", [
 			[tr("Daily puzzle"), _start_daily, Color("#FF7A3D")],
 			["Challenge", _open_challenge, null],
 			["Menu", func(): _show(home), null],
@@ -4392,6 +4392,12 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		bt += 0.06 * sp
 	overlay.visible = true
 	overlay.modulate.a = 1.0
+	# Some boards keep their bloom seed for the result card: a small shower.
+	if drops.pending_shower and mode == "level":
+		var at := 0.3 if instant else coin_at + 0.5 * sp
+		get_tree().create_timer(at).timeout.connect(func():
+			if overlay.visible and is_instance_valid(p):
+				drops.result_shower(p, _win_coins if is_instance_valid(_win_coins) else null))
 	if instant:
 		if _win_stars:
 			_win_stars.skip()
