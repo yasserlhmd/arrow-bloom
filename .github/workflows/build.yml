@@ -209,7 +209,7 @@ jobs:
           path: build/web
       - name: Export a test copy (keeps res://tests for the in-browser end-to-end run)
         run: |
-          sed -i '0,/exclude_filter="tests\/\*, /s//exclude_filter="/' game/export_presets.cfg
+          sed -i '0,/^exclude_filter=.*tests\/\*, /s/tests\/\*, //' game/export_presets.cfg
           mkdir -p build/web-test
           godot --headless --path game --export-release "Web" ../build/web-test/index.html
           cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web-test/arrow_core.wasm
