@@ -10,6 +10,13 @@
   ]
  },
  {
+  "version": "0.11.12",
+  "date": "2026-12-09",
+  "notes": [
+   "Slide fixed: once you tap Slide, every blocked arrow glows and a tap never bounces an arrow back or costs a heart. Bright arrows slide forward and stop right next to the arrow in their way. Faint ones say why they can't move."
+  ]
+ },
+ {
   "version": "0.11.11",
   "date": "2026-12-08",
   "notes": [
@@ -60,6 +67,16 @@
    "Side spots on the level map: treasure chests and bloom gardens branch off the path. Open them with coins for extra boards and rewards.",
    "Every price shows on the map before you tap, and nothing on the main path ever needs one.",
    "Stuck on a Hard level? After two tries a Skip button appears beside it. The level stays open for its stars."
+  ]
+ },
+ {
+  "version": "0.11.3",
+  "date": "2026-12-08",
+  "notes": [
+   "Combos are clear now: every tap that clears an arrow adds 1, the next clear must come within 1.5 seconds, and a mis-tap ends it. A counter at the top shows your combo and the time left.",
+   "Combo tiers: x3 Combo, x5 Great, x8 Super, x12 Bloom. Bigger combos pay more coins (+1, +2, +3 per clear).",
+   "Records: your best combo on every level and overall is kept, with a \"New best combo!\" moment when you beat it, and four combo medals to earn. See Stats > Combos.",
+   "Learn combos in a new training board and a new Academy lesson with practice."
   ]
  },
  {

@@ -798,9 +798,12 @@ func _sec_help(box: VBoxContainer) -> void:
 		main.guide.reset()
 		main.tour_pending = true
 		main._toast(tr("The tour starts in your next level")), null)
-	_action(c, "play", tr("Play training again"), tr("The four practice boards from the start."), func():
+	_action(c, "play", tr("Play training again"), tr("The five practice boards from the start."), func():
 		close()
 		main._start_training(0), null)
+	_action(c, "sparkle", tr("How combos work"), tr("The rules, your best combos and your combo medals."), func():
+		close()
+		main._open_combos(), null)
 	_action(c, "school", tr("Academy"), tr("Lessons for the techniques strong players use."), func():
 		close()
 		main.academy.open(), Academy.ACCENT)

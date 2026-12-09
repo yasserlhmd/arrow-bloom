@@ -498,6 +498,7 @@ static func build(skill: String, seed: int, t: float) -> Dictionary:
 		"blk": return _q_blk(seed, t)
 		"fdir": return _q_fdir(seed, t)
 		"free": return _q_free(seed, t)
+		"cmb": return _q_cmb(seed, t)
 		"new": return _q_new(seed, t)
 		"tgt": return _q_tgt(seed, t)
 		"solve": return _q_solve(seed, t)
@@ -609,6 +610,20 @@ static func _q_free(seed: int, t: float) -> Dictionary:
 		if set.is_empty() or set.size() > lr(3, 9, t) or b["arrows"].size() - set.size() < 1:
 			return {}
 		return {"b": b, "ask": "multi", "set": set, "show_count": t < 0.5})
+
+
+## Combo practice: clear arrows in a row, each within Combo.WINDOW seconds,
+## until the combo reaches "need" (x3 when easy, up to x8). Boards are
+## solvable and start with a few free arrows, so a fast eye can do it.
+static func _q_cmb(seed: int, t: float) -> Dictionary:
+	return tries(seed, func(r: RandomNumberGenerator, _k: int):
+		var need := lr(3, 8, t)
+		var b := gen(r, board_opts(t, {"w": lr(4, 8, t), "h": lr(4, 8, t), "maxLen": lr(1, 4, t), "fill": lerpf(0.5, 0.8, t)}))
+		if b["arrows"].size() < need + 1 or not solvable(b):
+			return {}
+		if free_list(b, none_removed(b)).size() < mini(need, 3):
+			return {}
+		return {"b": b, "ask": "play", "mode": "combo", "need": need})
 
 
 static func _q_new(seed: int, t: float) -> Dictionary:

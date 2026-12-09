@@ -114,7 +114,13 @@ func run(main) -> int:
 	if main.board.state.slide_options().is_empty():
 		Save.data["slides"] = 2
 		main._use_slide()
-		f += check(not main.board.slide_mode and Save.item("slides") == 2 and Sfx.mood != Sfx.SLIDE_MOOD, "nothing to slide: mode stays off, nothing used")
+		f += check(main.board.slide_mode and main.board.slide_opts.is_empty() and not main.board.slide_stuck.is_empty(), "nothing can move: blocked arrows still glow, mode on")
+		var st0: int = main.board.slide_stuck.keys()[0]
+		var hearts_a: int = main.hearts
+		main.board._tap(st0)
+		f += check(main.hearts == hearts_a and not main.board.anims.has(st0) and main.board.slide_mode, "tapping one never bounces or costs a heart")
+		main._use_slide()
+		f += check(not main.board.slide_mode and Save.item("slides") == 2 and Sfx.mood != Sfx.SLIDE_MOOD, "closing it uses nothing and brings the music back")
 	# The booster in play, on the first level from 30 on with something to slide.
 	var ln := 30
 	main._start_level(ln)
@@ -138,6 +144,21 @@ func run(main) -> int:
 		if b.state.is_free(i):
 			glowing_free = true
 	f += check(not glowing_free, "free arrows never glow")
+	var all_blocked := true
+	for i in b.state.arrows.size():
+		if b.state.removed[i] or b.state.is_locked(i) or b.state.is_free(i):
+			continue
+		var bl := b.state.blocker(i)
+		if not bl.is_empty() and int(bl[0]) != i and not (b.slide_opts.has(i) or b.slide_stuck.has(i)):
+			all_blocked = false
+	f += check(all_blocked, "every arrow that would hit another one glows")
+	for i in b.slide_stuck:
+		f += check(not b.slide_opts.has(i) and not b.state.is_free(i), "faint arrows are blocked and not slidable")
+	if not b.slide_stuck.is_empty():
+		var st: int = b.slide_stuck.keys()[0]
+		var cells_st: Array = b.state.arrows[st]["cells"].duplicate()
+		b._tap(st)
+		f += check(b.slide_mode and b.state.arrows[st]["cells"] == cells_st and Save.item("slides") == 2, "tapping a faint arrow explains, moves nothing, uses nothing")
 	var free := b.state.free_arrows()
 	if not free.is_empty():
 		var left := b.state.remaining
