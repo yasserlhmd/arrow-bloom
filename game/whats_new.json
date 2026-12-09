@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.12",
+  "date": "2026-12-09",
+  "notes": [
+   "Slide fixed: once you tap Slide, every blocked arrow glows and a tap never bounces an arrow back or costs a heart. Bright arrows slide forward and stop right next to the arrow in their way. Faint ones say why they can't move."
+  ]
+ },
+ {
   "version": "0.11.11",
   "date": "2026-12-08",
   "notes": [

@@ -2295,7 +2295,7 @@ func _build_play() -> void:
 	board.clock = func(): return elapsed
 	board.wrong_tap.connect(_on_wrong)
 	board.slid.connect(_on_slid)
-	board.slide_refused.connect(func(_i): _toast(tr("Only glowing arrows can slide. Tap Slide again to cancel.")))
+	board.slide_refused.connect(_on_slide_refused)
 	board.escaped.connect(_on_escaped)
 	board.cleared.connect(_on_cleared)
 	board.celebration_skippable.connect(_on_celebration_start)
@@ -2676,14 +2676,18 @@ func _use_slide() -> void:
 	if Save.item("slides") <= 0:
 		_quick_shop("slide")
 		return
-	if board.start_slide() == 0:
-		_toast(tr("No arrow can slide right now. Nothing used."))
+	var movable := board.start_slide()
+	if not board.slide_mode:
+		_toast(tr("No arrow is blocked right now. Nothing used."))
 		return
 	_slide_mood_back = 1
 	Sfx.set_mood(Sfx.SLIDE_MOOD, 0.6)
 	Sfx.play("whoosh", 1.6, -8.0)
 	board.hint_arrow = -1
-	_toast(tr("Tap a glowing arrow: it slides up to the arrow in its way."))
+	if movable == 0:
+		_toast(tr("Every blocked arrow already touches the arrow in its way, so nothing can slide right now. Tap Slide to close. Nothing used."))
+	else:
+		_toast(tr("Tap a bright arrow: it slides up to its blocker."))
 	_refresh_hud()
 
 
@@ -2696,6 +2700,17 @@ func _end_slide_mode() -> void:
 		_slide_mood_back = -1
 	if slide_btn:
 		_refresh_hud()
+
+
+func _on_slide_refused(i: int) -> void:
+	match str(board.slide_stuck.get(i, "")):
+		"touch": _toast(tr("This one already touches the arrow in its way. Pick a brightly glowing arrow."))
+		"trap": _toast(tr("Sliding this one would leave the board impossible to finish. Pick a brightly glowing arrow."))
+		_:
+			if board.state.is_locked(i):
+				_toast(tr("This arrow is locked until its key arrow leaves. Tap Slide again to cancel."))
+			else:
+				_toast(tr("This arrow is free: it can leave on its own. Slide only moves blocked arrows. Tap Slide again to cancel."))
 
 
 func _on_slid(arrow: int, dist: int) -> void:
