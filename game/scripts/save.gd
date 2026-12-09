@@ -13,7 +13,7 @@ const WALLET := ["coins", "hints", "magnets", "xrays", "slides", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
 	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots", "level_rules", "combo",
-	"play_days", "streak_best", "gift_floor", "streak_repair", "gift_paid"]
+	"play_days", "streak_best", "gift_floor", "streak_repair", "gift_paid", "garden"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.

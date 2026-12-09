@@ -210,6 +210,10 @@ func _round7(main) -> int:
 	var st = load("res://tests/streak_test.gd").new()
 	add_child(st)
 	f += await st.run_in(main)
+	# Idle bloom garden (nectar.gd).
+	var gt = load("res://tests/nectar_test.gd").new()
+	add_child(gt)
+	f += await gt.run_in(main)
 	Save.data = saved
 	Save.save()
 	return f

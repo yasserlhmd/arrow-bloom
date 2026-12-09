@@ -191,6 +191,18 @@
     "d": "Your Academy title, from Beginner to Arrow master, as your medals grow.",
     "icon": "ui:school",
     "needs": ""
+   },
+   {
+    "w": "Nectar",
+    "d": "Made by the bees of your Home garden while you're away, up to a full jar. Spend it on decorations and a bigger hive. It never turns into coins.",
+    "icon": "ui:flower",
+    "needs": ""
+   },
+   {
+    "w": "Hive",
+    "d": "How many hours of nectar your garden can hold before you collect it. A bigger hive holds more.",
+    "icon": "ui:flower",
+    "needs": ""
    }
   ]
  },

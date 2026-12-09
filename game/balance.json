@@ -75,6 +75,51 @@
    0
   ]
  },
+ "garden": {
+  "_about": "Idle bloom garden (scripts/nectar.gd). Nectar is its own resource: never coins, never sold, no ads speed it up. rate = rate_per_hour + decor_rate per decoration; the jar holds hive[level].hours.",
+  "rate_per_hour": 6,
+  "decor_rate": 1,
+  "hive": [
+   {
+    "hours": 8,
+    "cost": 0
+   },
+   {
+    "hours": 10,
+    "cost": 120
+   },
+   {
+    "hours": 12,
+    "cost": 300
+   }
+  ],
+  "decor": [
+   {
+    "id": "mushrooms",
+    "cost": 30
+   },
+   {
+    "id": "butterflies",
+    "cost": 60
+   },
+   {
+    "id": "birdbath",
+    "cost": 100
+   },
+   {
+    "id": "lanterns",
+    "cost": 150
+   },
+   {
+    "id": "pond",
+    "cost": 220
+   },
+   {
+    "id": "rainbow",
+    "cost": 320
+   }
+  ]
+ },
  "shop_items": [
   {
    "id": "hint3",
