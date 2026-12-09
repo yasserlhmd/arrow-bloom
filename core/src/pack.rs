@@ -154,7 +154,7 @@ pub fn max_fail(n: u32) -> f32 {
 
 /// How hard a board plays, for picking between candidates of one level:
 /// fewer free arrows, deeper "this before that" chains, tight waves.
-fn hardness(l: &Level) -> f32 {
+pub(crate) fn hardness(l: &Level) -> f32 {
     let s = &l.stats;
     let free = s.initial_free as f32 / s.arrows.max(1) as f32;
     (1.0 - free) * 40.0 + s.depth as f32 * 2.0 + s.tight_steps * 15.0 + s.bot_fail * 20.0

@@ -1,6 +1,6 @@
 [
  {
-  "version": "0.11.16",
+  "version": "0.11.19",
   "date": "2026-12-09",
   "notes": [
    "New: Weekly league. Clear a level to join a group of 30 players. The top 7 move up a league at the end of the week and the bottom 5 move down, from Bronze to Diamond.",
@@ -14,6 +14,34 @@
     "text": "Clear boards to climb from Bronze to Diamond. Top 7 move up every week.",
     "go": "modes"
    }
+  ]
+ },
+ {
+  "version": "0.11.18",
+  "date": "2026-12-09",
+  "notes": [
+   "Share is now one tap: your replay video gets ready while you watch it, then Share sends it straight to any app.",
+   "New Picture option: a card with your stars, time, hearts and the board, ready to share or save at once.",
+   "Your name, face and the date now show on shared videos and pictures. Turn it off in Clip options.",
+   "Clip options moved into a small sheet. On big screens they sit beside the preview."
+  ]
+ },
+ {
+  "version": "0.11.17",
+  "date": "2026-12-08",
+  "notes": [
+   "No more \"When were you born?\" question after a level. The game never asks your age or name by itself.",
+   "Want to add your birth month and year? It's optional, in Settings, Privacy, and you can clear it any time. Left empty, the game stays child-safe: no offers and no personalised ads.",
+   "Play with friends and Puzzle Hall publish open straight away. Change your silly name any time in your Profile."
+  ]
+ },
+ {
+  "version": "0.11.16",
+  "date": "2026-12-08",
+  "notes": [
+   "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
+   "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
+   "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
   ]
  },
  {
