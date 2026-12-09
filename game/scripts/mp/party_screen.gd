@@ -746,7 +746,7 @@ func _on_escaped(ids: Array, _cells: int, _coins: int, _chain: bool) -> void:
 	else:
 		net.tap(ids, board.last_tail)
 		if board.state.remaining == 0:
-			hint_label.text = tr("Board cleared!")
+			hint_label.text = tr("Bloomed!")
 
 
 func _on_remote_tap(bid: String, ids: Array, tail: bool, by: String) -> void:
@@ -1207,7 +1207,7 @@ func _setup_local(kind: String) -> void:
 		edits.append(e)
 	var title := tr("Take turns") if kind == "turns" else tr("Tap duel")
 	var desc := tr("Everyone plays the same board, one after another. Pass the phone when it's your turn. 3 rounds.") if kind == "turns" \
-		else tr("Everyone shares one board and taps one arrow per turn. Each arrow you clear scores for you; a blocked tap costs a heart and your turn. 3 rounds.")
+		else tr("Everyone shares one board and taps one arrow per turn. Each arrow you clear scores for you; a mis-tap costs a heart and your turn. 3 rounds.")
 	popup(title, desc, [
 		["Start", func():
 			var names: Array = []
