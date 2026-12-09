@@ -163,6 +163,31 @@ function M.merge(a, b)
     end
     out.combo = c
   end
+
+  -- Sticker book (game/scripts/stickers.gd merge): counts and spent spares
+  -- only grow, so take the larger of each; finished sets are a union.
+  if type(a.stickers) == "table" or type(b.stickers) == "table" then
+    local sa = type(a.stickers) == "table" and a.stickers or {}
+    local sb = type(b.stickers) == "table" and b.stickers or {}
+    local st = { got = {}, paid = {}, new = {}, used = max_num(sa.used, sb.used) or 0,
+      clears = max_num(sa.clears, sb.clears) or 0, dups = max_num(sa.dups, sb.dups) or 0,
+      book = (sa.book == true) or (sb.book == true) }
+    local seen = {}
+    for _, src in ipairs({ sa, sb }) do
+      if type(src.got) == "table" then
+        for k, v in pairs(src.got) do st.got[k] = math.max(st.got[k] or 0, num(v)) end
+      end
+      if type(src.paid) == "table" then
+        for k, v in pairs(src.paid) do if v then st.paid[k] = true end end
+      end
+      if type(src.new) == "table" then
+        for _, id in ipairs(src.new) do
+          if not seen[id] then seen[id] = true; table.insert(st.new, id) end
+        end
+      end
+    end
+    out.stickers = st
+  end
   return out
 end
 

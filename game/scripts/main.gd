@@ -143,7 +143,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--events-test" in args or "--events-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -224,6 +224,17 @@ func _ready() -> void:
 			await get_tree().process_frame
 			var nf: int = await t8.run(self)
 			get_tree().quit(1 if nf > 0 else 0)).call()
+	if "--events-test" in args:
+		var et = load("res://tests/events_test.gd").new()
+		add_child(et)
+		(func():
+			await get_tree().process_frame
+			var nf: int = await et.run(self)
+			get_tree().quit(1 if nf > 0 else 0)).call()
+	if "--events-shots" in args:
+		var es = load("res://tests/events_test.gd").new()
+		add_child(es)
+		es.shots(self, args[args.find("--events-shots") + 1])
 	if "--side-shots" in args:
 		var t9 = load("res://tests/side_spots_test.gd").new()
 		add_child(t9)
@@ -1468,6 +1479,8 @@ func _register_home_strip() -> void:
 				return {}
 			return {"label": TranslationServer.translate("Free gift"), "icon": "gift", "color": UiKit.CORAL, "badge": true,
 				"cb": func(): m._claim_gift()})
+	if not HomeUI.strip_providers.has("event"):
+		HomeUI.strip_provide("event", func(m) -> Dictionary: return WeeklyEvents.strip_entry(m))
 
 
 func _exit_tree() -> void:
@@ -1626,6 +1639,8 @@ func _build_modes() -> void:
 		["friends", "Play with friends", "Race or team up, live.", UiKit.PURPLE, open_online],
 		["star", "Puzzle Hall", "Boards made by players. Make your own.", UiKit.GOLD, func(): free_run.hall.open()],
 		["challenge", "Friend challenge", "Send a 6-digit board to a friend.", UiKit.SKY, _open_challenge],
+		["flag", "Weekly events", "Sprint races, stamp cards and picture pieces.", UiKit.CORAL, func(): WeeklyEvents.open(self)],
+		["album", "Sticker book", "Collect sets of 9. Earned in play, never sold.", Color("#E5487A"), func(): Stickers.open(self)],
 		["stats", "Your stats", "Levels, stars, best times.", Color("#64748B"), _open_stats],
 	]
 	for it in items:
@@ -3488,6 +3503,15 @@ func _on_cleared() -> void:
 		msg = tr("You revealed the %s!") % _shape_title(shape)
 		if new_picture:
 			msg += tr(" New picture for your album.")
+	# Weekly events and the sticker book count new levels and the first daily
+	# clear of the day only (replaying an old level never farms them).
+	var ev_lines := []
+	var fresh_clear := (mode == "level" and level_no == int(Save.data["level"])) or (mode == "daily" and not Save.daily_done_today())
+	if fresh_clear:
+		var evr := WeeklyEvents.on_clear({"mode": mode, "flawless": hearts_lost == 0, "peak": level_peak if mode == "level" else ""})
+		ev_lines = evr["lines"] + Stickers.lines(evr["stickers"])
+		if mode == "level":
+			ev_lines += Stickers.lines(Stickers.on_level_clear())
 	var buttons := []
 	var combo_line := Combo.result_line(combo_r)
 	var paid_elsewhere := 0
@@ -3569,6 +3593,8 @@ func _on_cleared() -> void:
 			t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			return t
 	_add_replay_button(buttons, mini(1, buttons.size()))
+	if not ev_lines.is_empty():
+		msg += "\n" + "\n".join(ev_lines.slice(0, 4))
 	if combo_line != "":
 		msg += "\n" + combo_line
 	earned += bonus

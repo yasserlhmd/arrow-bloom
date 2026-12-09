@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "_about": "Weekly events, all from this one calendar. Read by game/scripts/weekly_events.gd; design in docs/events.md. Weeks start on Monday (local time). Every weekly entry repeats on its own; dated entries run once between start and end. Rewards are stickers and helpers, never coins (no coin inflation from stacked events); sticker sets pay their own fixed reward in stickers.json.",
+ "enabled": true,
+ "epoch": "2026-12-07",
+ "weekly": [
+  {
+   "_about": "Stamp card on even weeks (counted from epoch), Monday to Sunday.",
+   "id": "stamps",
+   "kind": "stamps",
+   "weeks": "even",
+   "from_day": 0,
+   "to_day": 6,
+   "name": "Stamp card",
+   "color": "#E5487A",
+   "goal": 10,
+   "earn": {"level": 1, "flawless": 1, "daily": 2},
+   "rewards": [
+    {"at": 5, "stickers": 1},
+    {"at": 10, "stickers": 2, "hints": 1}
+   ]
+  },
+  {
+   "_about": "Picture pieces on odd weeks, Monday to Sunday. Pieces come in a fixed order (never random).",
+   "id": "pieces",
+   "kind": "pieces",
+   "weeks": "odd",
+   "from_day": 0,
+   "to_day": 6,
+   "name": "Picture pieces",
+   "color": "#5B6CFF",
+   "goal": 9,
+   "earn": {"level": 1, "hard": 2, "super_hard": 3, "daily": 1},
+   "rewards": [
+    {"at": 9, "stickers": 3, "hints": 1}
+   ]
+  },
+  {
+   "_about": "Sprint race every weekend, Friday to Sunday. Each race lasts 1 hour from Start; up to `races` races per weekend. Rivals are bots and are labelled as bots. Only main-path level clears count.",
+   "id": "sprint",
+   "kind": "sprint",
+   "weeks": "all",
+   "from_day": 4,
+   "to_day": 6,
+   "name": "Sprint race",
+   "color": "#FF7A3D",
+   "goal": 6,
+   "minutes": 60,
+   "races": 3,
+   "bots": [[14, 22], [22, 34], [34, 50], [52, 80]],
+   "places": [
+    {"place": 1, "stickers": 3, "hints": 1},
+    {"place": 2, "stickers": 2},
+    {"place": 3, "stickers": 1},
+    {"place": 4, "stickers": 1},
+    {"place": 5, "stickers": 1}
+   ]
+  }
+ ],
+ "dated": [
+  {
+   "_about": "Sample one-off event, switched off. Any weekly kind works; start/end are dates (inclusive).",
+   "id": "lantern_stamps_2027",
+   "kind": "stamps",
+   "enabled": false,
+   "start": "2027-02-17",
+   "end": "2027-03-19",
+   "name": "Lantern stamp card",
+   "color": "#F2A900",
+   "goal": 10,
+   "earn": {"level": 1, "flawless": 1, "daily": 2},
+   "rewards": [
+    {"at": 5, "stickers": 1},
+    {"at": 10, "stickers": 3, "hints": 1}
+   ]
+  }
+ ]
+}
