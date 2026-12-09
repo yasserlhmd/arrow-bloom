@@ -321,7 +321,7 @@ func dismiss_tip() -> void:
 
 ## Bugs another branch fixes: reported, but they don't fail the run until
 ## that fix is on main (then the id moves out of KNOWN and fails for real).
-const KNOWN := ["tip-over-card", "infinite-stranded", "lose-card-no-exit"]
+const KNOWN: Array[String] = []
 var known_hits := {}
 
 
@@ -579,6 +579,12 @@ func back_to_home(what: String) -> bool:
 			rs.close()
 			continue
 		if main.overlay.visible and main.play.visible:
+			# A one-time question or the stand-in ad (age, consent, Finish ad): answer it the
+			# quick way, then look again.
+			var step := _button_named(["Skip", "No, thanks", "Finish ad"])
+			if step:
+				await tap(step)
+				continue
 			if main.board.locked and main.board.state.remaining > 0 and _button_named(["Leave", "Home", "Menu", "Level map"]) == null:
 				known("lose-card-no-exit", false, "the '%s' card has no Home or map button, and Back does nothing there" % signature())
 				return true

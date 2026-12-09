@@ -1,11 +1,52 @@
 [
  {
-  "version": "0.11.9",
-  "date": "2026-12-08",
+  "version": "0.11.17",
+  "date": "2026-12-09",
   "notes": [
    "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.",
    "Fixed an error after finishing the training a second time.",
    "Fixed an error when closing your profile."
+  ]
+ },
+ {
+  "version": "0.11.16",
+  "date": "2026-12-08",
+  "notes": [
+   "Free run Expert is truly hard now: full boards, long bent arrows, only a few free arrows at the start and long chains of this-before-that. Hard, Normal and Easy each step down clearly.",
+   "Infinite keeps its difficulty over a long run, and it can never leave you without a move. Three blocked taps in a row show the way out.",
+   "Free run setup: Mode and Difficulty are at the top. The Finish button is now as big as Restart and Hint."
+  ]
+ },
+ {
+  "version": "0.11.15",
+  "date": "2026-12-09",
+  "notes": [
+   "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button."
+  ]
+ },
+ {
+  "version": "0.11.14",
+  "date": "2026-12-09",
+  "notes": [
+   "Two new modes under Modes. Time attack: clear as many boards as you can before the clock runs out. Each board adds time; a mis-tap takes 3 seconds.",
+   "Puzzle rush: quick boards one after another until your third mis-tap. Beat your best for bonus coins.",
+   "Saves battery: the game now draws the screen only when something moves, so a still board uses almost no power.",
+   "The web version downloads faster: the level pack is about 1.7 MB smaller."
+  ]
+ },
+ {
+  "version": "0.11.12",
+  "date": "2026-12-09",
+  "notes": [
+   "Slide fixed: once you tap Slide, every blocked arrow glows and a tap never bounces an arrow back or costs a heart. Bright arrows slide forward and stop right next to the arrow in their way. Faint ones say why they can't move."
+  ]
+ },
+ {
+  "version": "0.11.11",
+  "date": "2026-12-08",
+  "notes": [
+   "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.",
+   "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo."
   ]
  },
  {
@@ -36,12 +77,31 @@
   ]
  },
  {
+  "version": "0.11.5",
+  "date": "2026-12-08",
+  "notes": [
+   "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.",
+   "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
+   "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ]
+ },
+ {
   "version": "0.11.4",
   "date": "2026-12-08",
   "notes": [
    "Side spots on the level map: treasure chests and bloom gardens branch off the path. Open them with coins for extra boards and rewards.",
    "Every price shows on the map before you tap, and nothing on the main path ever needs one.",
    "Stuck on a Hard level? After two tries a Skip button appears beside it. The level stays open for its stars."
+  ]
+ },
+ {
+  "version": "0.11.3",
+  "date": "2026-12-08",
+  "notes": [
+   "Combos are clear now: every tap that clears an arrow adds 1, the next clear must come within 1.5 seconds, and a mis-tap ends it. A counter at the top shows your combo and the time left.",
+   "Combo tiers: x3 Combo, x5 Great, x8 Super, x12 Bloom. Bigger combos pay more coins (+1, +2, +3 per clear).",
+   "Records: your best combo on every level and overall is kept, with a \"New best combo!\" moment when you beat it, and four combo medals to earn. See Stats > Combos.",
+   "Learn combos in a new training board and a new Academy lesson with practice."
   ]
  },
  {
@@ -73,7 +133,7 @@
   "date": "2026-12-08",
   "notes": [
    "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.",
-   "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves."
+   "The blocked arrow then stays red, with an outline and a cross, so you can see your mis-tap. It clears when you undo or another arrow leaves."
   ]
  },
  {

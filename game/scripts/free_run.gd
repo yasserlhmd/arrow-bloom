@@ -40,6 +40,8 @@ var cleared := 0
 var mistakes := 0
 var hints := 0
 var owed := 0              # refills the board had no room for yet
+var rescues := 0           # stuck boards the safety net had to open (should stay 0)
+var _rescuing := false
 var finish_btn: Button
 var editor: BoardEditor
 ## A fixed board (from the editor or a friend) instead of generated settings.
@@ -68,6 +70,16 @@ static func available() -> bool:
 
 static func max_arrows(w: int, h: int) -> int:
 	return maxi(2, w * h * 2 / 5)  # same rule as custom::max_arrows
+
+
+## Longest arrow Hard and Expert may use, so the board is full
+## (same rule as custom::tuned_lengths).
+func longest_len() -> int:
+	var lens: Array = LENGTHS[int(settings["length"])][2]
+	if int(settings["difficulty"]) < 2:
+		return int(lens[1])
+	var avg := float(int(settings["width"]) * int(settings["height"])) / maxf(1.0, float(settings["arrows"]))
+	return clampi(maxi(int(lens[1]), ceili(avg * 2.5)), 2, 12)
 
 
 func infinite() -> bool:
@@ -140,14 +152,46 @@ func _build() -> Control:
 	hdr[1][1].text = str(Save.coins())
 	_coin = hdr[1]
 
+	# The settings scroll; a soft fade at the bottom edge shows there is more
+	# below instead of a row of buttons that looks cut off.
+	var frame := Control.new()
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.clip_contents = true
+	v.add_child(frame)
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(scroll)
+	frame.add_child(scroll)
+	var fade := TextureRect.new()
+	var grad := Gradient.new()
+	var bgc: Color = main.pal["bg"]
+	grad.set_color(0, Color(bgc, 0.0))
+	grad.set_color(1, bgc)
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 4
+	gt.height = 64
+	fade.texture = gt
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	fade.offset_top = -40
+	frame.add_child(fade)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 14)
 	scroll.add_child(body)
+
+	# What kind of run and how hard come first: they are the main choices
+	# and must never sit half hidden at the bottom of the list.
+	_section(body, "infinite", tr("Mode"))
+	body.add_child(_segmented("infinite", [["Finite", "flag"], ["Infinite", "infinite"]]))
+
+	_section(body, "target", tr("Difficulty"))
+	body.add_child(_segmented("difficulty", DIFFICULTIES))
 
 	_section(body, "grid", tr("Board"))
 	body.add_child(_stepper("width", "width", tr("Width"), MIN_SIDE, MAX_SIDE))
@@ -169,18 +213,15 @@ func _build() -> Control:
 		types.add_child(_toggle(t[0], t[2], t[1], t[3]))
 	body.add_child(types)
 
-	_section(body, "target", tr("Difficulty"))
-	body.add_child(_segmented("difficulty", DIFFICULTIES))
-
-	_section(body, "infinite", tr("Mode"))
-	body.add_child(_segmented("infinite", [["Finite", "flag"], ["Infinite", "infinite"]]))
-
 	_section(body, "heart", tr("Lives"))
 	body.add_child(_segmented("hearts", [[tr("No limit"), "infinite"], [tr("3 hearts"), "heart"]]))
 
 	_summary = main._label("", 22)
 	_summary.modulate.a = 0.75
 	body.add_child(_summary)
+	var pad := Control.new()
+	pad.custom_minimum_size.y = 36   # room to scroll the last line above the fade
+	body.add_child(pad)
 
 	var own := HBoxContainer.new()
 	own.add_theme_constant_override("separation", 14)
@@ -346,6 +387,12 @@ func _refresh() -> void:
 			_summary.text = tr("Finite: clear all %d arrows to win. %s.") % [int(settings["arrows"]), lives.capitalize()]
 		if not kinds.is_empty():
 			_summary.text += tr(" Special arrows: %s.") % ", ".join(kinds)
+		var d := int(settings["difficulty"])
+		var lens: Array = LENGTHS[int(settings["length"])][2]
+		if d >= 2 and longest_len() > int(lens[1]):
+			_summary.text += " " + tr("%s fills the whole board, so some arrows will be up to %d long.") % [tr(DIFFICULTIES[d][0]), longest_len()]
+		elif d >= 2 and int(settings["arrows"]) < w * h / 6:
+			_summary.text += " " + tr("Tip: %s is hardest with more arrows on the board.") % tr(DIFFICULTIES[d][0])
 	save_settings()
 
 
@@ -380,6 +427,7 @@ func play_board(l: Dictionary, title_text: String, test := false, from_hall := "
 	mistakes = 0
 	hints = 0
 	owed = 0
+	rescues = 0
 	main.mode = "free"
 	main.overlay.visible = false
 	main._start_board(l.duplicate(true), title_text)
@@ -410,6 +458,7 @@ func start(new_seed := true) -> void:
 	mistakes = 0
 	hints = 0
 	owed = 0
+	rescues = 0
 	main.mode = "free"
 	main._start_board(l, title())
 
@@ -417,12 +466,12 @@ func start(new_seed := true) -> void:
 ## Called by main._start_board: free run's own HUD bits.
 func setup_play() -> void:
 	if not finish_btn:
-		finish_btn = icon_button("flag", tr("Finish"), finish, Color("#14B8A6"), 22)
-		finish_btn.custom_minimum_size.y = 0
+		# Same size and look as Restart and Hint beside it.
+		finish_btn = main._tool("flag", tr("Finish"), finish, Color("#14B8A6"))
 		main.restart_btn.get_parent().add_child(finish_btn)
 	finish_btn.visible = infinite()
 	if not fixed.is_empty():
-		main.coach.text = tr("Your board: clear every arrow to prove it can be beaten.") if from_editor else tr("A board made by a friend. Clear every arrow.")
+		main.coach.text = tr("Your board: clear every arrow to prove it can be solved.") if from_editor else tr("A board made by a friend. Clear every arrow.")
 		return
 	main.coach.text = (tr("Infinite: each arrow you clear brings a new blocked one. Tap Finish to end the run.") if infinite()
 		else tr("Free run: clear the board. Hints are free here."))
@@ -442,11 +491,17 @@ func on_wrong(repeated: bool) -> bool:
 	if repeated:
 		return true
 	mistakes += 1
+	# Three blocked taps in a row: show where the way out is (hints are free
+	# here), so a tight Expert board never feels like a dead end.
+	if main.wrong_streak == 3 and fixed.is_empty():
+		main.board.show_hint()
+		main._toast(tr("This one can leave"))
 	return not has_hearts()
 
 
 func on_escaped(ids: Array) -> void:
-	cleared += ids.size()
+	if not _rescuing:
+		cleared += ids.size()
 	if infinite():
 		_refill(ids.size() + owed)
 
@@ -473,6 +528,51 @@ func _refill(count: int) -> void:
 	owed = count - got.size()
 	if got.size() < count and s.remaining == 0:
 		main._toast(tr("No room for new arrows: board cleared!"))
+	_ensure_move()
+
+
+## Safety net for Infinite: the core only adds arrows that keep the board
+## solvable, but if a board ever has arrows left and none can move, take out
+## the arrow that holds up the most others and say so.
+func _ensure_move(tries := 3) -> void:
+	var b: BoardView = main.board
+	var s: PuzzleState = b.state
+	if s.remaining == 0 or not s.free_arrows().is_empty() or tries <= 0:
+		return
+	var pick := stuck_rescue(s)
+	if pick < 0:
+		return
+	push_warning("Free run: no move left, rescuing arrow %d" % pick)
+	rescues += 1
+	_rescuing = true
+	b.force_escape([pick])
+	_rescuing = false
+	main._toast(tr("No moves left, so one arrow was cleared for you"))
+	_ensure_move(tries - 1)
+
+
+## Which arrow to take out of a stuck board: the one blocking (or holding the
+## key for) the most other arrows.
+static func stuck_rescue(s: PuzzleState) -> int:
+	var counts := {}
+	for j in s.arrows.size():
+		if s.removed[j]:
+			continue
+		var bl := s.blocker(j)
+		if not bl.is_empty():
+			counts[bl[0]] = counts.get(bl[0], 0) + 1
+		var k: int = s.arrows[j]["key"]
+		if k >= 0 and not s.removed[k]:
+			counts[k] = counts.get(k, 0) + 2
+	var best := -1
+	for i in counts:
+		if best < 0 or counts[i] > counts[best]:
+			best = i
+	if best < 0:
+		for j in s.arrows.size():
+			if not s.removed[j]:
+				return j
+	return best
 
 
 ## JSON numbers come back as floats; the core wants whole numbers.
@@ -501,11 +601,11 @@ func finish(out_of_hearts := false) -> void:
 		saved["best"] = cleared
 		Save.data["free_run"] = saved
 		save_settings()
-	var title_text := tr("Out of hearts") if out_of_hearts else (tr("Run finished") if infinite() else tr("Board cleared"))
+	var title_text := tr("Out of hearts") if out_of_hearts else (tr("Run finished") if infinite() else tr("Bloomed!"))
 	var stars := -1
 	if not infinite() and not out_of_hearts:
 		stars = 3 if mistakes == 0 else (2 if mistakes <= 2 else 1)
-	var msg := tr("Arrows cleared: %d  ·  mistakes: %d  ·  hints: %d") % [cleared, mistakes, hints]
+	var msg := tr("Arrows cleared: %d  ·  mis-taps: %d  ·  hints: %d") % [cleared, mistakes, hints]
 	var extra := ""
 	if infinite():
 		extra = tr("New best run!") if new_best else tr("Best run: %d") % best()
@@ -543,7 +643,7 @@ func finish(out_of_hearts := false) -> void:
 					DisplayServer.clipboard_set(text)
 					main._toast(tr("Link copied. Send it to a friend")), null, "share"],
 				[tr("Play again"), again, null, "restart"],
-				[tr("Back to the Hall"), func(): hall.open(), null, "star"],
+				[tr("Back to the Puzzle Hall"), func(): hall.open(), null, "star"],
 				["Report", func():
 					hall.record(id, {"reported": true})
 					main._toast(tr("Reported. We'll take a look")), null, "erase"],

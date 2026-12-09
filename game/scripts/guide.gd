@@ -40,6 +40,10 @@ func reset() -> void:
 func tip(key: String, title: String, text: String, target = null) -> bool:
 	if seen(key) or _queued(key):
 		return false
+	# Never over a panel (result card, lose card, pause): the tip stays unseen
+	# and shows the next time it comes up.
+	if main and main.overlay.visible:
+		return false
 	_queue.append({"key": key, "title": title, "text": text, "target": target, "force": false})
 	if _card == null:
 		_next()
@@ -233,8 +237,9 @@ static func legend_rows(board: BoardView) -> Array:
 	if kinds.has("lock"):
 		rows.append(["lock", TranslationServer.translate("Locked arrow"), TranslationServer.translate("Can't move until its key arrow has left.")])
 		rows.append(["key", TranslationServer.translate("Key arrow"), TranslationServer.translate("Clear it to open the matching lock.")])
+	rows.append(["combo", TranslationServer.translate("Combo"), Combo.legend_text()])
 	rows.append(["heart", TranslationServer.translate("Hearts"), TranslationServer.translate("Three per level. Tapping the same blocked arrow again is free.")])
-	rows.append(["undo", TranslationServer.translate("Undo"), TranslationServer.translate("Takes back your last blocked tap and returns the heart.")])
+	rows.append(["undo", TranslationServer.translate("Undo"), TranslationServer.translate("Takes back your last mis-tap and gives the heart back.")])
 	rows.append(["hint", TranslationServer.translate("Hint"), TranslationServer.translate("Shows a free arrow. One free hint a day.")])
 	rows.append(["slide", TranslationServer.translate("Slide"), TranslationServer.translate("Tap Slide, then a glowing arrow: it moves up to the arrow in its way and stops. No heart lost. Free arrows don't glow. Tap Slide again to cancel.")])
 	rows.append(["magnet", TranslationServer.translate("Magnet"), TranslationServer.translate("Pulls out every free arrow at once.")])
@@ -265,6 +270,7 @@ class LegendIcon extends Control:
 			"slide": col = BoardView.SLIDE_COLOR
 			"xray": col = Color("#0EA5E9")
 			"zoom", "hold", "pan": col = ink
+			"combo": col = Combo.color(5)
 		var w := 9.0
 		var a := c - Vector2(26, 0)
 		var b := c + Vector2(18, 0)
@@ -327,6 +333,14 @@ class LegendIcon extends Control:
 				for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 					draw_line(c, c + d * 12, col, 4, true)
 					_head(c + d * 12, d, col)
+			"combo":
+				# Three short arrows leaving one after another, then "x3".
+				for k in 3:
+					var p := c + Vector2(-30 + k * 16, 6 - k * 6)
+					draw_line(p - Vector2(6, 0), p + Vector2(4, 0), Color(col, 0.5 + k * 0.25), 5, true)
+					_head(p + Vector2(4, 0), Vector2.RIGHT, Color(col, 0.5 + k * 0.25))
+				var f := get_theme_default_font()
+				draw_string(f, c + Vector2(16, 8), "x3", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
 			"zoom":
 				draw_arc(c - Vector2(4, 4), 11, 0, TAU, 20, col, 4, true)
 				draw_line(c + Vector2(4, 4), c + Vector2(14, 14), col, 5, true)

@@ -1,0 +1,351 @@
+[
+ {
+  "group": "Playing a board",
+  "words": [
+   {
+    "w": "Board",
+    "d": "The grid of arrows you play. Clear every arrow to finish it.",
+    "icon": "ui:grid",
+    "needs": ""
+   },
+   {
+    "w": "Level",
+    "d": "One numbered board on the level map. Clear it to open the next one.",
+    "icon": "ui:map",
+    "needs": ""
+   },
+   {
+    "w": "Arrow",
+    "d": "A piece on the board. Tap it and it slides off the way it points.",
+    "icon": "lg:arrow",
+    "needs": ""
+   },
+   {
+    "w": "Head",
+    "d": "The pointed end of an arrow. The arrow always goes where its head points.",
+    "icon": "lg:arrow",
+    "needs": ""
+   },
+   {
+    "w": "Body and tail",
+    "d": "The rest of the arrow, which follows the head. Long bendy arrows are called snakes.",
+    "icon": "ui:length",
+    "needs": ""
+   },
+   {
+    "w": "Path",
+    "d": "The line from an arrow's head to the edge of the board.",
+    "icon": "lg:hold",
+    "needs": ""
+   },
+   {
+    "w": "Free arrow",
+    "d": "An arrow whose path is empty, so it can leave right now.",
+    "icon": "lg:arrow",
+    "needs": ""
+   },
+   {
+    "w": "Blocked",
+    "d": "Something sits on the path, so the arrow can't leave yet.",
+    "icon": "lg:blocked",
+    "needs": ""
+   },
+   {
+    "w": "Mis-tap",
+    "d": "Tapping a blocked arrow. It bounces back and costs a heart.",
+    "icon": "lg:blocked",
+    "needs": ""
+   },
+   {
+    "w": "Picture board",
+    "d": "A board shaped like a picture. Clear it and the picture blooms into your album.",
+    "icon": "ui:album",
+    "needs": ""
+   },
+   {
+    "w": "Bloomed!",
+    "d": "What a board does when you clear its last arrow: it opens like a flower.",
+    "icon": "bloom",
+    "needs": ""
+   },
+   {
+    "w": "Hard and Super hard",
+    "d": "Every 5th level is Hard and every 10th is Super hard. They pay bonus coins, and running out of hearts ends the try.",
+    "icon": "ui:flame",
+    "needs": "level:5"
+   }
+  ]
+ },
+ {
+  "group": "Arrow types",
+  "words": [
+   {
+    "w": "Plain arrow",
+    "d": "The normal arrow. It leaves the way its head points.",
+    "icon": "lg:arrow",
+    "needs": ""
+   },
+   {
+    "w": "Two-way arrow",
+    "d": "Has a head at both ends. Tap near the end you want it to leave from.",
+    "icon": "lg:two_way",
+    "needs": ""
+   },
+   {
+    "w": "Chain arrow",
+    "d": "When it leaves, it pulls the arrows touching it out too, even blocked ones.",
+    "icon": "lg:chain",
+    "needs": ""
+   },
+   {
+    "w": "Locked arrow",
+    "d": "Can't move until its key arrow has left.",
+    "icon": "lg:lock",
+    "needs": ""
+   },
+   {
+    "w": "Key arrow",
+    "d": "Carries a key. Clear it to open the matching lock.",
+    "icon": "lg:key",
+    "needs": ""
+   },
+   {
+    "w": "Coin arrow",
+    "d": "Pays 5 bonus coins when it leaves.",
+    "icon": "lg:coin",
+    "needs": ""
+   },
+   {
+    "w": "Target arrow",
+    "d": "In the Academy, the one arrow a question asks you to get out.",
+    "icon": "ui:target",
+    "needs": ""
+   }
+  ]
+ },
+ {
+  "group": "Progress and rewards",
+  "words": [
+   {
+    "w": "Album",
+    "d": "A group of levels with one theme and its own music. Its pictures are collected in one place.",
+    "icon": "ui:album",
+    "needs": ""
+   },
+   {
+    "w": "Picture",
+    "d": "The drawing you reveal by clearing a picture board. It stays in your album to share.",
+    "icon": "ui:album",
+    "needs": ""
+   },
+   {
+    "w": "Stars",
+    "d": "1 to 3 stars for each level. Fewer mis-taps and less help earn more stars.",
+    "icon": "ui:star",
+    "needs": ""
+   },
+   {
+    "w": "Coins",
+    "d": "The game's money. Earn them by playing; spend them in the shop.",
+    "icon": "ui:coin",
+    "needs": ""
+   },
+   {
+    "w": "Hearts",
+    "d": "You get 3 on each board. Every mis-tap costs one.",
+    "icon": "lg:heart",
+    "needs": ""
+   },
+   {
+    "w": "Combo",
+    "d": "3 or more arrows cleared in a row, each within 1.5 seconds. A mis-tap ends it. Your best combo is kept as a record.",
+    "icon": "ui:sparkle",
+    "needs": ""
+   },
+   {
+    "w": "Streak",
+    "d": "How many days in a row you played the daily puzzle.",
+    "icon": "ui:flame",
+    "needs": ""
+   },
+   {
+    "w": "Streak freeze",
+    "d": "Saves your streak when you miss a day. You can hold 2.",
+    "icon": "ui:freeze",
+    "needs": ""
+   },
+   {
+    "w": "Daily gift",
+    "d": "Free coins once a day, just for opening the game.",
+    "icon": "ui:gift",
+    "needs": ""
+   },
+   {
+    "w": "Medal",
+    "d": "Bronze, silver or gold for each Academy skill you practise, plus combo medals for long combos.",
+    "icon": "ui:trophy",
+    "needs": ""
+   },
+   {
+    "w": "Rank",
+    "d": "Your Academy title, from Beginner to Arrow master, as your medals grow.",
+    "icon": "ui:school",
+    "needs": ""
+   }
+  ]
+ },
+ {
+  "group": "Helpers",
+  "words": [
+   {
+    "w": "Hint",
+    "d": "Lights up one free arrow. You get one free hint a day.",
+    "icon": "lg:hint",
+    "needs": ""
+   },
+   {
+    "w": "Undo",
+    "d": "Takes back your last mis-tap and gives the heart back. The first undo on each board is free.",
+    "icon": "lg:undo",
+    "needs": ""
+   },
+   {
+    "w": "Peek",
+    "d": "Hold your finger on an arrow to see its path. On Hard levels peek time is limited.",
+    "icon": "lg:hold",
+    "needs": ""
+   },
+   {
+    "w": "Booster",
+    "d": "A special helper you buy with coins: Magnet, X-ray or Slide.",
+    "icon": "ui:shop",
+    "needs": ""
+   },
+   {
+    "w": "Magnet",
+    "d": "Pulls every free arrow off the board at once.",
+    "icon": "lg:magnet",
+    "needs": ""
+   },
+   {
+    "w": "X-ray",
+    "d": "Shows every arrow's path for 5 seconds: green is free, red is blocked.",
+    "icon": "lg:xray",
+    "needs": ""
+   },
+   {
+    "w": "Slide",
+    "d": "Moves one blocked arrow forward until it touches the arrow in its way. No heart lost.",
+    "icon": "lg:slide",
+    "needs": ""
+   },
+   {
+    "w": "Continue",
+    "d": "Out of hearts on a Hard level? Get one more heart for coins or an ad and keep going.",
+    "icon": "lg:heart",
+    "needs": "level:5"
+   },
+   {
+    "w": "Easier start",
+    "d": "After 3 tries on a level, the free arrows start already gone.",
+    "icon": "ui:again",
+    "needs": ""
+   },
+   {
+    "w": "Bloom seed",
+    "d": "A seed that floats past during some levels. Tap it for a surprise: coins, a hint, a heart or a shield.",
+    "icon": "bloom",
+    "needs": "drops"
+   },
+   {
+    "w": "Shield",
+    "d": "Your next mis-tap costs no heart.",
+    "icon": "lg:heart",
+    "needs": "drops"
+   },
+   {
+    "w": "Fog",
+    "d": "For a few seconds the board is misty, but mis-taps are free.",
+    "icon": "ui:sparkle",
+    "needs": "drops"
+   }
+  ]
+ },
+ {
+  "group": "Modes and places",
+  "words": [
+   {
+    "w": "Level map",
+    "d": "The path of all levels, album by album.",
+    "icon": "ui:map",
+    "needs": ""
+   },
+   {
+    "w": "Training",
+    "d": "3 short boards that teach the basics the first time you play.",
+    "icon": "ui:play",
+    "needs": ""
+   },
+   {
+    "w": "Daily puzzle",
+    "d": "One new board each day, the same for everyone. Play it to grow your streak.",
+    "icon": "ui:daily",
+    "needs": ""
+   },
+   {
+    "w": "Friend challenge",
+    "d": "Send a 6-digit code. Your friend plays the same board and tries to beat your time and stars.",
+    "icon": "ui:challenge",
+    "needs": ""
+   },
+   {
+    "w": "Zen mode",
+    "d": "Calm play with no hearts. A mis-tap arms the arrow and it leaves by itself later.",
+    "icon": "ui:zen",
+    "needs": ""
+   },
+   {
+    "w": "Free run",
+    "d": "Pick a size and arrow types and play boards your way.",
+    "icon": "ui:custom",
+    "needs": ""
+   },
+   {
+    "w": "Board editor",
+    "d": "Draw your own board. It checks the board can be solved.",
+    "icon": "ui:pencil",
+    "needs": ""
+   },
+   {
+    "w": "Puzzle Hall",
+    "d": "Where players publish boards. Tabs: Trending, Hall of Fame, New, Classics.",
+    "icon": "ui:star",
+    "needs": ""
+   },
+   {
+    "w": "Academy",
+    "d": "Short lessons that make you a better solver, with practice and medals.",
+    "icon": "ui:school",
+    "needs": ""
+   },
+   {
+    "w": "Daily quiz",
+    "d": "5 quick Academy questions a day, for coins.",
+    "icon": "ui:daily",
+    "needs": ""
+   },
+   {
+    "w": "Replay and clip",
+    "d": "A replay shows how you solved a board, shared by link. A clip is a short video of it.",
+    "icon": "ui:share",
+    "needs": ""
+   },
+   {
+    "w": "Quick match",
+    "d": "Play live against anyone online.",
+    "icon": "ui:friends",
+    "needs": ""
+   }
+  ]
+ }
+]
