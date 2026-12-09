@@ -1,9 +1,16 @@
 [
  {
-  "version": "0.11.12",
+  "version": "0.11.13",
   "date": "2026-12-09",
   "notes": [
    "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button."
+  ]
+ },
+ {
+  "version": "0.11.12",
+  "date": "2026-12-09",
+  "notes": [
+   "Slide fixed: once you tap Slide, every blocked arrow glows and a tap never bounces an arrow back or costs a heart. Bright arrows slide forward and stop right next to the arrow in their way. Faint ones say why they can't move."
   ]
  },
  {

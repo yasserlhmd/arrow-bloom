@@ -70,6 +70,7 @@ var _mistake_clear := {}  # arrow -> seconds its path has been clear
 var locked := false
 var slide_mode := false   # Slide booster armed: glowing arrows slide instead of leaving
 var slide_opts := {}      # arrow -> [ends] it may slide from (PuzzleState.slide_options)
+var slide_stuck := {}     # arrow -> why a blocked arrow can't slide: "touch" or "trap"
 var _slide_t := 0.0
 ## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
 ## red and launches by itself as soon as its path is clear, earning nothing.
@@ -229,6 +230,7 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	armed.clear()
 	slide_mode = false
 	slide_opts = {}
+	slide_stuck = {}
 	queue_redraw()
 
 
@@ -278,7 +280,22 @@ func spawn(a: Dictionary, delay := 0.3) -> int:
 ## slide and the mode stays off.
 func start_slide() -> int:
 	slide_opts = state.slide_options()
-	slide_mode = not slide_opts.is_empty()
+	# Every other arrow that would hit another one glows too, fainter, so the
+	# player sees all the blocked arrows; tapping one says why it can't move.
+	slide_stuck = {}
+	for i in state.arrows.size():
+		if slide_opts.has(i) or state.removed[i] or state.is_locked(i) or state.is_free(i):
+			continue
+		var b := state.blocker(i)
+		if b.is_empty():
+			continue
+		if int(b[0]) == i:
+			slide_stuck[i] = "touch"
+			continue
+		slide_stuck[i] = "touch" if int(b[1]) == 0 and (not state.arrows[i]["two_way"] or state.slide_distance(i, true) == 0) else "trap"
+	# Slide mode is on whenever some arrow is blocked, so a tap never turns
+	# into a normal (bouncing) tap while the player thinks Slide is armed.
+	slide_mode = not (slide_opts.is_empty() and slide_stuck.is_empty())
 	_slide_t = 0.0
 	queue_redraw()
 	return slide_opts.size()
@@ -287,6 +304,7 @@ func start_slide() -> int:
 func stop_slide() -> void:
 	slide_mode = false
 	slide_opts = {}
+	slide_stuck = {}
 	queue_redraw()
 
 
@@ -315,6 +333,7 @@ func slide_arrow(i: int, end := -1) -> int:
 	_rec(Replay.SLIDE, i, end)
 	slide_mode = false
 	slide_opts = {}
+	slide_stuck = {}
 	var dur := 0.2 + dist * 0.05
 	anims[i] = {"type": "slide", "t": 0.0, "dur": dur, "dist": dist, "tail": tail,
 		"from": from, "from_dir": from_dir, "from_tail": from_tail}
@@ -1406,7 +1425,7 @@ func _draw() -> void:
 	for i in state.arrows.size():
 		if state.removed[i] and not anims.has(i):
 			continue
-		if slide_mode and slide_opts.has(i):
+		if slide_mode and (slide_opts.has(i) or slide_stuck.has(i)):
 			_draw_slide_glow(i)
 		_draw_arrow(i)
 	if peek >= 0:
@@ -1682,10 +1701,13 @@ func _draw_slide_glow(i: int) -> void:
 	var pts := PackedVector2Array()
 	for c in cells:
 		pts.append(_center(Vector2(c)))
+	var faint := not slide_opts.has(i)
+	if faint:
+		pulse = 0.0
 	var w := cell * (0.62 + 0.1 * pulse)
-	for layer in 2:
+	for layer in (1 if faint else 2):
 		var lw := w * (1.0 + 0.45 * layer)
-		var lc := Color(gc, (0.5 - 0.26 * layer) * (0.7 + 0.3 * pulse))
+		var lc := Color(gc, (0.5 - 0.26 * layer) * (0.7 + 0.3 * pulse) * (0.45 if faint else 1.0))
 		if pts.size() >= 2:
 			draw_polyline(pts, lc, lw, true)
 		for p in pts:
@@ -1794,7 +1816,7 @@ func _draw_arrow(i: int) -> void:
 		restore = true
 	var col := _arrow_color(i)
 	if slide_mode and not slide_opts.has(i):
-		col = col.lerp(dot, 0.55)
+		col = col.lerp(dot, 0.25 if slide_stuck.has(i) else 0.55)
 	var locked_now := state.is_locked(i)
 	if locked_now:
 		col = col.lerp(dot, 0.45)
