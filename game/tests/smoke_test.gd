@@ -86,6 +86,9 @@ func run(main) -> void:
 	var wt = load("res://tests/welcome_test.gd").new()
 	add_child(wt)
 	failures += await wt.run_in(main)
+	var rt = load("res://tests/rush_test.gd").new()
+	add_child(rt)
+	failures += await rt.run_in(main)
 	# Sharing a picture must not crash (headless renders no pixels).
 	await main._share_picture("heart")
 	# Finishing the last level shows the end-of-path panel.

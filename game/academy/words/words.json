@@ -345,6 +345,12 @@
     "d": "Play live against anyone online.",
     "icon": "ui:friends",
     "needs": ""
+   },
+   {
+    "w": "Bloom Rush",
+    "d": "A daily race. Clear your next 7 new levels in a row in 24 hours without running out of hearts. Winners share a coin pot.",
+    "icon": "ui:flag",
+    "needs": ""
    }
   ]
  }

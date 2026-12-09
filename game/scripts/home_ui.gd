@@ -14,7 +14,7 @@ extends RefCounted
 ## Order of ids sets the order on screen. At most one entry may set offer = true
 ## (fairness rule: one offer at a time).
 static var strip_providers := {}
-const STRIP_ORDER := ["gift", "pass", "event", "offer"]
+const STRIP_ORDER := ["gift", "pass", "event", "rush", "offer"]
 
 
 static func strip_provide(id: String, f: Callable) -> void:
