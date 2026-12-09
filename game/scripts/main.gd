@@ -39,6 +39,8 @@ var overlay: Control
 var board: BoardView
 var title_label: Label
 var hearts_view: Control
+## Time attack and Puzzle rush runs (scripts/challenge_modes.gd).
+var cmodes := ChallengeModes.new()
 var coins_label: Label
 var hint_btn: Button
 var toast: Label
@@ -671,6 +673,8 @@ func _board_at_stake() -> bool:
 	if not play.visible or board.locked or board.state == null:
 		return false
 	var s: PuzzleState = board.state
+	if ChallengeModes.owns(mode) and cmodes.boards > 0:
+		return true   # leaving ends the run
 	return s.remaining > 0 and s.remaining < s.arrows.size()
 
 
@@ -1523,6 +1527,8 @@ func _build_modes() -> void:
 	sc.add_child(modes_list)
 	var items := [
 		["zen", "Zen mode", "Calm boards, no hearts, no timer.", Color("#14B8A6"), _start_zen],
+		["target", "Time attack", "Clear boards before the clock runs out.", ChallengeModes.ACCENT_TIME, func(): cmodes.start(self, "timeattack")],
+		["flame", "Puzzle rush", "Quick boards until your third mis-tap.", ChallengeModes.ACCENT_RUSH, func(): cmodes.start(self, "rush")],
 		["custom", "Free run", "Pick the size and rules, or play forever.", FreeRun.ACCENT, func(): free_run.open()],
 		["friends", "Play with friends", "Race or team up, live.", UiKit.PURPLE, open_online],
 		["star", "Puzzle Hall", "Boards made by players. Make your own.", UiKit.GOLD, func(): free_run.hall.open()],
@@ -2704,6 +2710,7 @@ func _level_key() -> String:
 		"challenge": return "challenge-%d" % challenge_code
 		"training": return "training-%d" % (train_step + 1)
 		"zen": return "zen-%d" % _zen_no()
+		"timeattack", "rush": return "%s-%d" % [mode, cmodes.boards + 1]
 		"free": return "free"
 		"side": return "side-%s-%d" % [str(side_spot.get("id", "")), SideSpots.step(str(side_spot.get("id", "")))]
 	return str(level_no)
@@ -2766,7 +2773,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 	aids_used = 0
 	combos_hit = 0
 	board.skin = Skins.current()
-	board.skin_on = mode in ["level", "daily", "zen", "challenge", "free"]
+	board.skin_on = mode in ["level", "daily", "zen", "challenge", "free", "timeattack", "rush"]
 	undo_btn.disabled = true
 	guide.clear()
 	zen_mistakes = 0
@@ -2794,8 +2801,9 @@ func _start_board(l: Dictionary, title: String) -> void:
 		var tg: Array = l.get("tags", [])
 		level_peak = "super_hard" if tg.has("super_hard") else ("hard" if tg.has("hard") else "")
 	title_label.text = title + ("" if level_peak == "" else "  ·  " + _peak_name(level_peak))
-	var calm := mode == "training" or mode == "zen" or mode == "free"
-	var free_hearts := mode == "free" and free_run.has_hearts()
+	# Time attack and Puzzle rush: no boosters, so every score is fair.
+	var calm := mode == "training" or mode == "zen" or mode == "free" or ChallengeModes.owns(mode)
+	var free_hearts := (mode == "free" and free_run.has_hearts()) or mode == "rush"
 	hearts_view.visible = not calm or free_hearts
 	mistakes_label.visible = mode == "zen" or (mode == "free" and not free_hearts)
 	magnet_btn.visible = not calm
@@ -2831,6 +2839,9 @@ func _start_board(l: Dictionary, title: String) -> void:
 		return
 	if mode == "zen":
 		coach.text = tr("Zen: no hearts. A mis-tap arms the arrow: it leaves by itself later, for no coins.")
+		return
+	if ChallengeModes.owns(mode):
+		cmodes.on_board_start(self)
 		return
 	if mode == "free":
 		_teach(l, 0)
@@ -2973,6 +2984,8 @@ func _process(delta: float) -> void:
 		return
 	idle += delta
 	elapsed += delta
+	if ChallengeModes.owns(mode):
+		cmodes.tick(self, delta)
 	if timer_label and timer_label.visible and int(elapsed) != _timer_shown:
 		_refresh_timer()
 	# Contextual hint offer: pulse the button when the player stalls.
@@ -3065,6 +3078,9 @@ func _on_wrong(arrow: int, repeated: bool) -> void:
 	wrong_streak += 1
 	if mode == "training":
 		_train_wrong(arrow)
+		return
+	if ChallengeModes.owns(mode):
+		cmodes.on_wrong(self, repeated)
 		return
 	if mode == "free" and free_run.on_wrong(repeated):
 		if not repeated:
@@ -3177,6 +3193,7 @@ func _restart() -> void:
 		"challenge": _start_challenge(challenge_code)
 		"training": _start_training(train_step)
 		"zen": _start_zen()
+		"timeattack", "rush": cmodes.start(self, mode)
 		"free": free_run.start(false)
 		"side": _start_side(side_spot)
 		_: _start_level(level_no)
@@ -3311,6 +3328,9 @@ func _peak_banner() -> void:
 
 func _on_cleared() -> void:
 	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost, "beat": level_peak, "undos": undos_used, "aids": aids_used})
+	if ChallengeModes.owns(mode):
+		cmodes.on_cleared(self)
+		return
 	_record_time()
 	if mode == "training":
 		_train_cleared()
