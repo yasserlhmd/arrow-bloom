@@ -1653,5 +1653,7 @@
  "Play live against anyone online.": "العب مباشرة ضد أي أحد عبر الإنترنت.",
  "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.": "جديد في الأكاديمية: «كلمات تعرّفها»، كل كلمات اللعبة ومعنى كل واحدة. وتجدها أيضًا من زر ؟ أثناء اللعب.",
  "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz.": "كلمات أوضح في كل مكان، بالعربية والإنجليزية: اسم واحد لكل شيء، مثل الضغطة الخاطئة وسهم العملة وأسئلة اليوم.",
- "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.": "الأسهم تترك الآن بتلات صغيرة خلفها، وتتجمّع في الزهرة عندما تنهي اللوحة."
+ "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.": "الأسهم تترك الآن بتلات صغيرة خلفها، وتتجمّع في الزهرة عندما تنهي اللوحة.",
+ "Saves battery: the game now draws the screen only when something moves, so a still board uses almost no power.": "توفير البطارية: اللعبة ترسم الشاشة الآن فقط عندما يتحرك شيء، فاللوحة الساكنة لا تستهلك طاقة تقريبًا.",
+ "The web version downloads faster: the level pack is about 1.7 MB smaller.": "نسخة الويب تُحمَّل أسرع: حزمة المراحل أصغر بنحو 1.7 ميغابايت."
 }

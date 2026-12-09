@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.14",
+  "date": "2026-12-09",
+  "notes": [
+   "Saves battery: the game now draws the screen only when something moves, so a still board uses almost no power.",
+   "The web version downloads faster: the level pack is about 1.7 MB smaller."
+  ]
+ },
+ {
   "version": "0.11.11",
   "date": "2026-12-08",
   "notes": [

@@ -64,6 +64,10 @@ var ui_theme := Theme.new()
 
 
 func _ready() -> void:
+	# Battery: a puzzle board is still most of the time, so only redraw the
+	# screen when something changed (animations ask for frames themselves).
+	# Headless test runs keep the plain loop so they run at full speed.
+	OS.low_processor_usage_mode = DisplayServer.get_name() != "headless"
 	# The Settings screen's Audio section is the full Audio settings page.
 	SettingsScreen.provide("audio", AudioPanel.fill)
 	var st: Dictionary = Save.data.get("settings", {})
@@ -960,33 +964,6 @@ func _pill_style(b: Button) -> void:
 func _fit_pill(p: Array) -> void:
 	var h: HBoxContainer = p[0].get_child(0)
 	p[0].custom_minimum_size.x = h.get_combined_minimum_size().x + 30
-
-
-## A big button with an icon above its label (home navigation, modes).
-func _icon_button(kind: String, text: String, cb: Callable, color = null, h := 120.0) -> Button:
-	var b := _button("", cb, 24)
-	b.custom_minimum_size = Vector2(0, h)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var v := VBoxContainer.new()
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 4)
-	b.add_child(v)
-	var ic := UiKit.Icon.new(kind, pal["button_text"] if color == null else Color.WHITE, 46)
-	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(ic)
-	var l := UiKit.FitLabel.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 24)
-	l.add_theme_color_override("font_color", pal["button_text"] if color == null else Color.WHITE)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.name = "Text"
-	v.add_child(l)
-	if color != null:
-		_accent_button(b, color)
-	return b
 
 
 ## Puts an icon beside a button's label (the label moves into the button).
@@ -3845,13 +3822,6 @@ func _lname(s: String) -> String:
 	if i > 0 and s.substr(i + 1).is_valid_int():
 		return tr(s.substr(0, i)) + " " + s.substr(i + 1)
 	return tr(s)
-
-
-func _save_setting(key: String, value) -> void:
-	var st: Dictionary = Save.data.get("settings", {})
-	st[key] = value
-	Save.data["settings"] = st
-	Save.save()
 
 
 func _volume_row(title: String, prop: String) -> Control:
