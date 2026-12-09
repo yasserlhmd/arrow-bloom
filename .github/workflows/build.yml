@@ -308,12 +308,16 @@ jobs:
           ls -la build/android
       - name: The APK has the reminders receiver and its permissions
         run: |
+          ls -la game/android/build/src/org/arrowbloom/ || echo "Reminders.java was not copied into the build"
+          grep -c "arrowbloom" game/android/build/src/main/AndroidManifest.xml game/android/build/AndroidManifest.xml 2>/dev/null || true
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           $AAPT dump xmltree --file AndroidManifest.xml build/android/arrow-bloom.apk > manifest.txt
-          grep -q "org.arrowbloom.Reminders" manifest.txt
-          grep -q "android.permission.POST_NOTIFICATIONS" manifest.txt
+          grep -n "receiver\|POST_NOTIFICATIONS\|BOOT_COMPLETED\|arrowbloom" manifest.txt || true
           DEX=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
           unzip -o -q build/android/arrow-bloom.apk 'classes*.dex' -d dex
+          for d in dex/classes*.dex; do $DEX "$d"; done | grep "Class descriptor" | grep -i "arrowbloom" || true
+          grep -q "org.arrowbloom.Reminders" manifest.txt
+          grep -q "android.permission.POST_NOTIFICATIONS" manifest.txt
           for d in dex/classes*.dex; do $DEX "$d"; done | grep -q "Lorg/arrowbloom/Reminders;"
           echo "reminders receiver OK"
       - uses: actions/upload-artifact@v4
