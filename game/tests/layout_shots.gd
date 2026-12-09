@@ -104,6 +104,11 @@ func run(main, out: String, live: bool) -> void:
 		await _snap(main, "10-clips", 1.5)
 		for c in main.get_children():
 			if c is ReplayStudio:
+				c._open_sheet()
+				await _snap(main, "10b-clip-options", 0.6)
+				c._close_sheet()
+				c._set_tab("picture")
+				await _snap(main, "10c-share-picture", 0.8)
 				c.close()
 	main.overlay.visible = false
 	var fr: FreeRun = main.free_run
