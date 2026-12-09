@@ -289,7 +289,11 @@ func _board_tests() -> void:
 	var under := _cells_at(b, f0)
 	await slide(0, f0 + Vector2(-30, -20), 5)
 	check(_inside(b) and _cells_at(b, _pos[0]).distance_to(under) < 0.02, "the finger left on the board keeps dragging it (off %.3f)" % _cells_at(b, _pos[0]).distance_to(under))
-	# A second finger joins again: still no jump.
+	# A second finger joins again: still no jump. A first-time tip that
+	# popped up meanwhile (e.g. "Locked arrow") can sit where the finger
+	# lands on some screen sizes and take the touch, so close it first.
+	main.guide.clear()
+	await frame()
 	b._layout()
 	o1 = b.origin
 	down(1, _pos[0] + Vector2(120, 60))
