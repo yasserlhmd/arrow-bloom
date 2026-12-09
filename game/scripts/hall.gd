@@ -217,7 +217,7 @@ func _render() -> void:
 	for c in _list.get_children():
 		c.queue_free()
 	if tab == 3:
-		_status.text = tr("Our picks: recent daily puzzles and the hardest levels you've unlocked. Replays pay no coins.")
+		_status.text = tr("Our picks: recent daily puzzles and the hardest levels you've unlocked. Playing a board again pays no coins.")
 		for c in classics():
 			_list.add_child(_card(c["level"], c["title"], c["sub"], "", func(): fr.play_board(c["level"], c["title"], false)))
 		return
@@ -282,7 +282,7 @@ func classics() -> Array:
 	levels.sort_custom(func(a, b): return a[0] > b[0])
 	for e in levels.slice(0, 10):
 		var stars := int(Save.data["stars"].get(str(e[1]), 0))
-		out.append({"level": e[2], "title": tr("Level %d · %s") % [e[1], e[2].get("name", "")], "sub": tr("Hard one  ·  your best: %d of 3 stars") % stars})
+		out.append({"level": e[2], "title": tr("Level %d · %s") % [e[1], e[2].get("name", "")], "sub": tr("Hard level  ·  your best: %d of 3 stars") % stars})
 	return out
 
 

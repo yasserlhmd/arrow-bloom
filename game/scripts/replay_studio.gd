@@ -203,7 +203,7 @@ func _ready() -> void:
 	v.add_child(grid)
 	for t in [
 		[ReplayStage.SHOW_TAPS, "tap", tr("Taps")],
-		[ReplayStage.SHOW_MISTAKES, "heart", tr("Mistakes")],
+		[ReplayStage.SHOW_MISTAKES, "heart", tr("Mis-taps")],
 		[ReplayStage.SHOW_TIMER, "clock", tr("Timer")],
 		[ReplayStage.SHOW_HINTS, "hint", tr("Hints")],
 		[ReplayStage.SOUND, "sound", tr("Sound")],

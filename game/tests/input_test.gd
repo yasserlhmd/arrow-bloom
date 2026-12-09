@@ -519,6 +519,12 @@ func _mistake_shot(b: BoardView, tag: String) -> void:
 	b.queue_redraw()
 	await frame()
 	await frame()
+	if OS.has_feature("web"):
+		# A browser run (--input-test in the page's args): say when to look.
+		main.guide.clear()
+		print("MISTAKE SHOT ", tag)
+		await wait(2.0)
+		return
 	var dir := OS.get_environment("MISTAKE_SHOT")
 	if dir == "" or DisplayServer.get_name() == "headless":
 		return
@@ -574,15 +580,42 @@ func _mistake_tests() -> void:
 	main._undo()
 	check(not b.is_mistake(i) and main.hearts == hearts0, "undo clears the red mark and returns the heart")
 
-	# Any arrow leaving clears the mark.
+	# Other arrows leaving never clear it: it stays red until it leaves itself.
 	b._tap(i)
 	await _watch_bounce(b, i)
 	check(b.is_mistake(i), "marked again after another blocked tap")
-	var free := b.state.free_arrows()
-	if not free.is_empty():
-		b._tap(free[0])
-		await wait(0.1)
-		check(b.last_wrong == -1 and not b.is_mistake(i), "a cleared arrow (board changed) clears the mark")
+	var j: int = bl[1]
+	b._tap(j)
+	await _watch_bounce(b, j)
+	check(b.is_mistake(i) and b.is_mistake(j), "two blocked arrows are both red")
+	main.undos_used = 0   # keep this undo free
+	main._undo()
+	check(b.is_mistake(i) and not b.is_mistake(j), "undo clears only the undone tap's mark")
+	# Clear other arrows (never tapping the red one): it stays red, and once
+	# its way is clear it flies away by itself, for no coins and no combo.
+	check(b.fly_mistakes, "levels let red arrows fly away by themselves")
+	var auto_ids: Array = []
+	var on_auto := func(ids: Array, _c: int): auto_ids.append_array(ids)
+	b.auto_escaped.connect(on_auto)
+	for k in 80:
+		if b.state.removed[i]:
+			break
+		var free := b.state.free_arrows().filter(func(f): return f != i)
+		if not free.is_empty():
+			b._tap(free[0])
+		await wait(0.12)
+		if not b.state.removed[i]:
+			check(b.is_mistake(i), "a marked arrow stays red while other arrows leave")
+			if k == 3:
+				await _mistake_shot(b, "after-others-left")
+	for k in 60:
+		if b.state.removed[i]:
+			break
+		await frame()
+	b.auto_escaped.disconnect(on_auto)
+	check(i in auto_ids, "the red arrow flew away by itself once its way was clear (auto: no coins, no combo)")
+	check(b.state.removed[i] and not b.is_mistake(i) and not b.mistakes.has(i), "the mark goes when that arrow itself leaves")
+	await wait(0.6)
 
 	# Out of hearts: the last blocked arrow is back home and still red behind
 	# the panel; Undo there clears it, a revive keeps it.
