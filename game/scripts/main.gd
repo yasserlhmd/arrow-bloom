@@ -143,7 +143,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--infinite-test" in args or "--expert-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--infinite-test" in args or "--expert-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -174,6 +174,10 @@ func _ready() -> void:
 		var ash = load("res://tests/academy_shots.gd").new()
 		add_child(ash)
 		ash.run(self, args[args.find("--academy-shots") + 1])
+	if "--words-shots" in args:
+		var wsh = load("res://tests/words_shots.gd").new()
+		add_child(wsh)
+		wsh.run(self, args[args.find("--words-shots") + 1])
 	if "--render-splash" in args:
 		var r = load("res://tests/render_assets.gd").new()
 		add_child(r)
@@ -562,7 +566,7 @@ func _train_cleared() -> void:
 	Analytics.track("training_done", {"first": first})
 	_after_win(func():
 		Sfx.play("win")
-		_panel(tr("Training complete!"), tr("You know the rules. Blocked taps now cost a heart, and you have 3 per level."), 3, tr("+%d coins") % reward if reward > 0 else "", [
+		_panel(tr("Training complete!"), tr("You know the rules. Mis-taps now cost a heart, and you have 3 per level."), 3, tr("+%d coins") % reward if reward > 0 else "", [
 			[tr("Play level 1"), func(): _start_level(1) if int(Save.data["level"]) <= 1 else _open_map(), UiKit.CORAL],
 			["Home", func(): _show(home), null],
 		]))
@@ -594,7 +598,7 @@ func _zen_cleared() -> void:
 	var got := earned
 	earned = 0
 	_refresh_hud()
-	var msg := tr("No mistakes, full reward.") if zen_mistakes == 0 else tr("Mistakes: %d. They cost %d coins of this board's reward.") % [zen_mistakes, lost]
+	var msg := tr("No mis-taps, full reward.") if zen_mistakes == 0 else tr("Mis-taps: %d. They cost %d coins of this board's reward.") % [zen_mistakes, lost]
 	_after_win(func():
 		Sfx.play("win", 1.0, -3.0, 0.0)
 		var zb := [
@@ -602,7 +606,7 @@ func _zen_cleared() -> void:
 			["Home", func(): _show(home), null],
 		]
 		_add_replay_button(zb, 1)
-		_win_panel(tr("Board cleared"), msg, stars, got, zb))
+		_win_panel(tr("Bloomed!"), msg, stars, got, zb))
 
 
 # ---------------------------------------------------------------- pause, back button, splash
@@ -638,7 +642,7 @@ func _pause() -> void:
 ## On/off switch for surprise drops, in the pause panel and in Settings.
 func _drops_toggle() -> CheckButton:
 	var cb := CheckButton.new()
-	cb.text = tr("Surprise drops")
+	cb.text = tr("Bloom seeds")
 	cb.add_theme_font_size_override("font_size", 30)
 	cb.focus_mode = Control.FOCUS_NONE
 	cb.button_pressed = Drops.enabled()
@@ -1605,7 +1609,8 @@ func _open_more() -> void:
 	_panel(tr("More"), "", -1, "", [
 		[tr("Puzzle Hall"), func(): free_run.hall.open(), null, "star"],
 		[tr("Friend challenge"), _open_challenge, null],
-		[tr("Replay training"), func(): _start_training(0), null],
+		[tr("Play training again"), func(): _start_training(0), null],
+		[tr("Words to know"), func(): academy.open_words(func(): _show(home)), null, "hint"],
 		[tr("Your stats"), _open_stats, null],
 		["Themes", _open_themes, null],
 		["Settings", _open_settings, null],
@@ -1645,7 +1650,7 @@ func _build_map() -> void:
 	map_view.locked_tapped.connect(func(n):
 		Sfx.play("tick")
 		Sfx.buzz(10, 0.2)
-		_toast(tr("Win level %d to unlock this one") % int(Save.data["level"])))
+		_toast(tr("Clear level %d to unlock this one") % int(Save.data["level"])))
 	# Header over the map, on a soft band so it stays readable.
 	var band := ColorRect.new()
 	band.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -1804,7 +1809,7 @@ func _spot_tap(id: String) -> void:
 	var art := _spot_art(s, st)
 	match st:
 		"teaser":
-			_panel(title, body + "\n" + tr("Win level %d to open it.") % int(s["anchor"]), -1, tr("Price: %d coins") % int(s["price"]), [
+			_panel(title, body + "\n" + tr("Clear level %d to open it.") % int(s["anchor"]), -1, tr("Price: %d coins") % int(s["price"]), [
 				[tr("Close"), func(): overlay.visible = false, null],
 			], art)
 		"locked":
@@ -2856,7 +2861,7 @@ func _start_board(l: Dictionary, title: String) -> void:
 		_train_begin()
 		return
 	if mode == "zen":
-		coach.text = tr("Zen: no hearts. A wrong tap arms the arrow: it leaves by itself later, for no coins.")
+		coach.text = tr("Zen: no hearts. A mis-tap arms the arrow: it leaves by itself later, for no coins.")
 		return
 	if mode == "free":
 		_teach(l, 0)
@@ -2894,7 +2899,7 @@ func _teach(l: Dictionary, n: int) -> void:
 		guide.tip("chain", tr("Chain arrow"), tr("When it leaves, it takes the arrows touching it along."), chain)
 	var coin: int = first.call(func(a): return a["kind"] == "Coin")
 	if coin >= 0:
-		guide.tip("coin", tr("Coin arrow"), tr("Gold arrows pay 5 bonus coins when they leave."), coin)
+		guide.tip("coin", tr("Coin arrow"), tr("Coin arrows pay 5 bonus coins when they leave."), coin)
 	if BoardView.is_picture(l.get("shape", "rect")) and mode == "level":
 		guide.tip("picture", tr("Picture board"), tr("Clear every arrow to reveal the picture and add it to your album."))
 	if s.w >= 11 or s.h >= 12:
@@ -2949,11 +2954,22 @@ func _open_legend() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
 	_panel(tr("On this board"), "", -1, "", [
+		[tr("All words"), _open_words_panel, null],
 		[tr("Play the tour"), func():
 			overlay.visible = false
 			_play_tour(), null],
 		["Close", func(): overlay.visible = false, Color("#FF7A3D")],
 	], scroll)
+
+
+## Words to know (words.gd) in a panel over the board, opened at the arrow
+## types, so the player never leaves the level.
+func _open_words_panel() -> void:
+	var list := Words.build_list(Color(pal["ink"]), is_layout_rtl(), "Arrow types", Vector2(520, minf(720.0, size.y - 420.0)))
+	_panel(tr("Words to know"), "", -1, "", [
+		[tr("Back"), _open_legend, null],
+		["Close", func(): overlay.visible = false, Color("#FF7A3D")],
+	], list)
 
 
 func _refresh_hud() -> void:
@@ -2965,7 +2981,7 @@ func _refresh_hud() -> void:
 		progress_pill.set_progress(free_run.cleared % 10, 10)
 	else:
 		progress_pill.set_progress(board.state.arrows.size() - board.state.remaining, maxi(1, board.state.arrows.size()))
-	mistakes_label.text = tr("Mistakes: %d") % (free_run.mistakes if mode == "free" else zen_mistakes)
+	mistakes_label.text = tr("Mis-taps: %d") % (free_run.mistakes if mode == "free" else zen_mistakes)
 	# Boosters show only how many you own; at 0 a tap opens the quick shop.
 	_cap(hint_btn, tr("Hint ×%d") % Save.hints())
 	if mode == "training" or mode == "free" or free_hints > 0:
@@ -3351,11 +3367,11 @@ func _on_cleared() -> void:
 	var new_picture: bool = picture and not Save.data["pictures"].has(shape)
 	if picture:
 		Save.data["pictures"][shape] = true
-	var title := tr("Level %d complete") % level_no
-	var msg := tr("Board cleared")
+	var title := tr("Level %d cleared") % level_no
+	var msg := tr("Bloomed!")
 	if peak_bonus > 0:
-		title = tr("Super hard level beaten!") if level_peak == "super_hard" else tr("Hard level beaten!")
-		msg = tr("Bonus for a tough board: +%d coins.") % peak_bonus if mode != "level" else ""
+		title = tr("Super hard level cleared!") if level_peak == "super_hard" else tr("Hard level cleared!")
+		msg = tr("Hard level bonus: +%d coins.") % peak_bonus if mode != "level" else ""
 	if picture:
 		msg = tr("You revealed the %s!") % _shape_title(shape)
 		if new_picture:
@@ -3430,7 +3446,7 @@ func _on_cleared() -> void:
 		if peak_bonus > 0:
 			rows.append([_peak_name(level_peak), "+%d" % peak_bonus, "coin"])
 		rows.append([tr("Time %s") % Perf.time_text(elapsed), "%d/%d" % [perf["speed"], int(Balance.f("perf.w_speed", 40))], "pts"])
-		rows.append([tr("Mistakes: %d") % hearts_lost, "%d/%d" % [perf["clean"], int(Balance.f("perf.w_clean", 35))], "pts"])
+		rows.append([tr("Mis-taps: %d") % hearts_lost, "%d/%d" % [perf["clean"], int(Balance.f("perf.w_clean", 35))], "pts"])
 		rows.append([tr("Help used: %d") % aids_used, "%d/%d" % [perf["solo"], int(Balance.f("perf.w_solo", 15))], "pts"])
 		rows.append([tr("Combos: %d") % combos_hit, "%d/%d" % [perf["combo"], int(Balance.f("perf.w_combo", 10))], "pts"])
 		rows.append([tr("%s play") % Perf.grade(int(perf["total"])), "+%d" % int(perf["coins"]), "coin"])
@@ -4016,7 +4032,7 @@ func _show_lose() -> void:
 	if academy.fails_for(_level_key()) >= Academy.FAILS_FOR_HELP:
 		buttons.insert(0, [tr("Why did I lose?"), academy.explain_loss, Academy.ACCENT, "school"])
 	if peak:
-		_panel(tr("Level failed"), tr("Out of hearts on a tough board. Continue with one more heart, or try again from the start."), -1, "", buttons)
+		_panel(tr("Level failed"), tr("Out of hearts on a Hard level. Continue with one more heart, or try again from the start."), -1, "", buttons)
 	else:
 		_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, "", buttons)
 
