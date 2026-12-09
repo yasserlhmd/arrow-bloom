@@ -26,6 +26,7 @@ func run_in(main) -> int:
 	_rules()
 	await _live(main)
 	Save.data = saved
+	Save.save()   # leave the save file as we found it (later CI steps share it)
 	BloomRush.now_override = -1
 	main.overlay.visible = false
 	return fails
