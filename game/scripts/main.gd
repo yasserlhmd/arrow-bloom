@@ -149,7 +149,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -251,6 +251,13 @@ func _ready() -> void:
 			wt.shots(self, args[args.find("--welcome-shots") + 1])
 		else:
 			wt.run(self)
+	if "--garden-test" in args or "--garden-shots" in args:
+		var gt = load("res://tests/nectar_test.gd").new()
+		add_child(gt)
+		if "--garden-shots" in args:
+			gt.shots(self, args[args.find("--garden-shots") + 1])
+		else:
+			gt.run(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -1494,6 +1501,10 @@ func _refresh_home() -> void:
 	var first := not _trained()
 	home_academy_dot.visible = academy.has_news() and not first
 	home_garden.visible = not first
+	# The idle garden: bees make nectar while you're away (nectar.gd).
+	if not first:
+		Nectar.ensure_started()
+	home_garden.set_nectar(not first, func(): Nectar.open_sheet(self))
 	logo.visible = first
 	greet_sub.visible = first
 	status_bar.visible = not first

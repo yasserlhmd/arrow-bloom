@@ -62,6 +62,10 @@ var _repair_title: Label
 var _repair_buttons: HBoxContainer
 var shower: GiftShower
 var _wait := 0
+var _nectar_row: HBoxContainer
+var _nectar_label: Label
+var _nectar_ready := 0          # nectar waiting in the garden when the card opened
+var _nectar_taken := false
 
 
 func _init(m) -> void:
@@ -111,6 +115,9 @@ func start() -> void:
 	_repair = Streak.repair_offer()
 	_day = Streak.day_today()
 	_gift = Streak.gift_today() if _gift_ready else main.gift_last
+	Nectar.ensure_started()
+	_nectar_ready = Nectar.pending() if Nectar.unlocked() else 0
+	_nectar_taken = false
 	_fill_text()
 	# Take the place of the album garden.
 	var at: Control = main.home_hero
@@ -134,6 +141,8 @@ func start() -> void:
 	tw.tween_property(self, "modulate:a", 1.0, 0.25 if _calm else 0.3)
 	if _calm and _gift_ready:
 		_claim(false)
+	if _calm:
+		_take_nectar()
 	Analytics.track("welcome_shown", {"streak": _day, "gift": _gift_ready, "repair": _repair})
 	set_process(true)
 
@@ -144,6 +153,7 @@ func close(instant := false) -> void:
 		return
 	if _gift_ready and not _claimed:
 		_claim(false)
+	_take_nectar()
 	if is_instance_valid(shower):
 		shower.finish()
 	_closing = true
@@ -248,6 +258,23 @@ func _build() -> void:
 	_repair_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_repair_buttons.add_theme_constant_override("separation", 10)
 	_repair_box.add_child(_repair_buttons)
+	# The idle garden: what the bees made while you were away, collected here.
+	var nrow := HBoxContainer.new()
+	nrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nrow)
+	var nt := _tile(nrow, Nectar.AMBER)
+	_nectar_row = HBoxContainer.new()
+	_nectar_row.name = "Nectar"
+	_nectar_row.add_theme_constant_override("separation", 12)
+	_nectar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nt.add_child(_nectar_row)
+	var hive := Nectar.Art.new("hive")
+	hive.custom_minimum_size = Vector2(64, 60)
+	_nectar_row.add_child(hive)
+	_nectar_label = _lbl(22)
+	_nectar_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_nectar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_nectar_row.add_child(_nectar_label)
 	gui_input.connect(_on_input)
 	set_process(false)
 
@@ -414,6 +441,9 @@ func _fill_text() -> void:
 	var next := Streak.reward_for(_day + 1)
 	_next_title.text = tomorrow_text(next)
 	_next_note.text = streak_note(_day, Streak.played_today(), Streak.missed() if Streak.alive() else 0, int(Save.data.get("streak_best", Save.data.get("streak", 0))) > 0 or not Streak.days().is_empty())
+	_nectar_row.get_parent().get_parent().get_parent().visible = _nectar_ready > 0
+	if _nectar_ready > 0:
+		_nectar_label.text = tr("+%d nectar from your garden") % _nectar_ready if _nectar_taken else tr("Your garden made %d nectar while you were away") % _nectar_ready
 	_next_box.get_parent().visible = _repair <= 0
 	_repair_box.get_parent().visible = _repair > 0
 	if _repair > 0:
@@ -464,6 +494,8 @@ func _process(delta: float) -> void:
 	t += delta
 	if before < OPEN and t >= OPEN and _gift_ready and not _claimed:
 		_claim(true)
+	if before < OPEN + 0.5 and t >= OPEN + 0.5:
+		_take_nectar()
 	if before < 0.3 and t >= 0.3 and not _calm:
 		Sfx.play("pop", 1.2, -8.0)
 	# A saved streak waits for the player; otherwise fold away.
@@ -481,6 +513,7 @@ func _on_input(ev: InputEvent) -> void:
 		# Skip to the end of the show: every parachute lands.
 		if _gift_ready and not _claimed:
 			_claim(false)
+		_take_nectar()
 		if is_instance_valid(shower):
 			shower.finish()
 		t = END
@@ -527,6 +560,19 @@ func _claim(fly: bool) -> void:
 			main.home_coin[1].text = str(Save.coins())
 			main._fit_pill(main.home_coin)
 		Analytics.track("gift_shower", {"caught": shower.caught if is_instance_valid(shower) else 0, "n": amounts.size()}))
+
+
+## Collects what the garden made (once per card).
+func _take_nectar() -> void:
+	if _nectar_taken or _nectar_ready <= 0:
+		return
+	_nectar_taken = true
+	var n := Nectar.collect()
+	if n > 0:
+		_nectar_ready = n
+		if not _calm:
+			Sfx.play("coin", 1.3, -6.0)
+	_nectar_label.text = tr("+%d nectar from your garden") % _nectar_ready
 
 
 func _remove() -> void:

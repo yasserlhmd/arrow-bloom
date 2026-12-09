@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.20",
+  "date": "2026-12-09",
+  "notes": [
+   "New: your garden makes nectar. Bees collect it from your flowers while you're away, up to 8 hours' worth. Collect it on the welcome card or tap the garden on Home.",
+   "Spend nectar on garden decorations (each one adds a bee) and a bigger hive that holds more hours. Nectar is just for your garden: it can't be bought and never turns into coins."
+  ]
+ },
+ {
   "version": "0.11.19",
   "date": "2026-12-09",
   "notes": [
