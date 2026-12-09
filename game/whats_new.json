@@ -1,9 +1,19 @@
 [
  {
-  "version": "0.11.13",
+  "version": "0.11.15",
   "date": "2026-12-09",
   "notes": [
    "Fixed: a first-time tip could cover the result card, and the Out of hearts card now has a Home button."
+  ]
+ },
+ {
+  "version": "0.11.14",
+  "date": "2026-12-09",
+  "notes": [
+   "Two new modes under Modes. Time attack: clear as many boards as you can before the clock runs out. Each board adds time; a mis-tap takes 3 seconds.",
+   "Puzzle rush: quick boards one after another until your third mis-tap. Beat your best for bonus coins.",
+   "Saves battery: the game now draws the screen only when something moves, so a still board uses almost no power.",
+   "The web version downloads faster: the level pack is about 1.7 MB smaller."
   ]
  },
  {
