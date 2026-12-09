@@ -149,12 +149,16 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
 		add_child(it)
 		it.run(self)
+	if "--infinite-test" in args:
+		var inf = load("res://tests/infinite_test.gd").new()
+		add_child(inf)
+		inf.run(self)
 	if "--settings-test" in args:
 		var st2 = load("res://tests/settings_test.gd").new()
 		add_child(st2)
@@ -199,6 +203,10 @@ func _ready() -> void:
 		var t5 = load("res://tests/hall_live.gd").new()
 		add_child(t5)
 		t5.run(self)
+	if "--expert-shots" in args:
+		var es = load("res://tests/expert_shots.gd").new()
+		add_child(es)
+		es.run(self, args[args.find("--expert-shots") + 1])
 	if "--shots-free" in args:
 		var t4 = load("res://tests/shots.gd").new()
 		add_child(t4)
