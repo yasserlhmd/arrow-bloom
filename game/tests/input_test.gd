@@ -131,6 +131,7 @@ func run(m) -> void:
 	await _board_tests()
 	await _mistake_tests()
 	await _buttons_tests()
+	await _slide_tests()
 	await _map_tests()
 	await _list_tests()
 	await _editor_tests()
@@ -288,7 +289,11 @@ func _board_tests() -> void:
 	var under := _cells_at(b, f0)
 	await slide(0, f0 + Vector2(-30, -20), 5)
 	check(_inside(b) and _cells_at(b, _pos[0]).distance_to(under) < 0.02, "the finger left on the board keeps dragging it (off %.3f)" % _cells_at(b, _pos[0]).distance_to(under))
-	# A second finger joins again: still no jump.
+	# A second finger joins again: still no jump. A first-time tip that
+	# popped up meanwhile (e.g. "Locked arrow") can sit where the finger
+	# lands on some screen sizes and take the touch, so close it first.
+	main.guide.clear()
+	await frame()
 	b._layout()
 	o1 = b.origin
 	down(1, _pos[0] + Vector2(120, 60))
@@ -666,6 +671,41 @@ func _buttons_tests() -> void:
 		check(Sfx.muted == was, "tapping it again puts sound back")
 
 
+# ------------------------------------------------------------ Slide booster
+
+## Real finger taps: the Slide button, then a glowing arrow. The arrow must
+## glide up to its blocker and stay there: no bounce, no heart, no mistake.
+func _slide_tests() -> void:
+	var n := 30
+	var b: BoardView = await _fresh_board(n)
+	while b.state.slide_options().is_empty() and n < 80:
+		n += 1
+		b = await _fresh_board(n)
+	Save.data["slides"] = 3
+	main._refresh_hud()
+	await wait(0.3)
+	var hearts0: int = main.hearts
+	await tap(centre_of(main.slide_btn))
+	await frame()
+	check(b.slide_mode, "a finger tap on Slide turns slide mode on (level %d)" % n)
+	if not b.slide_mode:
+		return
+	var i: int = b.slide_opts.keys()[0]
+	var tail: bool = int(b.slide_opts[i][0]) == 1
+	var target: Array = b.state.slid_cells(i, tail, b.state.slide_distance(i, tail))
+	var p := at(b, b._center(Vector2(b.state.arrows[i]["cells"][0 if tail else -1])))
+	await tap(p)
+	await frame()
+	var kind: String = str(b.anims.get(i, {}).get("type", "none"))
+	check(kind == "slide", "the tapped arrow slides (anim %s)" % kind)
+	await wait(0.8)
+	check(b.state.arrows[i]["cells"] == target, "it stays right next to its blocker")
+	check(b.state.blocker(i, tail).size() > 0 and int(b.state.blocker(i, tail)[1]) == 0, "touching distance 0, not crossing")
+	check(main.hearts == hearts0 and b.last_wrong != i and not b.mistakes.has(i), "no heart lost, no mistake mark")
+	check(not b.slide_mode and Save.item("slides") == 2, "back to normal, one slide used")
+	# A second tap on it now is a normal tap again (it is still blocked: bounce).
+
+
 # ------------------------------------------------------------ level map
 
 func _map_tests() -> void:
@@ -886,7 +926,6 @@ func _editor_tests() -> void:
 # ------------------------------------------------------------ multiplayer board
 
 func _duel_tests() -> void:
-	Profile._p()["social_asked"] = true   # skip the one-time name prompt
 	main.open_online()
 	await frame()
 	var scr = main.online_screen
