@@ -1,5 +1,15 @@
 [
  {
+  "version": "0.11.18",
+  "date": "2026-12-09",
+  "notes": [
+   "Share is now one tap: your replay video gets ready while you watch it, then Share sends it straight to any app.",
+   "New Picture option: a card with your stars, time, hearts and the board, ready to share or save at once.",
+   "Your name, face and the date now show on shared videos and pictures. Turn it off in Clip options.",
+   "Clip options moved into a small sheet. On big screens they sit beside the preview."
+  ]
+ },
+ {
   "version": "0.11.17",
   "date": "2026-12-08",
   "notes": [
