@@ -158,7 +158,7 @@
    },
    {
     "w": "Combo",
-    "d": "Several arrows cleared fast in a row. Each one sounds a higher note.",
+    "d": "3 or more arrows cleared in a row, each within 1.5 seconds. A mis-tap ends it. Your best combo is kept as a record.",
     "icon": "ui:sparkle",
     "needs": ""
    },
@@ -182,7 +182,7 @@
    },
    {
     "w": "Medal",
-    "d": "Bronze, silver or gold for each Academy skill you practise.",
+    "d": "Bronze, silver or gold for each Academy skill you practise, plus combo medals for long combos.",
     "icon": "ui:trophy",
     "needs": ""
    },

@@ -78,6 +78,7 @@ func run(main) -> void:
 	failures += await _music_level()
 	failures += await _phase1(main)
 	failures += await load("res://tests/drops_test.gd").new().run_in(main, self)
+	failures += await load("res://tests/combo_test.gd").new().run_in(main, self)
 	failures += await load("res://tests/pass_rate_test.gd").new().run(main)
 	var side = load("res://tests/side_spots_test.gd").new()
 	add_child(side)
