@@ -1,5 +1,15 @@
 [
  {
+  "version": "0.11.19",
+  "date": "2026-12-09",
+  "notes": [
+   "Your streak now counts every day you clear at least one board, in any mode. The streak button is gone: once a day, the welcome card shows your day count, this week's days and tomorrow's reward.",
+   "Your daily gift grows with your streak: 15, 20, 30, 40, 55, 70, then 90 coins a day, with a week chest (hint and freeze) every 7th day and big bonuses on days 14, 30, 60, 100 and 365.",
+   "Gifts now parachute in. Tap them to catch them; any you miss still land in your box. Bloom seeds float down above the board, and sometimes a few fall over the result card.",
+   "Lost a streak? For a short while you can bring it back once a month with a video or 200 coins."
+  ]
+ },
+ {
   "version": "0.11.18",
   "date": "2026-12-09",
   "notes": [
