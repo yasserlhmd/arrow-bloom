@@ -258,39 +258,26 @@ func _t_save_wallet() -> void:
 
 
 func _t_save_daily() -> void:
+	# The play streak, freezes and milestones live in Streak (streak.gd) and
+	# have their own suite, tests/streak_test.gd. Save only records the daily.
 	_fresh_save()
 	var today := Time.get_date_string_from_system()
+	ok(not Save.daily_done_today(), "fresh save: daily not done")
 	var r := Save.record_daily_full()
-	eq(int(r["streak"]), 1, "first daily starts a streak")
+	ok(bool(r["new"]), "first daily of the day is new")
 	ok(Save.daily_done_today(), "today is done")
 	var again := Save.record_daily_full()
-	eq(int(again["streak"]), 1, "the same day counts once")
-	# Yesterday done, streak 6 -> today makes 7 (a milestone).
-	Save.data["daily_done"] = [Save._date(-1)]
-	Save.data["streak"] = 6
-	Save.data["freezes"] = 0
-	r = Save.record_daily_full()
-	eq(int(r["streak"]), 7, "streak continues from yesterday")
-	eq(int(r["milestone"]), 7, "7 days is a milestone")
-	ok(int(r["coins"]) > 0, "milestone pays coins")
-	# Missed two days with one freeze: streak lost.
-	Save.data["daily_done"] = [Save._date(-3)]
-	Save.data["streak"] = 5
-	Save.data["freezes"] = 1
-	eq(Save.missed_days(), 2, "two days missed")
-	eq(Save.current_streak(), 0, "not enough freezes")
-	r = Save.record_daily_full()
-	eq(int(r["streak"]), 1, "streak starts again")
-	# Missed one day with one freeze: the freeze is used.
-	Save.data["daily_done"] = [Save._date(-2)]
-	Save.data["streak"] = 4
-	Save.data["freezes"] = 1
-	eq(Save.current_streak(), 4, "a freeze covers one missed day")
-	r = Save.record_daily_full()
-	eq(int(r["used_freezes"]), 1, "freeze used")
-	eq(int(r["streak"]), 5, "streak kept")
-	eq(Save.freezes(), 0, "freeze spent")
-	ok(today in Save.data["daily_done"], "today recorded")
+	ok(not bool(again["new"]), "the same day counts once")
+	eq((Save.data["daily_done"] as Array).count(today), 1, "today recorded once")
+	eq(int(again["streak"]), Save.current_streak(), "reports the play streak")
+	# History is capped at 60 days.
+	var old: Array = []
+	for i in 70:
+		old.append(Save._date(-(70 - i)))
+	Save.data["daily_done"] = old
+	Save.record_daily_full()
+	eq((Save.data["daily_done"] as Array).size(), 60, "daily history keeps 60 days")
+	ok(today in Save.data["daily_done"], "today kept after trimming")
 
 
 func _t_save_merge() -> void:

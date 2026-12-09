@@ -1,11 +1,48 @@
 [
  {
-  "version": "0.11.17",
+  "version": "0.11.21",
   "date": "2026-12-09",
   "notes": [
    "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.",
    "Fixed an error after finishing the training a second time.",
    "Fixed an error when closing your profile."
+  ]
+ },
+ {
+  "version": "0.11.20",
+  "date": "2026-12-09",
+  "notes": [
+   "New: your garden makes nectar. Bees collect it from your flowers while you're away, up to 8 hours' worth. Collect it on the welcome card or tap the garden on Home.",
+   "Spend nectar on garden decorations (each one adds a bee) and a bigger hive that holds more hours. Nectar is just for your garden: it can't be bought and never turns into coins."
+  ]
+ },
+ {
+  "version": "0.11.19",
+  "date": "2026-12-09",
+  "notes": [
+   "Your streak now counts every day you clear at least one board, in any mode. The streak button is gone: once a day, the welcome card shows your day count, this week's days and tomorrow's reward.",
+   "Your daily gift grows with your streak: 15, 20, 30, 40, 55, 70, then 90 coins a day, with a week chest (hint and freeze) every 7th day and big bonuses on days 14, 30, 60, 100 and 365.",
+   "Gifts now parachute in. Tap them to catch them; any you miss still land in your box. Bloom seeds float down above the board, and sometimes a few fall over the result card.",
+   "Lost a streak? For a short while you can bring it back once a month with a video or 200 coins."
+  ]
+ },
+ {
+  "version": "0.11.18",
+  "date": "2026-12-09",
+  "notes": [
+   "Share is now one tap: your replay video gets ready while you watch it, then Share sends it straight to any app.",
+   "New Picture option: a card with your stars, time, hearts and the board, ready to share or save at once.",
+   "Your name, face and the date now show on shared videos and pictures. Turn it off in Clip options.",
+   "Clip options moved into a small sheet. On big screens they sit beside the preview."
+  ]
+ },
+ {
+  "version": "0.11.17",
+  "date": "2026-12-08",
+  "notes": [
+   "No more \"When were you born?\" question after a level. The game never asks your age or name by itself.",
+   "Want to add your birth month and year? It's optional, in Settings, Privacy, and you can clear it any time. Left empty, the game stays child-safe: no offers and no personalised ads.",
+   "Play with friends and Puzzle Hall publish open straight away. Change your silly name any time in your Profile."
   ]
  },
  {
