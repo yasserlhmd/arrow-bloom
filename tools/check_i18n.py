@@ -2,7 +2,7 @@
 """Fail if a translated string in the game scripts has no entry in a language file,
 or if a translation changes the %-placeholders. Run from the repo root."""
 import glob, json, re, sys
-LIT = re.compile(r'(?:\btr|TranslationServer\.translate)\("((?:[^"\\]|\\.)*)"\)')
+LIT = re.compile(r'(?:\btr|\b_t|TranslationServer\.translate)\("((?:[^"\\]|\\.)*)"\)')
 PH = re.compile(r'%(?:0?\d+)?[sdf%]')
 keys = {}
 for f in sorted(glob.glob("game/scripts/**/*.gd", recursive=True)):

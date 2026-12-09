@@ -1,0 +1,261 @@
+{
+ "version": 1,
+ "_about": "Sticker book: sets of 9, earned only (events, every Nth level clear). Never sold, never in a paid pack. Read by game/scripts/stickers.gd; design in docs/events.md.",
+ "level_every": 5,
+ "swap_cost": 3,
+ "pity_after": 2,
+ "set_reward": {
+  "coins": 100,
+  "hints": 1
+ },
+ "book_reward": {
+  "coins": 300,
+  "skin": ""
+ },
+ "sets": [
+  {
+   "id": "blooms",
+   "name": "First blooms",
+   "color": "#E5487A",
+   "stickers": [
+    {
+     "id": "blooms.rose",
+     "name": "Rose",
+     "art": "flower:5",
+     "color": "#E5487A"
+    },
+    {
+     "id": "blooms.tulip",
+     "name": "Tulip",
+     "art": "flower:3",
+     "color": "#FF7A3D"
+    },
+    {
+     "id": "blooms.lotus",
+     "name": "Lotus",
+     "art": "flower:8",
+     "color": "#EC6FB0"
+    },
+    {
+     "id": "blooms.daisy",
+     "name": "Daisy",
+     "art": "flower:10",
+     "color": "#F5B700"
+    },
+    {
+     "id": "blooms.iris",
+     "name": "Iris",
+     "art": "flower:6",
+     "color": "#5B6CFF"
+    },
+    {
+     "id": "blooms.lavender",
+     "name": "Lavender",
+     "art": "flower:4",
+     "color": "#9B7BEA"
+    },
+    {
+     "id": "blooms.sunflower",
+     "name": "Sunflower",
+     "art": "flower:12",
+     "color": "#F2A900"
+    },
+    {
+     "id": "blooms.orchid",
+     "name": "Orchid",
+     "art": "flower:5",
+     "color": "#B44CC8"
+    },
+    {
+     "id": "blooms.jasmine",
+     "name": "Jasmine",
+     "art": "flower:7",
+     "color": "#22A06B"
+    }
+   ]
+  },
+  {
+   "id": "tricks",
+   "name": "Arrow tricks",
+   "color": "#5B6CFF",
+   "stickers": [
+    {
+     "id": "tricks.chain",
+     "name": "Chain arrow",
+     "art": "icon:chain",
+     "color": "#FF7A3D"
+    },
+    {
+     "id": "tricks.twoway",
+     "name": "Two-way arrow",
+     "art": "icon:twoway",
+     "color": "#5B6CFF"
+    },
+    {
+     "id": "tricks.slide",
+     "name": "Slide",
+     "art": "icon:slide",
+     "color": "#14B8A6"
+    },
+    {
+     "id": "tricks.magnet",
+     "name": "Magnet",
+     "art": "icon:magnet",
+     "color": "#E5484D"
+    },
+    {
+     "id": "tricks.xray",
+     "name": "X-ray",
+     "art": "icon:xray",
+     "color": "#7C3AED"
+    },
+    {
+     "id": "tricks.hint",
+     "name": "Hint",
+     "art": "icon:hint",
+     "color": "#F2A900"
+    },
+    {
+     "id": "tricks.target",
+     "name": "Target arrow",
+     "art": "icon:target",
+     "color": "#E5487A"
+    },
+    {
+     "id": "tricks.undo",
+     "name": "Undo",
+     "art": "icon:undo",
+     "color": "#64748B"
+    },
+    {
+     "id": "tricks.sparkle",
+     "name": "Combo",
+     "art": "icon:sparkle",
+     "color": "#FF8F5C"
+    }
+   ]
+  },
+  {
+   "id": "treasures",
+   "name": "Treasures",
+   "color": "#F2A900",
+   "stickers": [
+    {
+     "id": "treasures.chest",
+     "name": "Treasure chest",
+     "art": "icon:chest",
+     "color": "#C27C0E"
+    },
+    {
+     "id": "treasures.coin",
+     "name": "Coin",
+     "art": "icon:coin",
+     "color": "#F2A900"
+    },
+    {
+     "id": "treasures.star",
+     "name": "Star",
+     "art": "icon:star",
+     "color": "#F5B700"
+    },
+    {
+     "id": "treasures.trophy",
+     "name": "Trophy",
+     "art": "icon:trophy",
+     "color": "#EAB308"
+    },
+    {
+     "id": "treasures.gift",
+     "name": "Gift",
+     "art": "icon:gift",
+     "color": "#E5487A"
+    },
+    {
+     "id": "treasures.heart",
+     "name": "Heart",
+     "art": "icon:heart",
+     "color": "#E5484D"
+    },
+    {
+     "id": "treasures.flame",
+     "name": "Streak flame",
+     "art": "icon:flame",
+     "color": "#FF7A3D"
+    },
+    {
+     "id": "treasures.flag",
+     "name": "Flag",
+     "art": "icon:flag",
+     "color": "#22A06B"
+    },
+    {
+     "id": "treasures.map",
+     "name": "Map",
+     "art": "icon:map",
+     "color": "#5B6CFF"
+    }
+   ]
+  },
+  {
+   "id": "playtime",
+   "name": "Play time",
+   "color": "#14B8A6",
+   "stickers": [
+    {
+     "id": "playtime.zen",
+     "name": "Zen",
+     "art": "icon:zen",
+     "color": "#14B8A6"
+    },
+    {
+     "id": "playtime.daily",
+     "name": "Daily puzzle",
+     "art": "icon:daily",
+     "color": "#FF7A3D"
+    },
+    {
+     "id": "playtime.challenge",
+     "name": "Challenge",
+     "art": "icon:challenge",
+     "color": "#5B6CFF"
+    },
+    {
+     "id": "playtime.friends",
+     "name": "Friends",
+     "art": "icon:friends",
+     "color": "#7C3AED"
+    },
+    {
+     "id": "playtime.bot",
+     "name": "Bot",
+     "art": "icon:bot",
+     "color": "#64748B"
+    },
+    {
+     "id": "playtime.dice",
+     "name": "Dice",
+     "art": "icon:dice",
+     "color": "#E5487A"
+    },
+    {
+     "id": "playtime.palette",
+     "name": "Palette",
+     "art": "icon:palette",
+     "color": "#F2A900"
+    },
+    {
+     "id": "playtime.school",
+     "name": "Academy",
+     "art": "icon:school",
+     "color": "#22A06B"
+    },
+    {
+     "id": "playtime.infinite",
+     "name": "Forever",
+     "art": "icon:infinite",
+     "color": "#0EA5E9"
+    }
+   ]
+  }
+ ]
+}

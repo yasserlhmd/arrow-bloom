@@ -357,6 +357,18 @@
     "d": "Play live against anyone online.",
     "icon": "ui:friends",
     "needs": ""
+   },
+   {
+    "w": "Weekly event",
+    "d": "A game that runs for a few days: a stamp card, picture pieces or a 1-hour sprint race against bots. Clear levels to take part.",
+    "icon": "ui:flag",
+    "needs": ""
+   },
+   {
+    "w": "Sticker book",
+    "d": "Sets of 9 stickers you earn in weekly events and every 5 levels. Spares can be swapped for one you pick. Never sold.",
+    "icon": "ui:album",
+    "needs": ""
    }
   ]
  }
