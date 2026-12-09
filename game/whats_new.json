@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.11",
+  "date": "2026-12-08",
+  "notes": [
+   "A blocked arrow you tapped now stays red until it leaves the board. Clearing other arrows no longer takes the red away.",
+   "Once nothing blocks it any more, the red arrow flies away by itself. It still counts toward clearing the board, but earns no coins or combo."
+  ]
+ },
+ {
   "version": "0.11.8",
   "date": "2026-12-08",
   "notes": [
@@ -27,6 +35,15 @@
   ]
  },
  {
+  "version": "0.11.5",
+  "date": "2026-12-08",
+  "notes": [
+   "Arrows now leave little petals behind as they go, and they gather into the bloom when you clear the board.",
+   "New in the Academy: Words to know, every word in the game with what it means. Also from the ? button while you play.",
+   "Clearer words everywhere, in English and Arabic: one name for each thing, like mis-tap, coin arrow and Daily quiz."
+  ]
+ },
+ {
   "version": "0.11.4",
   "date": "2026-12-08",
   "notes": [
@@ -39,7 +56,7 @@
   "version": "0.11.3",
   "date": "2026-12-08",
   "notes": [
-   "Combos are clear now: every tap that clears an arrow adds 1, the next clear must come within 1.5 seconds, and a blocked tap ends it. A counter at the top shows your combo and the time left.",
+   "Combos are clear now: every tap that clears an arrow adds 1, the next clear must come within 1.5 seconds, and a mis-tap ends it. A counter at the top shows your combo and the time left.",
    "Combo tiers: x3 Combo, x5 Great, x8 Super, x12 Bloom. Bigger combos pay more coins (+1, +2, +3 per clear).",
    "Records: your best combo on every level and overall is kept, with a \"New best combo!\" moment when you beat it, and four combo medals to earn. See Stats > Combos.",
    "Learn combos in a new training board and a new Academy lesson with practice."
@@ -74,7 +91,7 @@
   "date": "2026-12-08",
   "notes": [
    "Tap a blocked arrow: it slides to the arrow in its way and bounces straight back to its own spot.",
-   "The blocked arrow then stays red, with an outline and a cross, so you can see your mistake. It clears when you undo or another arrow leaves."
+   "The blocked arrow then stays red, with an outline and a cross, so you can see your mis-tap. It clears when you undo or another arrow leaves."
   ]
  },
  {

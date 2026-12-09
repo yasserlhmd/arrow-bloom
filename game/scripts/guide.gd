@@ -235,7 +235,7 @@ static func legend_rows(board: BoardView) -> Array:
 		rows.append(["key", TranslationServer.translate("Key arrow"), TranslationServer.translate("Clear it to open the matching lock.")])
 	rows.append(["combo", TranslationServer.translate("Combo"), Combo.legend_text()])
 	rows.append(["heart", TranslationServer.translate("Hearts"), TranslationServer.translate("Three per level. Tapping the same blocked arrow again is free.")])
-	rows.append(["undo", TranslationServer.translate("Undo"), TranslationServer.translate("Takes back your last blocked tap and returns the heart.")])
+	rows.append(["undo", TranslationServer.translate("Undo"), TranslationServer.translate("Takes back your last mis-tap and gives the heart back.")])
 	rows.append(["hint", TranslationServer.translate("Hint"), TranslationServer.translate("Shows a free arrow. One free hint a day.")])
 	rows.append(["slide", TranslationServer.translate("Slide"), TranslationServer.translate("Tap Slide, then a glowing arrow: it moves up to the arrow in its way and stops. No heart lost. Free arrows don't glow. Tap Slide again to cancel.")])
 	rows.append(["magnet", TranslationServer.translate("Magnet"), TranslationServer.translate("Pulls out every free arrow at once.")])

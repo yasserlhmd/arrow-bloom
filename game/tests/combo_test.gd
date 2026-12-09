@@ -1,6 +1,6 @@
 extends Node
 ## Combos (part of --smoke): rules and tiers, coins, records and medals,
-## cloud merge, the board counter and its time window, a blocked tap ending
+## cloud merge, the board counter and its time window, a mis-tap ending
 ## it, training's combo board, the Academy combo lesson, legend and card.
 
 
@@ -125,7 +125,7 @@ func run(main) -> int:
 	b._process(Combo.WINDOW + 0.1)
 	if b.combo != 0 or ends.is_empty() or ends[-1] != [3, "time"]:
 		f += _fail("combo ends when time runs out: %s" % str(ends))
-	# A blocked tap ends a running combo at once.
+	# A mis-tap ends a running combo at once.
 	var fr2 := b.state.free_arrows()
 	var blocked := _blocked(b)
 	if not fr2.is_empty() and blocked >= 0:
@@ -133,7 +133,7 @@ func run(main) -> int:
 		b._process(0.2)
 		b._tap(blocked)
 		if b.combo != 0 or ends[-1][1] != "blocked":
-			f += _fail("blocked tap ends the combo: %s" % str(ends))
+			f += _fail("mis-tap ends the combo: %s" % str(ends))
 	else:
 		f += _fail("no free+blocked arrows on test level")
 	b.combo_step.disconnect(on_step)

@@ -58,7 +58,7 @@ var floaters: Array = []  # {text, p, life, [big, c]}
 signal combo_reached(n: int)
 ## Every clear that adds to the combo, with the count after it (1, 2, 3...).
 signal combo_step(n: int)
-## The combo ended: why is "time" (too slow) or "blocked" (a blocked tap).
+## The combo ended: why is "time" (too slow) or "blocked" (a mis-tap).
 signal combo_ended(n: int, why: String)
 ## Show "+coins" on combo pop-ups (off where combos pay nothing).
 var combo_pay := true
@@ -68,22 +68,33 @@ var _meter_n := 0        # what the counter shows (stays while it fades out)
 var _meter_fade := 0.0   # 1 = fully shown
 var _meter_break := 0.0  # seconds left of the red "ended" flash
 var _meter_pop := 0.0    # seconds left of the pop on each step
-## The last blocked arrow tapped. It bounces back to its own cells and then
-## stays marked as the mistake (red, with an outline and a cross badge so it
-## reads without colour too) until the board changes, the player undoes, or
-## the level reloads. Tapping it again while marked is free.
+## The last blocked arrow tapped (tapping it again straight away is free).
 var last_wrong := -1
+## Every arrow tapped while blocked. It bounces back to its own cells and then
+## stays red for good (with an outline and a cross badge so it reads without
+## colour too) until that arrow itself leaves the board, the player undoes that
+## tap, or the level reloads. Other arrows leaving do not clear it.
+var mistakes := {}
+## Levels: a red (mistake) arrow flies away by itself once its way is clear,
+## like Zen's armed arrows: it still clears the board but earns no coins and
+## no combo. Off in training, Zen (has its own), replays and multiplayer.
+var fly_mistakes := false
+var _mistake_clear := {}  # arrow -> seconds its path has been clear
 var locked := false
 var slide_mode := false   # Slide booster armed: glowing arrows slide instead of leaving
 var slide_opts := {}      # arrow -> [ends] it may slide from (PuzzleState.slide_options)
 var _slide_t := 0.0
-## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
+## Zen mode: a mis-tap "arms" the arrow instead of costing a heart. It turns
 ## red and launches by itself as soon as its path is clear, earning nothing.
 var arm_on_wrong := false
 var armed := {}          # arrow -> seconds its path has been clear (-1 = still blocked)
 const ARMED_DELAY := 0.35
 var _time := 0.0
 var rings: Array = []   # {p, life, max, c, r0, r1, w}: expanding shockwave rings
+## Bloom: every arrow that leaves drops a faint petal where it sat (cells, so
+## zoom and pan keep them in place). When the board is cleared the petals
+## gather in the middle as the celebration's bloom opens: "Bloomed!".
+var petals: Array = []  # {c: Vector2 cell, col: Color, a: float angle, t: float age}
 var bumps := {}         # arrow -> {t, dir}: a blocker recoiling when hit
 var intro := 9.0        # seconds since the level appeared (drives the pop-in)
 var _off := Vector2.ZERO
@@ -207,6 +218,7 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	_meter_fade = 0.0
 	_meter_break = 0.0
 	rings.clear()
+	petals.clear()
 	bumps.clear()
 	_gen += 1
 	intro = 9.0 if Sfx.reduced_motion else 0.0
@@ -228,6 +240,8 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	celebrate_t = -1.0
 	_fired.clear()
 	last_wrong = -1
+	mistakes.clear()
+	_mistake_clear.clear()
 	locked = false
 	armed.clear()
 	slide_mode = false
@@ -801,9 +815,15 @@ func _process(delta: float) -> void:
 				if armed[i] >= ARMED_DELAY:
 					armed.erase(i)
 					_tap(i, -1, true)
+	if fly_mistakes and not mistakes.is_empty() and not locked:
+		_tick_mistakes(delta)
 	if reveal >= 0 and reveal < 1.0 and celebrate_t < 0.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
 		dirty = true
+	for pt in petals:
+		if pt["t"] < 1.0:
+			pt["t"] += delta
+			dirty = true
 	if celebrate_t >= 0.0:
 		_tick_celebration(delta)
 		dirty = true
@@ -998,6 +1018,7 @@ func _tap(i: int, end := -1, auto := false) -> void:
 		_end_combo("blocked")
 		var repeated := (last_wrong == i)
 		last_wrong = i
+		mistakes[i] = true
 		if arm_on_wrong:
 			repeated = repeated or armed.has(i)
 			armed[i] = -1.0
@@ -1041,7 +1062,7 @@ var last_tail := false
 
 func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	last_tail = tail
-	last_wrong = -1   # the board changed: the mistake mark goes
+	last_wrong = -1   # the board changed: the next mis-tap costs a heart again
 	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
@@ -1055,6 +1076,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	var exit_d := state.exit_distance(i, tail)
 	for g in gone:
 		state.remove(g)
+		mistakes.erase(g)
 		cells += int(state.arrows[g]["len"])
 		if state.arrows[g]["kind"] == "Coin":
 			coins += 1
@@ -1089,6 +1111,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 			_burst(g, int(mini(6 + len_g * 2, 22) * mult))
 	for g in gone:
 		armed.erase(g)
+		_drop_petal(g)
 	if auto:
 		# Self-launch: its own sound and a red streak, but no combo and no coins.
 		Sfx.play("whoosh", 0.8, 0.0)
@@ -1127,7 +1150,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	_check_cleared()
 
 
-## Ends the running combo (if any): the counter flashes red on a blocked tap
+## Ends the running combo (if any): the counter flashes red on a mis-tap
 ## and fades out either way.
 func _end_combo(why: String) -> void:
 	var n := combo
@@ -1439,6 +1462,7 @@ func _draw() -> void:
 	if celebrate_t >= 0.0:
 		_draw_dots()
 
+	_draw_petals()
 	if xray > 0:
 		_draw_xray()
 	for i in state.arrows.size():
@@ -1503,7 +1527,7 @@ func _draw() -> void:
 
 ## The combo counter: "x5 Great" in the tier colour with a bar under it that
 ## empties as the time for the next clear runs out. It shows from x2 so you
-## see a combo building, flashes red when a blocked tap ends it, and fades
+## see a combo building, flashes red when a mis-tap ends it, and fades
 ## out when time runs out.
 func _draw_meter(font: Font) -> void:
 	if not combo_meter or _meter_fade <= 0.0 or _meter_n < 2:
@@ -1545,6 +1569,50 @@ func _draw_meter(font: Font) -> void:
 	draw_rect(bar, Color(col, 0.18 * a))
 	if t > 0.0:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * t, bar.size.y)), Color(col, a))
+
+
+const PETAL_GATHER := 0.45
+const PETAL_COLS := ["#FF7A3D", "#22A06B", "#E9B10A", "#E5484D"]
+
+
+func _drop_petal(i: int) -> void:
+	var cells: Array = state.arrows[i]["cells"]
+	var c := Vector2(cells[cells.size() / 2])
+	# Plain arrows take the logo's petal colours; special arrows keep their own.
+	var col := _arrow_color(i)
+	if state.arrows[i]["kind"] not in ["Chain", "Coin"] and not state.arrows[i]["two_way"]:
+		col = Color(PETAL_COLS[petals.size() % PETAL_COLS.size()])
+	petals.append({"c": c, "col": col, "a": randf() * TAU, "t": 0.0})
+
+
+func _board_mid() -> Vector2:
+	return origin + Vector2(state.w, state.h) * cell / 2
+
+
+## Faint five-dot flowers on the cells arrows have left. Kept small and pale so
+## they never read as something in an arrow's way.
+func _draw_petals() -> void:
+	if petals.is_empty():
+		return
+	# When the board clears, the petals gather into the celebration's bloom.
+	var g := 0.0
+	if celebrate_t >= 0.0:
+		g = 1.0 if Sfx.reduced_motion else clampf(celebrate_t / PETAL_GATHER, 0.0, 1.0)
+	var e := g * g * (3.0 - 2.0 * g)
+	var fade := 1.0 - e
+	if fade <= 0.01:
+		return
+	var mid := _board_mid()
+	for pt in petals:
+		var k: float = clampf(pt["t"] / 0.35, 0.0, 1.0)
+		var p := _center(pt["c"]).lerp(mid, e)
+		var col: Color = pt["col"]
+		col.a = 0.4 * k * fade
+		var r := cell * 0.085 * (0.6 + 0.4 * k)
+		for j in 5:
+			var a: float = pt["a"] + j * TAU / 5.0
+			draw_circle(p + Vector2(cos(a), sin(a)) * r, r * 0.75, col)
+		draw_circle(p, r * 0.55, Color(dot.lerp(col, 0.4), col.a * 1.4))
 
 
 ## A simple pointing hand that taps up and down over the target.
@@ -1684,9 +1752,37 @@ func slide_offset(i: int) -> float:
 	return bounce_offset(anims[i]["dist"], anims[i]["t"] / anims[i]["dur"])
 
 
-## True while arrow i is marked as the last mistake.
+## True while arrow i is marked as a mistake (red until it leaves).
 func is_mistake(i: int) -> bool:
-	return i == last_wrong and not state.removed[i] and not armed.has(i)
+	return mistakes.has(i) and not state.removed[i] and not armed.has(i)
+
+
+## Red arrows whose path has stayed clear for ARMED_DELAY launch by themselves.
+func _tick_mistakes(delta: float) -> void:
+	for i in mistakes.keys():
+		if state.removed[i]:
+			mistakes.erase(i)
+			_mistake_clear.erase(i)
+			continue
+		if anims.has(i) or state.is_locked(i) or armed.has(i):
+			continue
+		var clear: bool = state.blocker(i).is_empty() or (state.arrows[i]["two_way"] and state.blocker(i, true).is_empty())
+		if not clear:
+			_mistake_clear.erase(i)
+			continue
+		_mistake_clear[i] = float(_mistake_clear.get(i, 0.0)) + delta
+		queue_redraw()
+		if _mistake_clear[i] >= ARMED_DELAY:
+			_mistake_clear.erase(i)
+			_tap(i, -1, true)
+
+
+## Undo of the last mis-tap: that arrow's mark goes, other marks stay.
+func undo_mistake() -> void:
+	if last_wrong >= 0:
+		mistakes.erase(last_wrong)
+	last_wrong = -1
+	queue_redraw()
 
 
 ## Slide mode: a soft pulsing glow around an arrow that can slide, plus small

@@ -5,7 +5,8 @@ extends Node
 ##   with the game's own rules (PuzzleState);
 ## - "Why did I lose?" names a real skill;
 ## - the screens open, a lesson steps through, practice gives Bronze, the
-##   mastery check gives Gold, the daily drill pays once.
+##   mastery check gives Gold, the daily quiz pays once;
+## - Words to know opens from the hub and the legend, at the asked group.
 
 
 func check(ok: bool, what: String) -> int:
@@ -116,13 +117,30 @@ func run(main) -> int:
 		ac._check(k != 2)
 		ac._qi += 1
 		ac._next_question()
-	f += check(Save.coins() == coins + Academy.daily_coins() and not ac.daily_ready(), "daily drill pays once")
+	f += check(Save.coins() == coins + Academy.daily_coins() and not ac.daily_ready(), "daily quiz pays once")
 	ac.note_fail("L5", 0, false)
 	ac.note_fail("L5", 0, false)
 	f += check(ac.fails_for("L5") == 2, "fails are counted per level")
 	var m := Academy.merge({"daily": "2026-12-01", "skills": {"dir": {"medal": 3, "lesson": true}}},
 		{"daily": "2026-12-05", "skills": {"dir": {"medal": 1, "box": 2}, "lock": {"unlocked": true}}}, true)
 	f += check(m["daily"] == "2026-12-05" and m["skills"]["dir"]["medal"] == 3 and m["skills"]["dir"]["lesson"] and m["skills"]["lock"]["unlocked"], "cloud merge keeps the best of both")
+	# Words to know: the glossary page, its legend panel, and level gating.
+	f += check(Words.data().size() == 5 and Words.count() >= 50, "words.json has 5 groups and every word")
+	for g in Words.data():
+		for w in g["words"]:
+			f += check(w["w"] != "" and w["d"] != "" and w["icon"] != "", "word %s is complete" % w["w"])
+	Save.data["level"] = 1
+	f += check(not Words.is_open({"needs": "level:5"}) and Words.is_open({"needs": ""}), "Hard words wait for level 5")
+	ac.open(); await get_tree().process_frame
+	f += check(ac.screen.find_child("WordsButton", true, false) != null, "hub shows Words to know")
+	ac.open_words(ac.open, "Arrow types")
+	await get_tree().create_timer(0.2).timeout
+	var wl: ScrollContainer = ac.screen.find_child("Words", true, false)
+	f += check(wl != null and wl.get_child(0).get_child_count() >= 55, "Words to know page lists the words")
+	f += check(wl != null and wl.scroll_vertical > 0, "page opens at the asked group")
+	main._open_words_panel()
+	await get_tree().process_frame
+	f += check(main.overlay.visible and main.overlay.find_child("Words", true, false) != null, "? legend opens the words panel")
 	main.overlay.visible = false
 	main._show(main.home)
 	Save.data = saved

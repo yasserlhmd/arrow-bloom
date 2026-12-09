@@ -9,7 +9,7 @@ extends RefCounted
 ##      pulls its neighbours out is still one tap, so it adds 1.
 ##   2. The next clear must come within WINDOW seconds. The bar under the
 ##      counter shows the time left.
-##   3. A blocked tap ends the combo at once.
+##   3. A mis-tap ends the combo at once.
 ##   4. Nothing else ends it: tapping a locked arrow, peeking, zooming or a
 ##      hint doesn't, but the clock keeps running. Arrows that leave by
 ##      themselves (Zen) don't add to it and don't end it.
@@ -189,7 +189,7 @@ static func step(n: int) -> Dictionary:
 	return out
 
 
-## Call when a combo ends (time ran out, a blocked tap, or the board ended).
+## Call when a combo ends (time ran out, a mis-tap, or the board ended).
 static func ended(n: int) -> void:
 	if not _record or n < START:
 		return
@@ -261,7 +261,7 @@ static func rule_lines() -> Array:
 	return [
 		TranslationServer.translate("Every tap that clears an arrow adds 1. A chain arrow counts as one tap."),
 		TranslationServer.translate("Clear the next one within %s seconds. The bar under the counter shows the time left.") % _secs(),
-		TranslationServer.translate("A blocked tap ends the combo. Peeking, zooming, hints and locked arrows don't, but the clock keeps running."),
+		TranslationServer.translate("A mis-tap ends the combo. Peeking, zooming, hints and locked arrows don't, but the clock keeps running."),
 		TranslationServer.translate("3 in a row is a combo: x3 Combo, x5 Great, x8 Super, x12 Bloom."),
 		TranslationServer.translate("Coins for every clear from x3: +1, from x5: +2, from x8: +3."),
 	]
@@ -273,7 +273,7 @@ static func _secs() -> String:
 
 ## The one-line version for the ? legend.
 static func legend_text() -> String:
-	return TranslationServer.translate("Clear arrows one after another, each within %s seconds. 3 in a row is a combo and pays coins; a blocked tap ends it.") % _secs()
+	return TranslationServer.translate("Clear arrows one after another, each within %s seconds. 3 in a row is a combo and pays coins; a mis-tap ends it.") % _secs()
 
 
 # ---------------------------------------------------------------- the card

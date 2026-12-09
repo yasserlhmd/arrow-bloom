@@ -279,7 +279,7 @@ func spawn(info: Dictionary) -> Pod:
 		tips["drops"] = true
 		Save.data["tips"] = tips
 		Save.save()
-		main._toast(tr("A surprise seed! Tap it to collect it"))
+		main._toast(tr("A bloom seed! Tap it to collect it"))
 	return p
 
 
