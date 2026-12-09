@@ -10,6 +10,8 @@
  *   and tells iPhone players how to do it from Safari's Share menu.
  * - A plain HTML text box for feedback notes, so phone keyboards, paste,
  *   emoji and Arabic work the same as on any web page.
+ * - Reminders (P.reminders): the plan from game/scripts/reminders.gd, shown
+ *   by the service worker.
  * The game reads everything through JavaScriptBridge (game/scripts/tester.gd).
  */
 (function () {
@@ -100,6 +102,64 @@
       });
     }).catch(function (err) { console.warn('Offline mode unavailable', err); });
   }
+
+  // ------------------------------------------------------------ reminders
+  // game/scripts/reminders.gd plans at most one reminder a day for the next
+  // 3 days and hands the list over with R.set(json). It is kept in Cache
+  // Storage, where the service worker reads it: on Periodic Background Sync
+  // (Chrome, installed app) and, while a tab is open in the background, when
+  // this page asks it to check every minute.
+  var R = P.reminders = { plan: [], asked: '' };
+  var RCACHE = 'arrow-bloom-reminders-' + P.channel;
+  var RKEY = new URL('__reminders.json', location.href).href;
+  R.supported = function () {
+    return 'Notification' in window && 'serviceWorker' in navigator && location.protocol !== 'file:' && !!window.caches;
+  };
+  R.permission = function () { return R.supported() ? Notification.permission : 'unsupported'; };
+  function registerSync() {
+    navigator.serviceWorker.ready.then(function (r) {
+      if (!r.periodicSync || !navigator.permissions) return;
+      navigator.permissions.query({ name: 'periodic-background-sync' }).then(function (s) {
+        if (s.state === 'granted') r.periodicSync.register('reminders', { minInterval: 6 * 3600 * 1000 }).catch(function () {});
+      }).catch(function () {});
+    }).catch(function () {});
+  }
+  R.request = function () {
+    if (!R.supported()) return;
+    var ask = function () {
+      try {
+        Notification.requestPermission().then(function (p) {
+          R.asked = p;
+          if (p === 'granted') registerSync();
+        });
+      } catch (e) { R.asked = 'error'; }
+    };
+    ask();
+    // Some browsers only ask during a tap: try once more on the next tap.
+    document.addEventListener('pointerup', function again() {
+      document.removeEventListener('pointerup', again, true);
+      if (Notification.permission === 'default') ask();
+    }, true);
+  };
+  R.set = function (json) {
+    if (!R.supported()) return;
+    try { R.plan = JSON.parse(json); } catch (e) { R.plan = []; }
+    caches.open(RCACHE).then(function (c) {
+      return c.match(RKEY).then(function (old) { return old ? old.json() : {}; }).catch(function () { return {}; })
+        .then(function (st) {
+          st.plan = R.plan;
+          st.shown = st.shown || [];
+          return c.put(RKEY, new Response(JSON.stringify(st), { headers: { 'Content-Type': 'application/json' } }));
+        });
+    }).catch(function () {});
+    if (Notification.permission === 'granted') registerSync();
+  };
+  setInterval(function () {
+    if (!R.plan.length || document.visibilityState === 'visible' || !R.supported() || Notification.permission !== 'granted') return;
+    var now = Date.now() / 1000;
+    var due = R.plan.some(function (it) { return it.at <= now; });
+    if (due && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('reminders-check');
+  }, 60 * 1000);
 
   // ------------------------------------------------------------ share / copy
   P.shared = 0;    // 0 = waiting, 1 = shared or copied, -1 = failed or cancelled

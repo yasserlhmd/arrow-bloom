@@ -149,7 +149,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--reminders-test" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -231,6 +231,13 @@ func _ready() -> void:
 		var t7 = load("res://tests/drops_test.gd").new()
 		add_child(t7)
 		t7.demo(self)
+	if "--reminders-test" in args:
+		var rt = load("res://tests/reminders_test.gd").new()
+		add_child(rt)
+		(func():
+			await get_tree().process_frame
+			var nf: int = rt.run(self)
+			get_tree().quit(1 if nf > 0 else 0)).call()
 	if "--side-test" in args:
 		var t8 = load("res://tests/side_spots_test.gd").new()
 		add_child(t8)
@@ -725,6 +732,11 @@ func _board_at_stake() -> bool:
 
 ## Android back button.
 func _notification(what: int) -> void:
+	# Put away or closed: plan the next reminders from where the player is now.
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		if is_inside_tree() and Save.data.has("level"):
+			Reminders.sync(self)
+		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
 	if get_node_or_null("ReplayStudio"):
@@ -1490,6 +1502,7 @@ func _greeting() -> String:
 
 func _refresh_home() -> void:
 	Inbox.refresh(self)
+	Reminders.sync(self)
 	_refresh_inbox_button()
 	if home_avatar:
 		home_avatar.get_child(0).queue_redraw()
