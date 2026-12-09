@@ -31,6 +31,7 @@ func _home(main) -> void:
 	var saved: Dictionary = Save.data.duplicate(true)
 	Save.data["trained"] = true
 	Save.data["gift_day"] = ""
+	Save.data.erase("league")   # earlier smoke steps joined this week's league (its own chip)
 	main._show(main.home)
 	main.overlay.visible = false
 	await get_tree().process_frame

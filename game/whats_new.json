@@ -1,5 +1,22 @@
 [
  {
+  "version": "0.11.16",
+  "date": "2026-12-09",
+  "notes": [
+   "New: Weekly league. Clear a level to join a group of 30 players. The top 7 move up a league at the end of the week and the bottom 5 move down, from Bronze to Diamond.",
+   "League points come only from clearing boards: new levels, the daily puzzle, and treasures and gardens on the map. No mis-taps and no help earn bonus points. Points can't be bought.",
+   "The top places win coins. Find the league in Modes, and on Home once you have joined."
+  ],
+  "highlights": [
+   {
+    "icon": "trophy",
+    "title": "Weekly league",
+    "text": "Clear boards to climb from Bronze to Diamond. Top 7 move up every week.",
+    "go": "modes"
+   }
+  ]
+ },
+ {
   "version": "0.11.12",
   "date": "2026-12-09",
   "notes": [
