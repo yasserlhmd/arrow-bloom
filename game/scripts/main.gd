@@ -1629,7 +1629,7 @@ func _build_modes() -> void:
 	modes_list.add_theme_constant_override("separation", 16)
 	sc.add_child(modes_list)
 	var items := [
-		["flag", "Bloom Rush", "Clear 7 new levels in a row. Winners share the coins.", BloomRush.ACCENT, func(): BloomRush.open(self)],
+		["trophy", "Bloom Rush", "Clear 7 new levels in a row. Winners share the coins.", BloomRush.ACCENT, func(): BloomRush.open(self)],
 		["zen", "Zen mode", "Calm boards, no hearts, no timer.", Color("#14B8A6"), _start_zen],
 		["custom", "Free run", "Pick the size and rules, or play forever.", FreeRun.ACCENT, func(): free_run.open()],
 		["friends", "Play with friends", "Race or team up, live.", UiKit.PURPLE, open_online],
@@ -1653,7 +1653,7 @@ func _open_modes() -> void:
 	var first := not _trained()
 	for c in modes_list.get_children():
 		c.disabled = first and not c.name in ["Mode_stats"]
-	modes_list.get_node("Mode_flag").visible = BloomRush.switched_on()
+	modes_list.get_node("Mode_trophy").visible = BloomRush.switched_on()
 	_show(modes_screen)
 
 

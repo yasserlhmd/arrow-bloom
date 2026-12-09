@@ -176,10 +176,10 @@ func _live(main) -> void:
 	main._refresh_home()
 	_ok(not labels.call().contains("Bloom Rush"), "switch hides the chip")
 	main._open_modes()
-	_ok(not main.modes_list.get_node("Mode_flag").visible, "switch hides the Modes card")
+	_ok(not main.modes_list.get_node("Mode_trophy").visible, "switch hides the Modes card")
 	SettingsScreen.set_pref("events", true)
 	main._open_modes()
-	_ok(main.modes_list.get_node("Mode_flag").visible, "Modes card back")
+	_ok(main.modes_list.get_node("Mode_trophy").visible, "Modes card back")
 	main._show(main.home)
 
 

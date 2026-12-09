@@ -285,11 +285,11 @@ static func strip_entry(main) -> Dictionary:
 		return {}
 	var st := status()
 	if st == "on":
-		return {"label": TranslationServer.translate("Bloom Rush %d/%d") % [step(), STEPS], "icon": "flag", "color": ACCENT,
+		return {"label": TranslationServer.translate("Bloom Rush %d/%d") % [step(), STEPS], "icon": "trophy", "color": ACCENT,
 			"cb": func(): open(main)}
 	if won_today():
 		return {}
-	return {"label": TranslationServer.translate("Bloom Rush"), "icon": "flag", "color": ACCENT, "badge": true,
+	return {"label": TranslationServer.translate("Bloom Rush"), "icon": "trophy", "color": ACCENT, "badge": true,
 		"cb": func(): open(main)}
 
 
@@ -340,7 +340,7 @@ static func open(main) -> void:
 		buttons = [[main.tr("Join Bloom Rush") if st == "none" else main.tr("Join again"), func():
 			join()
 			Sfx.play("click")
-			open(main), ACCENT, "flag"], [main.tr("Not now"), func(): main.overlay.visible = false, null]]
+			open(main), ACCENT, "trophy"], [main.tr("Not now"), func(): main.overlay.visible = false, null]]
 	main._panel(main.tr("Bloom Rush"), body, -1, "", buttons, box)
 
 
