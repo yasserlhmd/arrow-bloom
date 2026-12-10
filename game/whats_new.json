@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.26",
+  "date": "2026-12-10",
+  "notes": [
+   "Home is tidier: each fact shows once. The level is on PLAY only, the album card shows your progress as flowers (no extra bar or count), and the line under it says what you get next."
+  ]
+ },
+ {
   "version": "0.11.25",
   "date": "2026-12-10",
   "notes": [
