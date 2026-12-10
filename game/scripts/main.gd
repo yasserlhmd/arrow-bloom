@@ -269,6 +269,13 @@ func _ready() -> void:
 			wt.shots(self, args[args.find("--welcome-shots") + 1])
 		else:
 			wt.run(self)
+	# End-to-end test (tests/e2e_test.gd); on the web, open the page with #e2e.
+	if "--e2e" in args or (OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)).begins_with("#e2e")):
+		load("res://tests/e2e_test.gd").start(self)
+	if "--unit" in args:
+		var ut = load("res://tests/unit_test.gd").new()
+		add_child(ut)
+		ut.run(self)
 	if "--garden-test" in args or "--garden-shots" in args:
 		var gt = load("res://tests/nectar_test.gd").new()
 		add_child(gt)
@@ -644,7 +651,11 @@ func _train_cleared() -> void:
 	_after_win(func():
 		Sfx.play("win")
 		_panel(tr("Training complete!"), tr("You know the rules. Mis-taps now cost a heart, and you have 3 per level."), 3, tr("+%d coins") % reward if reward > 0 else "", [
-			[tr("Play level 1"), func(): _start_level(1) if int(Save.data["level"]) <= 1 else _open_map(), UiKit.CORAL],
+			[tr("Play level 1"), func():
+				if int(Save.data["level"]) <= 1:
+					_start_level(1)
+				else:
+					_open_map(), UiKit.CORAL],
 			["Home", func(): _show(home), null],
 		]))
 
@@ -1615,6 +1626,12 @@ func _refresh_home() -> void:
 	_refresh_strip()
 
 
+## The avatar button in the home top bar (Profile calls this after a change).
+func _refresh_profile_button() -> void:
+	if home_avatar and home_avatar.get_child_count() > 0:
+		home_avatar.get_child(0).queue_redraw()
+
+
 func _process_home(delta: float) -> void:
 	# The Play button breathes so the next step is never in doubt.
 	var k := 1.0 + (0.0 if Sfx.reduced_motion else 0.02 * sin(Time.get_ticks_msec() / 260.0))
@@ -2519,8 +2536,9 @@ func _layout_play() -> void:
 		var ar: float = c.anchor_right
 		var ol: float = c.offset_left
 		var orr: float = c.offset_right
-		c.set_anchor(SIDE_LEFT, 1.0 - ar, true, false)
-		c.set_anchor(SIDE_RIGHT, 1.0 - al, true, false)
+		# Side.*: main.gd's own SIDE_LEFT / SIDE_RIGHT are column widths.
+		c.set_anchor(Side.SIDE_LEFT, 1.0 - ar, true, false)
+		c.set_anchor(Side.SIDE_RIGHT, 1.0 - al, true, false)
 		c.offset_left = -orr
 		c.offset_right = -ol
 		if c.scale != Vector2.ONE:
@@ -4748,10 +4766,14 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		v.add_child(sk)
 		_win_items.append([sk, coin_at + 0.2 * sp])
 		if not instant and not calm:
+			# Hold the pill weakly: a lambda that captures a freed node errors
+			# when it runs, even behind is_instance_valid().
+			var wsk: WeakRef = weakref(sk)
 			get_tree().create_timer(coin_at + 0.25 * sp).timeout.connect(func():
-				if is_instance_valid(sk):
+				var pill: Control = wsk.get_ref()
+				if pill:
 					Sfx.play("pop", 1.1, -6.0)
-					_pulse(sk))
+					_pulse(pill))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	v.add_child(gap)
@@ -4771,9 +4793,11 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 	# Some boards keep their bloom seed for the result card: a small shower.
 	if drops.pending_shower and mode == "level":
 		var at := 0.3 if instant else coin_at + 0.5 * sp
+		var wp: WeakRef = weakref(p)
 		get_tree().create_timer(at).timeout.connect(func():
-			if overlay.visible and is_instance_valid(p):
-				drops.result_shower(p, _win_coins if is_instance_valid(_win_coins) else null))
+			var card: Control = wp.get_ref()
+			if overlay.visible and card:
+				drops.result_shower(card, _win_coins if is_instance_valid(_win_coins) else null))
 	if instant:
 		if _win_stars:
 			_win_stars.skip()

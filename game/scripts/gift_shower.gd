@@ -42,7 +42,6 @@ static func make(host: Node, amounts: Array, from: Rect2, to: Vector2, scale_k :
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.z_index = 50
 	host.add_child(s)
-	s.set_anchors_preset(Control.PRESET_FULL_RECT)
 	s.position = Vector2.ZERO
 	s.size = host.get_viewport().get_visible_rect().size
 	var n := amounts.size()

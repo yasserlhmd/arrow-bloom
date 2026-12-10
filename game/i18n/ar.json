@@ -2030,5 +2030,8 @@
  "You finished #%d in the %s with %d points.": "أنهيت في المركز %d في %s بـ %d نقطة.",
  "You stay at the top!": "ما زلت في القمة!",
  "You stay in this league next week.": "تبقى في هذا الدوري الأسبوع القادم.",
- "You: #%d · %d points": "أنت: المركز %d · %d نقطة"
+ "You: #%d · %d points": "أنت: المركز %d · %d نقطة",
+ "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.": "على الشاشات العريضة، الإعداد «أزرار الأدوات» ← «يسار» ينقل الأدوات إلى اليسار فعلاً.",
+ "Fixed an error after finishing the training a second time.": "إصلاح خطأ بعد إنهاء التدريب للمرة الثانية.",
+ "Fixed an error when closing your profile.": "إصلاح خطأ عند إغلاق ملفك الشخصي."
 }
