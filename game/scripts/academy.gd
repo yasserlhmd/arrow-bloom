@@ -1330,4 +1330,4 @@ class AcademyOverlay extends Control:
 				var cells: Array = board.state.arrows[i]["cells"]
 				var c := _c(cells[(cells.size() - 1) / 2]) if cells.size() > 1 else _c(cells[0]) + Vector2(cs * 0.3, -cs * 0.3)
 				draw_circle(c, cs * 0.3, Color(1, 1, 1, 0.92))
-				draw_string(f, c + Vector2(-cs * 0.3, cs * 0.12), labels[i], HORIZONTAL_ALIGNMENT_CENTER, cs * 0.6, int(cs * 0.36), Color("#2B2D42"))
+				draw_string(f, c + Vector2(-cs * 0.3, cs * 0.12), labels[i], HORIZONTAL_ALIGNMENT_CENTER, cs * 0.6, maxi(1, int(cs * 0.36)), Color("#2B2D42"))

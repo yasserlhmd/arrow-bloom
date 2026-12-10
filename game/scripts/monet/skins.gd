@@ -281,10 +281,10 @@ class Preview extends Control:
 		var a := [Vector2(28, 30), Vector2(118, 30), Vector2(118, 62), Vector2(134, 62)]
 		Skins.draw_body(self, PackedVector2Array(a), col, w, skin, bg)
 		var tip := Vector2(134, 62)
-		draw_colored_polygon(PackedVector2Array([tip + Vector2(18, 0), tip + Vector2(-2, -13), tip + Vector2(-2, 13)]), col)
+		UiKit.poly(self, PackedVector2Array([tip + Vector2(18, 0), tip + Vector2(-2, -13), tip + Vector2(-2, 13)]), col)
 		Skins.draw_body(self, PackedVector2Array([Vector2(184, 70), Vector2(184, 34)]), col, w, skin, bg)
 		var t2 := Vector2(184, 24)
-		draw_colored_polygon(PackedVector2Array([t2 + Vector2(0, -12), t2 + Vector2(-12, 6), t2 + Vector2(12, 6)]), col)
+		UiKit.poly(self, PackedVector2Array([t2 + Vector2(0, -12), t2 + Vector2(-12, 6), t2 + Vector2(12, 6)]), col)
 
 
 ## Draws an arrow body with the skin's style under/over the plain line.

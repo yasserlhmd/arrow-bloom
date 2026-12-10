@@ -605,7 +605,7 @@ class Pod extends Control:
 			var o := hub if k == 0.0 else c
 			draw_line(o + d * inner, o + d * outer, col, R * 0.16, true)
 			var perp := d.orthogonal()
-			draw_colored_polygon(PackedVector2Array([o + d * (outer + R * 0.26), o + d * outer + perp * R * 0.19, o + d * outer - perp * R * 0.19]), col)
+			UiKit.poly(self, PackedVector2Array([o + d * (outer + R * 0.26), o + d * outer + perp * R * 0.19, o + d * outer - perp * R * 0.19]), col)
 		if k == 0.0:
 			draw_circle(hub, R * 0.13, Color("#FF7A3D"))
 		# Badge.
@@ -624,14 +624,14 @@ class Pod extends Control:
 				UiKit.draw_icon(self, "heart", c, br * 0.62, Color("#E5484D", fade))
 			"shard":
 				var h := br * 0.6
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h), c + Vector2(h * 0.7, 0), c + Vector2(0, h), c + Vector2(-h * 0.7, 0)]), Color(UiKit.SKY, fade))
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -h), c + Vector2(h * 0.7, 0), c]), Color(1, 1, 1, 0.35 * fade))
+				UiKit.poly(self, PackedVector2Array([c + Vector2(0, -h), c + Vector2(h * 0.7, 0), c + Vector2(0, h), c + Vector2(-h * 0.7, 0)]), Color(UiKit.SKY, fade))
+				UiKit.poly(self, PackedVector2Array([c + Vector2(0, -h), c + Vector2(h * 0.7, 0), c]), Color(1, 1, 1, 0.35 * fade))
 			"gamble":
 				UiKit.draw_icon(self, "coin", c + Vector2(-br * 0.18, -br * 0.1), br * 0.5, Color.WHITE)
 				for q in [Vector2(0.28, 0.42), Vector2(0.5, 0.36), Vector2(0.4, 0.22)]:
 					draw_circle(c + q * br, br * 0.2, Color("#9AA3B2", fade))
 			"mystery":
-				draw_string(font, c + Vector2(-br, br * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, int(br * 1.15), Color(Drops.MYSTERY, fade))
+				draw_string(font, c + Vector2(-br, br * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, maxi(1, int(br * 1.15)), Color(Drops.MYSTERY, fade))
 			"sponsor":
 				var sp: Dictionary = info["sponsor"]
 				var logo = sp.get("logo", null)
@@ -640,7 +640,7 @@ class Pod extends Control:
 					draw_texture_rect(logo, Rect2(c - Vector2(s, s) / 2.0, Vector2(s, s)), false, Color(1, 1, 1, fade))
 				else:
 					var initials := str(sp.get("short", str(sp.get("name", "?")).substr(0, 2)))
-					draw_string(font, c + Vector2(-br, br * 0.3), initials, HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, int(br * 0.8), Color(rc, fade))
+					draw_string(font, c + Vector2(-br, br * 0.3), initials, HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, maxi(1, int(br * 0.8)), Color(rc, fade))
 				# Always labelled.
 				var tag := TranslationServer.translate("Sponsored")
 				var fs := 15

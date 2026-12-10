@@ -68,6 +68,10 @@ jobs:
           timeout 600 godot --headless --path game -- --settings-test | tee settings.log
           grep -q "SETTINGS steps=[0-9]* failures=0" settings.log
           ! grep -q "SCRIPT ERROR" settings.log
+      - name: GDScript unit tests (rules, codes, replays, save, themes, languages)
+        run: |
+          timeout 300 godot --headless --path game -- --unit | tee unit.log
+          grep -q "UNIT checks=.* failures=0" unit.log
       - name: Friend-testing features (feedback, what's new)
         run: |
           timeout 300 godot --headless --path game -- --tester-test | tee tester.log
@@ -84,6 +88,40 @@ jobs:
         run: python3 server/tests/test_feedback.py
       - name: Purchases and Delete my data server module (Lua, mock Nakama)
         run: python3 server/tests/test_iap.py
+
+  # Taps every button on every screen through the viewport, plays every mode
+  # to its result card, and checks Settings, themes, languages and sizes.
+  e2e:
+    name: End-to-end (${{ matrix.name }})
+    if: ${{ !inputs.promote }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: phone, English, light
+            args: --e2e-only settings,explore,modes,sizes --e2e-depth 3
+          - name: open foldable, Arabic
+            args: --e2e-lang ar --e2e-size 2208x1840 --e2e-only settings,explore,modes
+          - name: TV, dark
+            args: --e2e-theme dark --e2e-size 1920x1080 --e2e-only explore,modes
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build GDExtension (Linux)
+        run: |
+          cargo build -p arrow_gdext --release
+          cp target/release/libarrow_gdext.so game/bin/
+      - name: Install Godot
+        run: |
+          curl -sSL -o godot.zip "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+      - name: End-to-end run
+        run: |
+          godot --headless --path game --import || true
+          timeout 1500 godot --headless --path game -- --e2e ${{ matrix.args }} 2>&1 | tee e2e.log | grep -E "^E2E|^  "
+          grep -q "E2E failures=0" e2e.log
 
   # Slim Godot web engine (2D only, unused modules off): about 27.7 MB instead
   # of 39.5 MB (7.2 MB instead of 9.9 MB gzipped). Built from source once per
@@ -173,6 +211,58 @@ jobs:
         with:
           name: web-build
           path: build/web
+      - name: Export a test copy (keeps res://tests for the in-browser end-to-end run)
+        run: |
+          sed -i '0,/^exclude_filter=.*tests\/\*, /s/tests\/\*, //' game/export_presets.cfg
+          mkdir -p build/web-test
+          godot --headless --path game --export-release "Web" ../build/web-test/index.html
+          cp target/wasm32-unknown-unknown/release/arrow_web.wasm build/web-test/arrow_core.wasm
+          python3 tools/split_wasm.py build/web-test
+          python3 tools/pwa/prepare.py build/web-test "${GITHUB_SHA::7}"
+          git checkout game/export_presets.cfg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-test-build
+          path: build/web-test
+          retention-days: 3
+
+  # The exported web build in headless Chromium: boots, draws, sound turns on
+  # after the first tap, works offline, and the end-to-end test passes inside
+  # the browser through the wasm puzzle core.
+  web-smoke:
+    name: Web smoke test (headless browser)
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/web_smoke
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: build/web
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-test-build
+          path: build/web-test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright and Chromium
+        run: |
+          cd tools/web_smoke
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+      - name: Smoke test
+        run: |
+          cd tools/web_smoke
+          timeout 1500 node smoke.cjs ../../build/web ../../web-smoke ../../build/web-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-smoke-screens
+          path: web-smoke
 
   # One Pages site, two builds:
   #   /arrow-bloom/       stable: changes only when someone runs this workflow
@@ -182,8 +272,8 @@ jobs:
   # the other channel can be put back without rebuilding old code.
   deploy-pages:
     name: Publish to GitHub Pages (stable + beta)
-    needs: web
-    if: ${{ always() && github.ref == 'refs/heads/main' && !github.event.repository.private && (needs.web.result == 'success' || inputs.promote) }}
+    needs: [web, web-smoke]
+    if: ${{ always() && github.ref == 'refs/heads/main' && !github.event.repository.private && ((needs.web.result == 'success' && needs.web-smoke.result == 'success') || inputs.promote) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -325,6 +415,52 @@ jobs:
         with:
           name: arrow-bloom-apk
           path: build/android/arrow-bloom.apk
+      # Google Play takes a signed AAB. It is signed with the upload key from
+      # three repo secrets (Settings > Secrets and variables > Actions):
+      #   ANDROID_UPLOAD_KEYSTORE_BASE64  the .jks file, base64
+      #   ANDROID_UPLOAD_KEY_ALIAS        the key alias (e.g. upload)
+      #   ANDROID_UPLOAD_KEY_PASSWORD     store and key password
+      # Without them this step only says so; the debug APK above still builds.
+      # versionCode = major*1000000 + minor*1000 + patch from config/version,
+      # so every release has a higher code than the one before.
+      - name: Release AAB for Google Play (signed with the upload key)
+        env:
+          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          KS_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KS_PASS: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::notice::No upload key secrets yet, so no Play AAB. See the comment above this step."
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > $HOME/upload.jks
+          V=$(sed -n 's/^config\/version="\(.*\)"/\1/p' game/project.godot)
+          IFS=. read MA MI PA <<< "$V"
+          CODE=$((MA * 1000000 + MI * 1000 + PA))
+          echo "version $V -> versionCode $CODE"
+          python3 - "$CODE" "$V" <<'PY'
+          import re, sys
+          p = "game/export_presets.cfg"
+          s = open(p).read()
+          head, sep, rest = s.partition('name="Android"')
+          opt = rest.index("options]") + len("options]")
+          add = '\nversion/code=%s\nversion/name="%s"\ngradle_build/export_format=1' % (sys.argv[1], sys.argv[2])
+          rest = re.sub(r'\n(version/code|version/name|gradle_build/export_format)=[^\n]*', '', rest)
+          rest = rest[:opt] + add + rest[opt:]
+          open(p, "w").write(head + sep + rest)
+          PY
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/upload.jks
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KS_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KS_PASS"
+          timeout 1500 godot --headless --path game --export-release "Android" ../build/android/arrow-bloom.aab > export-aab.log 2>&1 || { tail -60 export-aab.log; exit 1; }
+          rm -f $HOME/upload.jks
+          ls -la build/android/arrow-bloom.aab
+          jarsigner -verify build/android/arrow-bloom.aab | tail -1
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('build/android/arrow-bloom.aab') != '' }}
+        with:
+          name: arrow-bloom-play-aab
+          path: build/android/arrow-bloom.aab
       - name: Update the "dev-build" pre-release (easy phone download)
         if: github.ref == 'refs/heads/main'
         env:

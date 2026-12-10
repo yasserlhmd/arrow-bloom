@@ -413,7 +413,7 @@ class Badge extends Control:
 			col = Color(col, 0.35)
 		var pts := PackedVector2Array([c + Vector2(-r * 0.8, -r * 0.85), c + Vector2(r * 0.8, -r * 0.85),
 			c + Vector2(r * 0.8, r * 0.05), c + Vector2(0, r * 0.95), c + Vector2(-r * 0.8, r * 0.05)])
-		draw_colored_polygon(pts, col)
+		UiKit.poly(self, pts, col)
 		var edge := pts.duplicate()
 		edge.append(pts[0])
 		draw_polyline(edge, Color(1, 1, 1, 0.5 if not dim else 0.2), maxf(2.0, r * 0.06), true)

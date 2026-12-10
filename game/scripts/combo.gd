@@ -360,14 +360,14 @@ class Badge extends Control:
 		if medal:
 			# Ribbon tails behind the disc.
 			var rc := col if on else Color(0.6, 0.62, 0.66, 0.5)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.6, 0), c + Vector2(-r * 0.15, 0), c + Vector2(-r * 0.3, r * 1.2), c + Vector2(-r * 0.55, r * 1.05)]), rc.darkened(0.2))
-			draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.15, 0), c + Vector2(r * 0.6, 0), c + Vector2(r * 0.55, r * 1.05), c + Vector2(r * 0.3, r * 1.2)]), rc.darkened(0.2))
+			UiKit.poly(self, PackedVector2Array([c + Vector2(-r * 0.6, 0), c + Vector2(-r * 0.15, 0), c + Vector2(-r * 0.3, r * 1.2), c + Vector2(-r * 0.55, r * 1.05)]), rc.darkened(0.2))
+			UiKit.poly(self, PackedVector2Array([c + Vector2(r * 0.15, 0), c + Vector2(r * 0.6, 0), c + Vector2(r * 0.55, r * 1.05), c + Vector2(r * 0.3, r * 1.2)]), rc.darkened(0.2))
 		if on:
 			draw_circle(c, r, col)
 			draw_circle(c, r * 0.82, col.lightened(0.15))
 		else:
 			draw_arc(c, r, 0, TAU, 48, Color(0.6, 0.62, 0.66), 3.0, true)
-		var fs := int(r * 0.7)
+		var fs := maxi(1, int(r * 0.7))
 		var tc := Color.WHITE if on else Color(0.6, 0.62, 0.66)
 		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		draw_string(font, c + Vector2(-ts.x / 2, fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)

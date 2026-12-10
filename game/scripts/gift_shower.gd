@@ -42,7 +42,6 @@ static func make(host: Node, amounts: Array, from: Rect2, to: Vector2, scale_k :
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.z_index = 50
 	host.add_child(s)
-	s.set_anchors_preset(Control.PRESET_FULL_RECT)
 	s.position = Vector2.ZERO
 	s.size = host.get_viewport().get_visible_rect().size
 	var n := amounts.size()
@@ -198,7 +197,7 @@ class Chute extends Control:
 			var x := r - i * (2.0 * r / 4.0)
 			dome.append(cc + Vector2(x - r / 4.0, r * 0.06 * (1.0 - 2.0 * (i % 2))))
 		dome.append(cc + Vector2(-r, 0))
-		draw_colored_polygon(dome, color)
+		UiKit.poly(self, dome, color)
 		for i: int in [1, 3]:
 			var a0: float = PI + PI * i / 5.0
 			var a1: float = PI + PI * (i + 1) / 5.0
@@ -206,7 +205,7 @@ class Chute extends Control:
 			for j in 7:
 				var a := lerpf(a0, a1, j / 6.0)
 				st.append(cc + Vector2(cos(a) * r, sin(a) * r * 0.8))
-			draw_colored_polygon(st, Color(1, 1, 1, 0.28))
+			UiKit.poly(self, st, Color(1, 1, 1, 0.28))
 		# Lines down to the badge.
 		var b := Vector2(W / 2, H * 0.74)
 		var br := 21.0

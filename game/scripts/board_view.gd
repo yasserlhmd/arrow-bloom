@@ -1851,7 +1851,7 @@ func _draw_head(at: Vector2, d: Vector2, col: Color, scale: float) -> void:
 	var perp := Vector2(-d.y, d.x)
 	var tip := at + d * cell * 0.36 * scale
 	var base := at - d * cell * 0.06
-	draw_colored_polygon(PackedVector2Array([tip, base + perp * cell * 0.3 * scale, base - perp * cell * 0.3 * scale]), col)
+	UiKit.poly(self, PackedVector2Array([tip, base + perp * cell * 0.3 * scale, base - perp * cell * 0.3 * scale]), col)
 
 
 func _draw_lock(at: Vector2, col: Color, open: bool) -> void:

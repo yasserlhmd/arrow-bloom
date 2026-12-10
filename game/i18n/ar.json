@@ -1990,11 +1990,11 @@
  "You won today's Bloom Rush with %d winners: +%d coins. A new race opens tomorrow.": "فزت في سباق الزهرة اليوم مع %d فائزين: +%d عملة. يبدأ سباق جديد غدًا.",
  "You were out at %d of %d. A new race starts the moment you join.": "خرجت عند %d من %d. يبدأ سباق جديد لحظة انضمامك.",
  "Time ran out at %d of %d.": "انتهى الوقت عند %d من %d.",
- "Clear your next %d new levels in a row within 24 hours, without running out of hearts. %d rivals race too. Everyone who makes it shares %d coins.": "اجتز مستوياتك الجديدة الـ %d التالية متتاليةً خلال 24 ساعة دون أن تنفد قلوبك. يتسابق معك %d منافسًا. كل من ينجح يتقاسم %d عملة.",
+ "Clear your next %d new levels in a row within 24 hours, without running out of hearts. %d computer players race too. Everyone who makes it shares %d coins.": "اجتز مستوياتك الجديدة الـ %d التالية متتاليةً خلال 24 ساعة دون أن تنفد قلوبك. يتسابق معك %d لاعبًا يلعبهم الكمبيوتر. كل من ينجح يتقاسم %d عملة.",
  "Join Bloom Rush": "انضم إلى سباق الزهرة",
  "Join again": "انضم مجددًا",
  "Bloom Rush share": "حصتك من سباق الزهرة",
- "A daily race: clear 7 new levels in a row against 99 rivals. Winners share a coin pot.": "سباق يومي: اجتز 7 مستويات جديدة متتالية أمام 99 منافسًا. يتقاسم الفائزون جائزة من العملات.",
+ "A daily race: clear 7 new levels in a row against 99 computer players. Winners share a coin pot.": "سباق يومي: اجتز 7 مستويات جديدة متتالية أمام 99 لاعبًا يلعبهم الكمبيوتر. يتقاسم الفائزون جائزة من العملات.",
  "Clear 7 new levels in a row. Winners share the coins.": "اجتز 7 مستويات جديدة متتالية. يتقاسم الفائزون العملات.",
  "A daily race. Clear your next 7 new levels in a row in 24 hours without running out of hearts. Winners share a coin pot.": "سباق يومي. اجتز مستوياتك الجديدة الـ 7 التالية متتاليةً خلال 24 ساعة دون أن تنفد قلوبك. يتقاسم الفائزون جائزة من العملات.",
  "New daily race: Bloom Rush. Clear your next 7 new levels in a row, within 24 hours, without running out of hearts. 99 rivals race too, and everyone who makes it shares a pot of 2,000 coins.": "سباق يومي جديد: سباق الزهرة. اجتز مستوياتك الجديدة الـ 7 التالية متتاليةً خلال 24 ساعة دون أن تنفد قلوبك. يتسابق معك 99 منافسًا، وكل من ينجح يتقاسم جائزة قدرها 2,000 عملة.",
@@ -2030,5 +2030,13 @@
  "You finished #%d in the %s with %d points.": "أنهيت في المركز %d في %s بـ %d نقطة.",
  "You stay at the top!": "ما زلت في القمة!",
  "You stay in this league next week.": "تبقى في هذا الدوري الأسبوع القادم.",
- "You: #%d · %d points": "أنت: المركز %d · %d نقطة"
+ "You: #%d · %d points": "أنت: المركز %d · %d نقطة",
+ "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.": "على الشاشات العريضة، الإعداد «أزرار الأدوات» ← «يسار» ينقل الأدوات إلى اليسار فعلاً.",
+ "Fixed an error after finishing the training a second time.": "إصلاح خطأ بعد إنهاء التدريب للمرة الثانية.",
+ "Fixed an error when closing your profile.": "إصلاح خطأ عند إغلاق ملفك الشخصي.",
+ "The other racers are computer players until online races open.": "المتسابقون الآخرون يلعبهم الكمبيوتر حتى تُفتح السباقات عبر الإنترنت.",
+ "We expect about %d%% of players to pass this level": "نتوقع أن يجتاز نحو %d%% من اللاعبين هذا المستوى",
+ "Bloom Rush now says clearly that the other racers are computer players until online races open.": "سباق الزهرة يقول الآن بوضوح إن المتسابقين الآخرين يلعبهم الكمبيوتر حتى تُفتح السباقات عبر الإنترنت.",
+ "The pass rate at the start of a level is now shown as our estimate until real player numbers arrive.": "نسبة الاجتياز في بداية المستوى تظهر الآن كتقدير منا حتى تصل أرقام اللاعبين الحقيقية.",
+ "Online play always shows the game's funny auto name for players under 13.": "اللعب عبر الإنترنت يُظهر دائمًا الاسم التلقائي لمن هم دون 13 عامًا."
 }

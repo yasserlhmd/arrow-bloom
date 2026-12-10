@@ -8,6 +8,8 @@ var dir := ""
 
 func _snap(main, name: String, wait := 0.8) -> void:
 	await get_tree().create_timer(wait).timeout
+	_hide_chips(main)
+	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	main.get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
 	print("shot ", name)
@@ -29,6 +31,7 @@ func _play_some(main, frac: float) -> void:
 
 func run(main, out: String) -> void:
 	dir = out
+	OS.low_processor_usage_mode = false   # static screens must still draw a frame
 	DirAccess.make_dir_recursive_absolute(dir)
 	await get_tree().process_frame
 	Save.data["level"] = 58
@@ -38,12 +41,18 @@ func run(main, out: String) -> void:
 		Save.data["stars"][str(n)] = 3 if n % 4 else 2
 	for shp in ["heart", "house", "fish", "tree", "cat", "diamond", "mushroom", "star", "cup", "rocket", "flower", "umbrella", "crown", "anchor"]:
 		Save.data["pictures"][shp] = true
+	# A returning player's calm Home: no What's new, welcome card or tips.
+	Save.data["news_seen"] = main.tester.version()
+	Save.data["welcome_day"] = Time.get_date_string_from_system()
+	Save.data["trained"] = true
+	main.overlay.visible = false
 	main._show(main.home)
+	main.overlay.visible = false
 	await _snap(main, "1-home")
-	main._start_level(40)
-	_play_some(main, 0.55)
+	main._start_level(56)        # butterfly picture board
+	_play_some(main, 0.85)
 	await _snap(main, "2-picture-board", 2.6)
-	main._start_level(47)
+	main._start_level(45)        # a Hard level
 	_play_some(main, 0.2)
 	await _snap(main, "3-hard-board", 2.6)
 	main._open_map()
@@ -58,6 +67,14 @@ func run(main, out: String) -> void:
 		f.close()
 	await _review(main)
 	print("SHOTS done ", dir)
+
+
+## The pass-rate pill and first-time tips are for a first look, not the store.
+func _hide_chips(main) -> void:
+	for c in main.find_children("*", "", true, false):
+		if c is PassRateChip:
+			c.queue_free()
+	main.guide.clear()
 
 
 ## Extra shots of the round 8 screens for review.

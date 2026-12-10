@@ -56,6 +56,10 @@ static func clear_cache() -> void:
 static func message(s: Dictionary) -> String:
 	if s.is_empty():
 		return ""
+	# Until the server counts real players, the number is our estimate from
+	# the tuning bot, and the line says so.
+	if str(s.get("source", "")) != "server":
+		return TranslationServer.translate("We expect about %d%% of players to pass this level") % int(s["rate"])
 	return TranslationServer.translate("%d%% of players passed this level") % int(s["rate"])
 
 
@@ -64,7 +68,7 @@ class Provider extends RefCounted:
 		return {}
 
 
-## Made-up but believable: easy early boards ~95%, long late boards lower,
+## Our estimate (shown as one): easy early boards ~95%, long late boards lower,
 ## Hard about 30% lower, Super hard about half. A small per-level wobble so
 ## neighbours don't all read the same.
 class DummyProvider extends Provider:

@@ -269,6 +269,13 @@ func _ready() -> void:
 			wt.shots(self, args[args.find("--welcome-shots") + 1])
 		else:
 			wt.run(self)
+	# End-to-end test (tests/e2e_test.gd); on the web, open the page with #e2e.
+	if "--e2e" in args or (OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)).begins_with("#e2e")):
+		load("res://tests/e2e_test.gd").start(self)
+	if "--unit" in args:
+		var ut = load("res://tests/unit_test.gd").new()
+		add_child(ut)
+		ut.run(self)
 	if "--garden-test" in args or "--garden-shots" in args:
 		var gt = load("res://tests/nectar_test.gd").new()
 		add_child(gt)
@@ -644,7 +651,11 @@ func _train_cleared() -> void:
 	_after_win(func():
 		Sfx.play("win")
 		_panel(tr("Training complete!"), tr("You know the rules. Mis-taps now cost a heart, and you have 3 per level."), 3, tr("+%d coins") % reward if reward > 0 else "", [
-			[tr("Play level 1"), func(): _start_level(1) if int(Save.data["level"]) <= 1 else _open_map(), UiKit.CORAL],
+			[tr("Play level 1"), func():
+				if int(Save.data["level"]) <= 1:
+					_start_level(1)
+				else:
+					_open_map(), UiKit.CORAL],
 			["Home", func(): _show(home), null],
 		]))
 
@@ -965,7 +976,7 @@ class SplashArt extends Control:
 		if not font:
 			return
 		# Name: letters drop in one by one.
-		var fs := int(_w() * 0.095)
+		var fs := maxi(1, int(_w() * 0.095))
 		var base_y := c.y + r * 1.55
 		var total := font.get_string_size(TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := (size.x - total) / 2
@@ -978,7 +989,7 @@ class SplashArt extends Control:
 				draw_string(font, Vector2(x, base_y - (1.0 - e) * 70.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(INK, u))
 			x += w
 		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
-		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, int(_w() * 0.042), Color(CORAL, ta))
+		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, maxi(1, int(_w() * 0.042)), Color(CORAL, ta))
 		if full:
 			return
 		var low_y := minf(size.y - _w() * 0.12, base_y + fs * 2.6)
@@ -986,7 +997,7 @@ class SplashArt extends Control:
 			# Gently pulsing prompt, fading in.
 			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 380.0)
 			var fin := clampf((kk - END) / 0.4, 0.0, 1.0) if kk < END + 0.4 else 1.0
-			_centered(tr("Tap anywhere to start"), low_y, int(_w() * 0.05), Color(INK, pulse * fin))
+			_centered(tr("Tap anywhere to start"), low_y, maxi(1, int(_w() * 0.05)), Color(INK, pulse * fin))
 		else:
 			# Loading bar: the slower of the show and the loading.
 			var p := minf(clampf(kk / END, 0.0, 1.0), maxf(Sfx.load_progress(), kk / (END + WAIT_MAX)))
@@ -1613,6 +1624,12 @@ func _refresh_home() -> void:
 	home_academy[0].disabled = first
 	home_avatar.get_child(0).queue_redraw()
 	_refresh_strip()
+
+
+## The avatar button in the home top bar (Profile calls this after a change).
+func _refresh_profile_button() -> void:
+	if home_avatar and home_avatar.get_child_count() > 0:
+		home_avatar.get_child(0).queue_redraw()
 
 
 func _process_home(delta: float) -> void:
@@ -2519,8 +2536,9 @@ func _layout_play() -> void:
 		var ar: float = c.anchor_right
 		var ol: float = c.offset_left
 		var orr: float = c.offset_right
-		c.set_anchor(SIDE_LEFT, 1.0 - ar, true, false)
-		c.set_anchor(SIDE_RIGHT, 1.0 - al, true, false)
+		# Side.*: main.gd's own SIDE_LEFT / SIDE_RIGHT are column widths.
+		c.set_anchor(Side.SIDE_LEFT, 1.0 - ar, true, false)
+		c.set_anchor(Side.SIDE_RIGHT, 1.0 - al, true, false)
 		c.offset_left = -orr
 		c.offset_right = -ol
 		if c.scale != Vector2.ONE:
@@ -4748,10 +4766,14 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		v.add_child(sk)
 		_win_items.append([sk, coin_at + 0.2 * sp])
 		if not instant and not calm:
+			# Hold the pill weakly: a lambda that captures a freed node errors
+			# when it runs, even behind is_instance_valid().
+			var wsk: WeakRef = weakref(sk)
 			get_tree().create_timer(coin_at + 0.25 * sp).timeout.connect(func():
-				if is_instance_valid(sk):
+				var pill: Control = wsk.get_ref()
+				if pill:
 					Sfx.play("pop", 1.1, -6.0)
-					_pulse(sk))
+					_pulse(pill))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	v.add_child(gap)
@@ -4771,9 +4793,11 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 	# Some boards keep their bloom seed for the result card: a small shower.
 	if drops.pending_shower and mode == "level":
 		var at := 0.3 if instant else coin_at + 0.5 * sp
+		var wp: WeakRef = weakref(p)
 		get_tree().create_timer(at).timeout.connect(func():
-			if overlay.visible and is_instance_valid(p):
-				drops.result_shower(p, _win_coins if is_instance_valid(_win_coins) else null))
+			var card: Control = wp.get_ref()
+			if overlay.visible and card:
+				drops.result_shower(card, _win_coins if is_instance_valid(_win_coins) else null))
 	if instant:
 		if _win_stars:
 			_win_stars.skip()
@@ -4990,7 +5014,7 @@ class HeartsView extends Control:
 			var col := Color("#E5484D") if full else Color(0.6, 0.6, 0.65, 0.35)
 			draw_circle(c + Vector2(-r * 0.5, -r * 0.2), r * 0.58, col)
 			draw_circle(c + Vector2(r * 0.5, -r * 0.2), r * 0.58, col)
-			draw_colored_polygon(PackedVector2Array([
+			UiKit.poly(self, PackedVector2Array([
 				c + Vector2(-r * 1.06, -r * 0.05), c + Vector2(r * 1.06, -r * 0.05), c + Vector2(0, r * 1.0)
 			]), col)
 			if i == lost and lost_t < 1.0:
@@ -5001,7 +5025,7 @@ class HeartsView extends Control:
 				var hc := Color("#E5484D", 1.0 - u)
 				draw_circle(cc + Vector2(-rr * 0.5, -rr * 0.2), rr * 0.58, hc)
 				draw_circle(cc + Vector2(rr * 0.5, -rr * 0.2), rr * 0.58, hc)
-				draw_colored_polygon(PackedVector2Array([
+				UiKit.poly(self, PackedVector2Array([
 					cc + Vector2(-rr * 1.06, -rr * 0.05), cc + Vector2(rr * 1.06, -rr * 0.05), cc + Vector2(0, rr * 1.0)
 				]), hc)
 
@@ -5051,7 +5075,7 @@ class StarsView extends Control:
 			var slot := i if not is_layout_rtl() else 2 - i
 			var c := Vector2(size.x / 2 + (slot - 1) * gap, size.y / 2 + (6.0 if i != 1 else -4.0))
 			var r := radius * (1.12 if i == 1 else 1.0)
-			draw_colored_polygon(_star(c, r), Color(0.6, 0.6, 0.65, 0.28))
+			UiKit.poly(self, _star(c, r), Color(0.6, 0.6, 0.65, 0.28))
 			if i >= stars:
 				continue
 			var k := clampf((t - FIRST - i * GAP) / LAND, 0.0, 1.0)
@@ -5061,7 +5085,7 @@ class StarsView extends Control:
 			if calm:
 				var cc := gold
 				cc.a = k
-				draw_colored_polygon(_star(c, r), cc)
+				UiKit.poly(self, _star(c, r), cc)
 				continue
 			# Drops in from above, a little big, and settles with a soft overshoot.
 			var e := 1.0 + 2.2 * pow(k - 1.0, 3.0) + 1.2 * pow(k - 1.0, 2.0)
@@ -5080,7 +5104,7 @@ class StarsView extends Control:
 						var p0 := c + d * r * (1.1 + u * 0.9)
 						draw_line(p0, p0 + d * r * 0.3 * (1.0 - u), Color(gold, 1.0 - u), 3.0, true)
 			var col := gold.lerp(Color.WHITE, 0.45 * (1.0 - k))
-			draw_colored_polygon(_star(pos, r * sc), col)
+			UiKit.poly(self, _star(pos, r * sc), col)
 
 
 class PictureCard extends Control:
