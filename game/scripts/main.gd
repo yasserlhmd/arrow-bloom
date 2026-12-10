@@ -4413,7 +4413,7 @@ func _show_lose() -> void:
 	# or the level is lost and starts over.
 	if not peak and can_undo and (undos_used == 0 or Save.coins() + earned >= UNDO_PRICE):
 		buttons.append([_undo_label() + tr(": take back that tap"), _undo, Color("#F59E0B")])
-	if not lose_ad_used:
+	if not lose_ad_used and Ads.rewarded_available():
 		buttons.append([tr("Watch ad: +1 heart"), func():
 			lose_ad_used = true
 			_fake_ad(func(): _revive()), Color("#22A06B")])

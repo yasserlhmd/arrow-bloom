@@ -457,15 +457,22 @@ static func open_coins(main) -> void:
 			Sfx.play("coin")
 			main._refresh_coin_pills()
 			open_coins(main)), 120)
-	a[2].text = TranslationServer.translate("Watch a short video")
+	if Ads.provider == "none":
+		a[2].text = TranslationServer.translate("Videos work in the Android app for now.")
+		a[0].disabled = true
+	elif not Ads.rewarded_available():
+		a[2].text = TranslationServer.translate("Tomorrow")
+		a[0].disabled = true
+	else:
+		a[2].text = TranslationServer.translate("Watch a short video")
 	free.add_child(a[0])
 
-	v.add_child(_section(main, "Coin packs (test build: nothing is charged)"))
+	v.add_child(_section(main, "Coin packs (test build: nothing is charged)" if Store.provider == "stub" else "Coin packs"))
 	var packs := HBoxContainer.new()
 	packs.add_theme_constant_override("separation", 14)
 	v.add_child(packs)
-	for p in [[500, "$0.99", ""], [1500, "$2.99", "Most popular"], [4000, "$6.99", "Best value"]]:
-		packs.add_child(_pack(main, int(p[0]), str(p[1]), str(p[2])))
+	for p in [["coins_s", ""], ["coins_m", "Most popular"], ["coins_l", "Best value"]]:
+		packs.add_child(_pack(main, str(p[0]), str(p[1])))
 
 	var log: Array = Save.data.get("coin_log", [])
 	if not log.is_empty():
@@ -520,7 +527,11 @@ static func _section(main, text: String) -> Label:
 	return l
 
 
-static func _pack(main, coins: int, price: String, tag: String) -> Control:
+## One coin pack. Buying goes through the Store plug (Play in the app, test
+## tokens in debug builds; the web says purchases work in the app).
+static func _pack(main, pid: String, tag: String) -> Control:
+	var coins := int(Balance.product(pid).get("grants", {}).get("coins", 0))
+	var price: String = Balance.price_text(pid)
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb := StyleBoxFlat.new()
@@ -540,14 +551,9 @@ static func _pack(main, coins: int, price: String, tag: String) -> Control:
 	var n: Label = main._label(str(coins), 30)
 	v.add_child(n)
 	var b: Button = main._button(price, func():
-		Save.next_reason = "purchase"
-		Save.add_coins(coins)
-		Analytics.track("purchase_stub", {"item": "coins_%d" % coins})
-		Sfx.play("coin")
-		Sfx.buzz(14, 0.4)
-		main._toast(TranslationServer.translate("+%d test coins") % coins)
-		main._refresh_coin_pills()
-		open_coins(main), 24)
+		main._buy_product(pid, func():
+			main._refresh_coin_pills()
+			open_coins(main)), 24)
 	main._accent_button(b, UiKit.GREEN)
 	b.custom_minimum_size.y = 64
 	v.add_child(b)

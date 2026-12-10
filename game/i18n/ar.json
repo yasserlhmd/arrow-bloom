@@ -2048,5 +2048,6 @@
  "%d coins for a short video.": "%d عملة مقابل فيديو قصير.",
  "Videos work in the Android app for now.": "الفيديوهات متاحة في تطبيق أندرويد حاليًا.",
  "Real ads and purchases are wired in for the Android app. Until the store accounts are live, the Android build shows Google's test ads, and the web version says videos and purchases work in the Android app.": "الإعلانات والمشتريات الحقيقية صارت جاهزة في تطبيق أندرويد. حتى تُفعَّل حسابات المتجر، يعرض تطبيق أندرويد إعلانات تجريبية من Google، وتقول نسخة الويب إن الفيديوهات والمشتريات متاحة في تطبيق أندرويد.",
- "Prices in the shop show in your own currency once the store is live.": "تظهر الأسعار في المتجر بعملتك بعد تفعيل المتجر."
+ "Prices in the shop show in your own currency once the store is live.": "تظهر الأسعار في المتجر بعملتك بعد تفعيل المتجر.",
+ "Coin packs": "حزم العملات"
 }
