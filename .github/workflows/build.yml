@@ -415,6 +415,52 @@ jobs:
         with:
           name: arrow-bloom-apk
           path: build/android/arrow-bloom.apk
+      # Google Play takes a signed AAB. It is signed with the upload key from
+      # three repo secrets (Settings > Secrets and variables > Actions):
+      #   ANDROID_UPLOAD_KEYSTORE_BASE64  the .jks file, base64
+      #   ANDROID_UPLOAD_KEY_ALIAS        the key alias (e.g. upload)
+      #   ANDROID_UPLOAD_KEY_PASSWORD     store and key password
+      # Without them this step only says so; the debug APK above still builds.
+      # versionCode = major*1000000 + minor*1000 + patch from config/version,
+      # so every release has a higher code than the one before.
+      - name: Release AAB for Google Play (signed with the upload key)
+        env:
+          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          KS_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KS_PASS: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::notice::No upload key secrets yet, so no Play AAB. See the comment above this step."
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > $HOME/upload.jks
+          V=$(sed -n 's/^config\/version="\(.*\)"/\1/p' game/project.godot)
+          IFS=. read MA MI PA <<< "$V"
+          CODE=$((MA * 1000000 + MI * 1000 + PA))
+          echo "version $V -> versionCode $CODE"
+          python3 - "$CODE" "$V" <<'PY'
+          import re, sys
+          p = "game/export_presets.cfg"
+          s = open(p).read()
+          head, sep, rest = s.partition('name="Android"')
+          opt = rest.index("options]") + len("options]")
+          add = '\nversion/code=%s\nversion/name="%s"\ngradle_build/export_format=1' % (sys.argv[1], sys.argv[2])
+          rest = re.sub(r'\n(version/code|version/name|gradle_build/export_format)=[^\n]*', '', rest)
+          rest = rest[:opt] + add + rest[opt:]
+          open(p, "w").write(head + sep + rest)
+          PY
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/upload.jks
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KS_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KS_PASS"
+          timeout 1500 godot --headless --path game --export-release "Android" ../build/android/arrow-bloom.aab > export-aab.log 2>&1 || { tail -60 export-aab.log; exit 1; }
+          rm -f $HOME/upload.jks
+          ls -la build/android/arrow-bloom.aab
+          jarsigner -verify build/android/arrow-bloom.aab | tail -1
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('build/android/arrow-bloom.aab') != '' }}
+        with:
+          name: arrow-bloom-play-aab
+          path: build/android/arrow-bloom.aab
       - name: Update the "dev-build" pre-release (easy phone download)
         if: github.ref == 'refs/heads/main'
         env:

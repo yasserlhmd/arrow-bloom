@@ -69,7 +69,13 @@ func my_id() -> String:
 	return id
 
 
+## The name other players see. Online play goes through a public relay, so a
+## child (by the age answer in Settings) always shows the game's funny auto
+## name there, never a typed one. Only this name, a random id and game moves
+## are ever sent.
 func my_name() -> String:
+	if Privacy.is_child():
+		return Profile.auto_name()
 	var n := str(Save.data.get("mp_name", ""))
 	if n == "" or n.begins_with("Player "):
 		return Profile.display_name()

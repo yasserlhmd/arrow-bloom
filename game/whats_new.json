@@ -1,5 +1,16 @@
 [
  {
+  "version": "0.11.27",
+  "date": "2026-12-10",
+  "notes": [
+   "Bloom Rush now says clearly that the other racers are computer players until online races open.",
+   "The pass rate at the start of a level is now shown as our estimate until real player numbers arrive.",
+   "Online play always shows the game's funny auto name for players under 13.",
+   "On wide screens, Settings > Tool buttons > Left now really moves the tools to the left.",
+   "Fixed an error after finishing the training a second time."
+  ]
+ },
+ {
   "version": "0.11.26",
   "date": "2026-12-10",
   "notes": [

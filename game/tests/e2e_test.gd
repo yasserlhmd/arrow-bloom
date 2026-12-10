@@ -370,6 +370,7 @@ func _screen_list() -> Array:
 		l.append([fr.editor.screen if fr.editor else null, "editor"])
 	if main.academy:
 		l.append([main.academy.screen, "academy"])
+	l.append([League.screen, "league"])
 	return l
 
 
@@ -961,6 +962,7 @@ func _mode_result(m: String, start: Callable) -> void:
 		var b := find_key(k)
 		if not check(b != null, "button gone"):
 			continue
+		var was_on: bool = b is BaseButton and b.toggle_mode and b.button_pressed
 		if not check(await tap(b), "button can't be tapped (covered or off screen)"):
 			continue
 		await settle(0.7)
@@ -970,7 +972,9 @@ func _mode_result(m: String, start: Callable) -> void:
 		# Every button does something: leaves the card, opens another, or
 		# shows a toast (copy). A card that stays the same is stuck.
 		var toast_on: bool = main.toast.modulate.a > 0.1
-		check(after != before or toast_on or k.begins_with("Share") or k.begins_with("Copy"),
+		# A tick box only flips: it counts as working when its state changed.
+		var flipped: bool = is_instance_valid(b) and b is BaseButton and b.toggle_mode and b.button_pressed != was_on
+		check(after != before or toast_on or flipped or k.begins_with("Share") or k.begins_with("Copy"),
 			"tapping does nothing (still '%s')" % after)
 		await back_to_home("leave")
 		if main.overlay.visible and main.board.locked:

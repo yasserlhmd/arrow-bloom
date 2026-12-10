@@ -324,6 +324,9 @@ static func open(main) -> void:
 			[main.tr("Pot"), main._thousands(pot())]]))
 		for r in near_you():
 			box.add_child(_rival_row(main, r))
+		var cp: Label = main._label(main.tr("The other racers are computer players until online races open."), 18)
+		cp.modulate.a = 0.65
+		box.add_child(cp)
 		buttons = [[main.tr("Play level %d") % next, play, ACCENT, "play"], [main.tr("Close"), func(): main.overlay.visible = false, null]]
 	elif st == "won" and won_today():
 		var d := _d()
@@ -335,7 +338,7 @@ static func open(main) -> void:
 			body = main.tr("You were out at %d of %d. A new race starts the moment you join.") % [int(_d().get("out_at", 0)), STEPS] + "\n"
 		elif st == "timeout":
 			body = main.tr("Time ran out at %d of %d.") % [step(), STEPS] + "\n"
-		body += main.tr("Clear your next %d new levels in a row within 24 hours, without running out of hearts. %d rivals race too. Everyone who makes it shares %d coins.") % [STEPS, RIVALS, pot()]
+		body += main.tr("Clear your next %d new levels in a row within 24 hours, without running out of hearts. %d computer players race too. Everyone who makes it shares %d coins.") % [STEPS, RIVALS, pot()]
 		box.add_child(_track(main, true))
 		buttons = [[main.tr("Join Bloom Rush") if st == "none" else main.tr("Join again"), func():
 			join()
