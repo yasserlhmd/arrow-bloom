@@ -142,6 +142,52 @@ function M.merge(a, b)
     end
     out.free_run = fr
   end
+
+  -- Combo records (game/scripts/combo.gd merge): bests are maxima, medals union.
+  if type(a.combo) == "table" or type(b.combo) == "table" then
+    local ca = type(a.combo) == "table" and a.combo or {}
+    local cb = type(b.combo) == "table" and b.combo or {}
+    local c = { best = max_num(ca.best, cb.best) or 0, runs = max_num(ca.runs, cb.runs) or 0,
+      levels = {}, tiers = {}, medals = {} }
+    for _, key in ipairs({ "levels", "tiers" }) do
+      for _, src in ipairs({ ca[key], cb[key] }) do
+        if type(src) == "table" then
+          for k, v in pairs(src) do c[key][k] = math.max(c[key][k] or 0, num(v)) end
+        end
+      end
+    end
+    for _, src in ipairs({ ca.medals, cb.medals }) do
+      if type(src) == "table" then
+        for k, v in pairs(src) do if v then c.medals[k] = true end end
+      end
+    end
+    out.combo = c
+  end
+
+  -- Sticker book (game/scripts/stickers.gd merge): counts and spent spares
+  -- only grow, so take the larger of each; finished sets are a union.
+  if type(a.stickers) == "table" or type(b.stickers) == "table" then
+    local sa = type(a.stickers) == "table" and a.stickers or {}
+    local sb = type(b.stickers) == "table" and b.stickers or {}
+    local st = { got = {}, paid = {}, new = {}, used = max_num(sa.used, sb.used) or 0,
+      clears = max_num(sa.clears, sb.clears) or 0, dups = max_num(sa.dups, sb.dups) or 0,
+      book = (sa.book == true) or (sb.book == true) }
+    local seen = {}
+    for _, src in ipairs({ sa, sb }) do
+      if type(src.got) == "table" then
+        for k, v in pairs(src.got) do st.got[k] = math.max(st.got[k] or 0, num(v)) end
+      end
+      if type(src.paid) == "table" then
+        for k, v in pairs(src.paid) do if v then st.paid[k] = true end end
+      end
+      if type(src.new) == "table" then
+        for _, id in ipairs(src.new) do
+          if not seen[id] then seen[id] = true; table.insert(st.new, id) end
+        end
+      end
+    end
+    out.stickers = st
+  end
   return out
 end
 

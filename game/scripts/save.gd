@@ -12,7 +12,8 @@ signal changed
 const WALLET := ["coins", "hints", "magnets", "xrays", "slides", "freezes"]
 ## Progress the server keeps and merges between devices.
 const PROGRESS := ["level", "stars", "pictures", "daily_done", "streak", "tips", "trained",
-	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots", "level_rules"]
+	"owned_themes", "no_ads", "zen_n", "gift_day", "free_run", "settings", "theme", "dark", "academy", "ent", "profile", "side_spots", "level_rules", "combo",
+	"play_days", "streak_best", "gift_floor", "streak_repair", "gift_paid", "garden", "events", "stickers"]
 
 ## Reason and one-time key for the next journaled wallet change. Set them
 ## just before a change that is a test purchase or a once-only reward.
@@ -33,7 +34,7 @@ var data := {
 	"pictures": {},      # shape name -> true once a picture board is cleared
 	"daily_done": [],    # dates (YYYY-MM-DD) of finished daily puzzles
 	"streak": 0,
-	"freezes": 1,        # streak freezes held (max MAX_FREEZES); one to start
+	"freezes": 1,        # streak freezes held (max Save.max_freezes()); one to start
 	"tips": {},          # tip key -> true once shown
 	"settings": {},
 }
@@ -309,8 +310,18 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 	out["gift_day"] = maxs(str(a.get("gift_day", "")), str(b.get("gift_day", "")))
 	var da: Array = a.get("daily_done", []) if a.get("daily_done") is Array else []
 	var db: Array = b.get("daily_done", []) if b.get("daily_done") is Array else []
-	var la := str(da[-1]) if not da.is_empty() else ""
-	var lb := str(db[-1]) if not db.is_empty() else ""
+	# The streak follows whichever device played last (play days, else dailies).
+	var pa: Array = a.get("play_days") if a.get("play_days") is Array else da
+	var pb: Array = b.get("play_days") if b.get("play_days") is Array else db
+	var la := str(pa[-1]) if not pa.is_empty() else ""
+	var lb := str(pb[-1]) if not pb.is_empty() else ""
+	if a.has("play_days") or b.has("play_days"):
+		var pd := _union_list(pa, pb)
+		pd.sort()
+		while pd.size() > 60:
+			pd.pop_front()
+		out["play_days"] = pd
+	out["streak_best"] = maxi(int(a.get("streak_best", 0)), int(b.get("streak_best", 0)))
 	if la > lb:
 		out["streak"] = int(a.get("streak", 0))
 	elif lb > la:
@@ -333,6 +344,10 @@ static func merge_progress(a: Dictionary, b: Dictionary) -> Dictionary:
 		out["free_run"] = fr
 	if a.get("academy") is Dictionary or b.get("academy") is Dictionary:
 		out["academy"] = Academy.merge(a.get("academy"), b.get("academy"), newer == b)
+	if a.get("combo") is Dictionary or b.get("combo") is Dictionary:
+		out["combo"] = Combo.merge(a.get("combo"), b.get("combo"))
+	if a.get("stickers") is Dictionary or b.get("stickers") is Dictionary:
+		out["stickers"] = Stickers.merge(a.get("stickers"), b.get("stickers"))
 	return out
 
 
@@ -415,56 +430,36 @@ static func _days_between(a: String, b: String) -> int:
 	return int(roundf(float(ub - ua) / 86400.0))
 
 
-## Days missed since the last daily (0 = played today or yesterday).
+## Days missed since the last play day (0 = played today or yesterday).
+## The streak itself lives in streak.gd (play streak, any mode counts).
 func missed_days() -> int:
-	var done: Array = data["daily_done"]
-	if done.is_empty():
-		return 0
-	return maxi(0, _days_between(done[-1], Time.get_date_string_from_system()) - 1)
+	return Streak.missed()
 
 
 func freezes() -> int:
 	return int(data.get("freezes", 0))
 
 
-## Streak still counts if the last daily was today or yesterday, or if the
-## days missed since can be covered by streak freezes.
+func max_freezes() -> int:
+	return Streak.max_freezes()
+
+
 func current_streak() -> int:
-	var done: Array = data["daily_done"]
-	if done.is_empty():
-		return 0
-	if missed_days() <= freezes():
-		return int(data["streak"])
-	return 0
+	return Streak.current()
 
 
-## Record today's daily. Returns {streak, used_freezes, milestone, coins, freezes_won}.
+## Record today's daily puzzle. The streak no longer depends on it (any
+## finished board counts, see Streak.on_board_finished). Returns {streak, new}.
 func record_daily_full() -> Dictionary:
-	var out := {"streak": int(data["streak"]), "used_freezes": 0, "milestone": 0, "coins": 0, "freezes_won": 0}
 	var today := Time.get_date_string_from_system()
 	var done: Array = data["daily_done"]
 	if today in done:
-		return out
-	var missed := missed_days()
-	var keep := missed <= freezes() and not done.is_empty()
-	if keep and missed > 0:
-		data["freezes"] = freezes() - missed
-		out["used_freezes"] = missed
-	data["streak"] = (int(data["streak"]) if keep else 0) + 1
-	var st := int(data["streak"])
-	out["streak"] = st
-	if MILESTONES.has(st):
-		var m: Array = MILESTONES[st]
-		out["milestone"] = st
-		out["coins"] = m[0]
-		var won := mini(int(m[1]), MAX_FREEZES - freezes())
-		data["freezes"] = freezes() + won
-		out["freezes_won"] = won
+		return {"streak": current_streak(), "new": false}
 	done.append(today)
 	while done.size() > 60:
 		done.pop_front()
 	save()
-	return out
+	return {"streak": current_streak(), "new": true}
 
 
 func record_daily() -> int:

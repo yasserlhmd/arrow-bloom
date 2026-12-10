@@ -10,7 +10,7 @@ extends RefCounted
 ## the outline/fade shows and the body stays the theme's ink.
 ##
 ## Ways to get one ("need"): "" free, "stars:N", "medals:N", "coins:N" (buy),
-## "iap:<product>", "pass", "shards:N" (from surprise drops), "sponsor:<id>".
+## "iap:<product>", "pass", "shards:N" (from surprise drops), "streak:N" (best play streak), "sponsor:<id>".
 ## Bought, IAP, sponsor and shard skins become entitlements "skin_<id>".
 ## Save.data["skins"] = {current, shards}
 
@@ -25,6 +25,7 @@ const SKINS := [
 	{"id": "glow", "title": "Night glow", "light": "", "dark": "", "style": "glow", "need": "medals:15"},
 	{"id": "aurora", "title": "Aurora", "light": "#0B7A85", "dark": "#67E8F9", "style": "fade", "need": "shards:10"},
 	{"id": "pearl", "title": "Pearl", "light": "#3F3F46", "dark": "#F4F4F5", "style": "outline", "need": "pass"},
+	{"id": "bloomfire", "title": "Bloomfire", "light": "", "dark": "", "style": "fade", "need": "streak:365"},
 	{"id": "neon", "title": "Neon", "light": "#0B7A85", "dark": "#22D3EE", "style": "glow", "need": "iap:skin_neon"},
 ]
 
@@ -93,6 +94,7 @@ static func owned(s: Dictionary) -> bool:
 		"stars": return Profile.total_stars() >= n
 		"medals": return Academy.medals_in(Save.data.get("academy", {})) >= n
 		"pass": return Entitlements.has("pass_premium")
+		"streak": return int(Save.data.get("streak_best", 0)) >= n
 	return false
 
 

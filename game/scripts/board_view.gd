@@ -53,8 +53,21 @@ var tutorial_arrow := -1  # arrow the tutorial hand points at
 var particles: Array = [] # {p: Vector2, v: Vector2, life: float, max: float, c: Color, r: float}
 var combo := 0
 var combo_timer := 0.0
-var floaters: Array = []  # {text, p, life}
+var floaters: Array = []  # {text, p, life, [big, c]}
+## A clear that reaches x3 or more (pays coins). See Combo for the rules.
 signal combo_reached(n: int)
+## Every clear that adds to the combo, with the count after it (1, 2, 3...).
+signal combo_step(n: int)
+## The combo ended: why is "time" (too slow) or "blocked" (a mis-tap).
+signal combo_ended(n: int, why: String)
+## Show "+coins" on combo pop-ups (off where combos pay nothing).
+var combo_pay := true
+## Draw the combo counter and its time bar at the top of the board.
+var combo_meter := true
+var _meter_n := 0        # what the counter shows (stays while it fades out)
+var _meter_fade := 0.0   # 1 = fully shown
+var _meter_break := 0.0  # seconds left of the red "ended" flash
+var _meter_pop := 0.0    # seconds left of the pop on each step
 ## The last blocked arrow tapped (tapping it again straight away is free).
 var last_wrong := -1
 ## Every arrow tapped while blocked. It bounces back to its own cells and then
@@ -70,14 +83,19 @@ var _mistake_clear := {}  # arrow -> seconds its path has been clear
 var locked := false
 var slide_mode := false   # Slide booster armed: glowing arrows slide instead of leaving
 var slide_opts := {}      # arrow -> [ends] it may slide from (PuzzleState.slide_options)
+var slide_stuck := {}     # arrow -> why a blocked arrow can't slide: "touch" or "trap"
 var _slide_t := 0.0
-## Zen mode: a blocked tap "arms" the arrow instead of costing a heart. It turns
+## Zen mode: a mis-tap "arms" the arrow instead of costing a heart. It turns
 ## red and launches by itself as soon as its path is clear, earning nothing.
 var arm_on_wrong := false
 var armed := {}          # arrow -> seconds its path has been clear (-1 = still blocked)
 const ARMED_DELAY := 0.35
 var _time := 0.0
 var rings: Array = []   # {p, life, max, c, r0, r1, w}: expanding shockwave rings
+## Bloom: every arrow that leaves drops a faint petal where it sat (cells, so
+## zoom and pan keep them in place). When the board is cleared the petals
+## gather in the middle as the celebration's bloom opens: "Bloomed!".
+var petals: Array = []  # {c: Vector2 cell, col: Color, a: float angle, t: float age}
 var bumps := {}         # arrow -> {t, dir}: a blocker recoiling when hit
 var intro := 9.0        # seconds since the level appeared (drives the pop-in)
 var _off := Vector2.ZERO
@@ -196,7 +214,12 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	particles.clear()
 	floaters.clear()
 	combo = 0
+	combo_timer = 0.0
+	_meter_n = 0
+	_meter_fade = 0.0
+	_meter_break = 0.0
 	rings.clear()
+	petals.clear()
 	bumps.clear()
 	_gen += 1
 	intro = 9.0 if Sfx.reduced_motion else 0.0
@@ -224,6 +247,7 @@ func load_level(l: Dictionary, palette: Dictionary) -> void:
 	armed.clear()
 	slide_mode = false
 	slide_opts = {}
+	slide_stuck = {}
 	queue_redraw()
 
 
@@ -273,7 +297,22 @@ func spawn(a: Dictionary, delay := 0.3) -> int:
 ## slide and the mode stays off.
 func start_slide() -> int:
 	slide_opts = state.slide_options()
-	slide_mode = not slide_opts.is_empty()
+	# Every other arrow that would hit another one glows too, fainter, so the
+	# player sees all the blocked arrows; tapping one says why it can't move.
+	slide_stuck = {}
+	for i in state.arrows.size():
+		if slide_opts.has(i) or state.removed[i] or state.is_locked(i) or state.is_free(i):
+			continue
+		var b := state.blocker(i)
+		if b.is_empty():
+			continue
+		if int(b[0]) == i:
+			slide_stuck[i] = "touch"
+			continue
+		slide_stuck[i] = "touch" if int(b[1]) == 0 and (not state.arrows[i]["two_way"] or state.slide_distance(i, true) == 0) else "trap"
+	# Slide mode is on whenever some arrow is blocked, so a tap never turns
+	# into a normal (bouncing) tap while the player thinks Slide is armed.
+	slide_mode = not (slide_opts.is_empty() and slide_stuck.is_empty())
 	_slide_t = 0.0
 	queue_redraw()
 	return slide_opts.size()
@@ -282,6 +321,7 @@ func start_slide() -> int:
 func stop_slide() -> void:
 	slide_mode = false
 	slide_opts = {}
+	slide_stuck = {}
 	queue_redraw()
 
 
@@ -310,6 +350,7 @@ func slide_arrow(i: int, end := -1) -> int:
 	_rec(Replay.SLIDE, i, end)
 	slide_mode = false
 	slide_opts = {}
+	slide_stuck = {}
 	var dur := 0.2 + dist * 0.05
 	anims[i] = {"type": "slide", "t": 0.0, "dur": dur, "dist": dist, "tail": tail,
 		"from": from, "from_dir": from_dir, "from_tail": from_tail}
@@ -735,8 +776,18 @@ func _process(delta: float) -> void:
 		dirty = true
 	if combo_timer > 0:
 		combo_timer -= delta
+		dirty = true
 		if combo_timer <= 0:
-			combo = 0
+			_end_combo("time")
+	if _meter_fade > 0.0 and combo < 2:
+		_meter_fade = maxf(0.0, _meter_fade - delta * (1.2 if _meter_break > 0 else 2.0))
+		dirty = true
+	if _meter_break > 0.0:
+		_meter_break = maxf(0.0, _meter_break - delta)
+		dirty = true
+	if _meter_pop > 0.0:
+		_meter_pop = maxf(0.0, _meter_pop - delta)
+		dirty = true
 	if intro < 1.5:
 		intro += delta
 		dirty = true
@@ -761,7 +812,7 @@ func _process(delta: float) -> void:
 	particles = particles.filter(func(p): return p["life"] > 0)
 	for f in floaters:
 		f["life"] -= delta
-		f["p"].y -= delta * cell * 1.2
+		f["p"].y -= delta * (24.0 if f.get("big", false) else cell * 1.2)
 	floaters = floaters.filter(func(f): return f["life"] > 0)
 	if not particles.is_empty() or not floaters.is_empty():
 		dirty = true
@@ -788,6 +839,10 @@ func _process(delta: float) -> void:
 	if reveal >= 0 and reveal < 1.0 and celebrate_t < 0.0:
 		reveal = minf(1.0, reveal + delta * 1.6)
 		dirty = true
+	for pt in petals:
+		if pt["t"] < 1.0:
+			pt["t"] += delta
+			dirty = true
 	if celebrate_t >= 0.0:
 		_tick_celebration(delta)
 		dirty = true
@@ -979,7 +1034,7 @@ func _tap(i: int, end := -1, auto := false) -> void:
 		anims[i] = {"type": "bounce", "t": 0.0, "dur": dur, "dist": dist, "tail": tail}
 		flashes[b[0]] = 0.45
 		flashes[i] = 0.45
-		combo = 0
+		_end_combo("blocked")
 		var repeated := (last_wrong == i)
 		last_wrong = i
 		mistakes[i] = true
@@ -1026,7 +1081,7 @@ var last_tail := false
 
 func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 	last_tail = tail
-	last_wrong = -1   # the board changed: the next blocked tap costs a heart again
+	last_wrong = -1   # the board changed: the next mis-tap costs a heart again
 	var unlocks_before := _locked_count()
 	var gone: Array[int] = [i]
 	var chain: bool = state.arrows[i]["kind"] == "Chain"
@@ -1075,6 +1130,7 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 			_burst(g, int(mini(6 + len_g * 2, 22) * mult))
 	for g in gone:
 		armed.erase(g)
+		_drop_petal(g)
 	if auto:
 		# Self-launch: its own sound and a red streak, but no combo and no coins.
 		Sfx.play("whoosh", 0.8, 0.0)
@@ -1085,10 +1141,20 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 		_check_cleared()
 		return
 	combo += 1
-	combo_timer = 1.4
-	if combo >= 3:
-		floaters.append({"text": tr("Combo x%d") % combo + "  +%d" % Perf.combo_coins(combo), "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.9})
+	combo_timer = Combo.WINDOW
+	if combo >= 2:
+		_meter_n = combo
+		_meter_fade = 1.0
+		_meter_break = 0.0
+		_meter_pop = 0.25
+	if combo >= Combo.START:
+		var big := Combo.tier_up(combo)
+		floaters.append({"text": Combo.floater(combo, combo_pay), "p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 1.1 if big else 0.9, "c": Combo.color(combo) if big else null})
+		if big and combo > Combo.START:
+			rings.append({"p": _center(Vector2(state.arrows[i]["cells"][-1])), "life": 0.5, "max": 0.5, "c": Color(Combo.color(combo), 0.7),
+				"r0": cell * 0.4, "r1": cell * 2.6, "w": cell * 0.12})
 		combo_reached.emit(combo)
+	combo_step.emit(combo)
 	if state.remaining == 0 and full_celebration:
 		_last_arrow(i, tail)
 	else:
@@ -1101,6 +1167,31 @@ func _escape(i: int, tail: bool, only: Array[int] = [], auto := false) -> void:
 		Sfx.buzz(30, 0.6)
 	escaped.emit(gone, cells, coins, chain)
 	_check_cleared()
+
+
+## Ends the running combo (if any): the counter flashes red on a mis-tap
+## and fades out either way.
+func _end_combo(why: String) -> void:
+	var n := combo
+	combo = 0
+	combo_timer = 0.0
+	if n <= 0:
+		return
+	if n >= 2 and why == "blocked":
+		_meter_break = 0.6
+	combo_ended.emit(n, why)
+
+
+## A big moment over the board, e.g. "New best combo! x9": large text in
+## the middle, rings and sparks.
+func shout(text: String, col: Color) -> void:
+	var mid := Vector2(size.x / 2, size.y * 0.32)
+	floaters.append({"text": text, "p": mid, "life": 1.8, "big": true, "c": col})
+	if not Sfx.reduced_motion:
+		for k in 2:
+			rings.append({"p": mid, "life": 0.5 + k * 0.25, "max": 0.5 + k * 0.25, "c": Color(col, 0.6),
+				"r0": 20.0, "r1": minf(size.x, size.y) * (0.35 + k * 0.15), "w": 10.0})
+	queue_redraw()
 
 
 func _check_cleared() -> void:
@@ -1390,12 +1481,13 @@ func _draw() -> void:
 	if celebrate_t >= 0.0:
 		_draw_dots()
 
+	_draw_petals()
 	if xray > 0:
 		_draw_xray()
 	for i in state.arrows.size():
 		if state.removed[i] and not anims.has(i):
 			continue
-		if slide_mode and slide_opts.has(i):
+		if slide_mode and (slide_opts.has(i) or slide_stuck.has(i)):
 			_draw_slide_glow(i)
 		_draw_arrow(i)
 	if peek >= 0:
@@ -1423,10 +1515,14 @@ func _draw() -> void:
 		# Bright gold on dark themes, deep orange on light ones, so the text
 		# always stands out from the board behind it.
 		var c := Color("#FFC94D") if bgc.get_luminance() < 0.5 else Color("#E8601C")
+		if f.get("c") is Color:
+			c = f["c"] if bgc.get_luminance() >= 0.5 else Color(f["c"]).lightened(0.25)
 		c.a = clampf(f["life"] / 0.5, 0.0, 1.0)
 		# Pop in big, settle, then drift up and fade.
 		var pop := 1.0 + 0.5 * clampf((f["life"] - 0.75) / 0.15, 0.0, 1.0)
 		var fs := int((cell * 0.45 + 14) * pop)
+		if f.get("big", false):
+			fs = int(clampf(size.x / 13.0, 30.0, 64.0) * (1.0 + 0.4 * clampf((f["life"] - 1.6) / 0.2, 0.0, 1.0)))
 		var tsz := font.get_string_size(f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		var fp: Vector2 = f["p"]
 		fp.x = clampf(fp.x, tsz.x / 2 + 30, maxf(tsz.x / 2 + 30, size.x - tsz.x / 2 - 30))
@@ -1445,6 +1541,97 @@ func _draw() -> void:
 	if tutorial_arrow >= 0 and not state.removed[tutorial_arrow]:
 		_draw_hand(_center(Vector2(state.arrows[tutorial_arrow]["cells"][-1])))
 	draw_set_transform(Vector2.ZERO)
+	_draw_meter(font)
+
+
+## The combo counter: "x5 Great" in the tier colour with a bar under it that
+## empties as the time for the next clear runs out. It shows from x2 so you
+## see a combo building, flashes red when a mis-tap ends it, and fades
+## out when time runs out.
+func _draw_meter(font: Font) -> void:
+	if not combo_meter or _meter_fade <= 0.0 or _meter_n < 2:
+		return
+	var a := _meter_fade
+	var n := _meter_n
+	var col := Combo.color(n) if n >= Combo.START else Color("#9AA4B2")
+	if _meter_break > 0.0:
+		col = ERROR_COLOR
+	var bgc := Color(pal.get("bg", "#FFFFFF"))
+	var dark := bgc.get_luminance() < 0.5
+	var fs := int(clampf(size.x / 16.0, 26.0, 44.0))
+	var pop := 1.0 + (0.25 * _meter_pop / 0.25 if not Sfx.reduced_motion else 0.0)
+	var big := "x%d" % n
+	var label := Combo.tier_name(n) if n >= Combo.START else tr("Combo")
+	var bfs := int(fs * pop)
+	var sfs := int(fs * 0.55)
+	var bw := font.get_string_size(big, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x
+	var sw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x
+	var w := bw + sw + fs * 1.1
+	var h := fs * 1.5
+	var shake_x := 0.0
+	if _meter_break > 0.0 and not Sfx.reduced_motion:
+		shake_x = sin(_meter_break * 60.0) * 6.0 * (_meter_break / 0.6)
+	var r := Rect2(Vector2((size.x - w) / 2 + shake_x, 6.0), Vector2(w, h))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(bgc.lightened(0.08) if dark else Color.WHITE, 0.88 * a)
+	sb.border_color = Color(col, a)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(int(h / 2))
+	draw_style_box(sb, r)
+	var x := r.position.x + fs * 0.45
+	var base := r.position.y + h * 0.5 + fs * 0.33
+	draw_string(font, Vector2(x, base + (bfs - fs) * 0.3), big, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs, Color(col, a))
+	draw_string(font, Vector2(x + bw + fs * 0.2, base - 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(Color("#E8EAF0") if dark else ink, a * 0.85))
+	# Time bar: full right after a clear, empty when the combo would end.
+	var t := clampf(combo_timer / Combo.WINDOW, 0.0, 1.0) if combo > 0 else 0.0
+	var bar := Rect2(r.position + Vector2(h * 0.4, h - 9), Vector2((w - h * 0.8), 5))
+	draw_rect(bar, Color(col, 0.18 * a))
+	if t > 0.0:
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * t, bar.size.y)), Color(col, a))
+
+
+const PETAL_GATHER := 0.45
+const PETAL_COLS := ["#FF7A3D", "#22A06B", "#E9B10A", "#E5484D"]
+
+
+func _drop_petal(i: int) -> void:
+	var cells: Array = state.arrows[i]["cells"]
+	var c := Vector2(cells[cells.size() / 2])
+	# Plain arrows take the logo's petal colours; special arrows keep their own.
+	var col := _arrow_color(i)
+	if state.arrows[i]["kind"] not in ["Chain", "Coin"] and not state.arrows[i]["two_way"]:
+		col = Color(PETAL_COLS[petals.size() % PETAL_COLS.size()])
+	petals.append({"c": c, "col": col, "a": randf() * TAU, "t": 0.0})
+
+
+func _board_mid() -> Vector2:
+	return origin + Vector2(state.w, state.h) * cell / 2
+
+
+## Faint five-dot flowers on the cells arrows have left. Kept small and pale so
+## they never read as something in an arrow's way.
+func _draw_petals() -> void:
+	if petals.is_empty():
+		return
+	# When the board clears, the petals gather into the celebration's bloom.
+	var g := 0.0
+	if celebrate_t >= 0.0:
+		g = 1.0 if Sfx.reduced_motion else clampf(celebrate_t / PETAL_GATHER, 0.0, 1.0)
+	var e := g * g * (3.0 - 2.0 * g)
+	var fade := 1.0 - e
+	if fade <= 0.01:
+		return
+	var mid := _board_mid()
+	for pt in petals:
+		var k: float = clampf(pt["t"] / 0.35, 0.0, 1.0)
+		var p := _center(pt["c"]).lerp(mid, e)
+		var col: Color = pt["col"]
+		col.a = 0.4 * k * fade
+		var r := cell * 0.085 * (0.6 + 0.4 * k)
+		for j in 5:
+			var a: float = pt["a"] + j * TAU / 5.0
+			draw_circle(p + Vector2(cos(a), sin(a)) * r, r * 0.75, col)
+		draw_circle(p, r * 0.55, Color(dot.lerp(col, 0.4), col.a * 1.4))
 
 
 ## A simple pointing hand that taps up and down over the target.
@@ -1609,7 +1796,7 @@ func _tick_mistakes(delta: float) -> void:
 			_tap(i, -1, true)
 
 
-## Undo of the last blocked tap: that arrow's mark goes, other marks stay.
+## Undo of the last mis-tap: that arrow's mark goes, other marks stay.
 func undo_mistake() -> void:
 	if last_wrong >= 0:
 		mistakes.erase(last_wrong)
@@ -1627,10 +1814,13 @@ func _draw_slide_glow(i: int) -> void:
 	var pts := PackedVector2Array()
 	for c in cells:
 		pts.append(_center(Vector2(c)))
+	var faint := not slide_opts.has(i)
+	if faint:
+		pulse = 0.0
 	var w := cell * (0.62 + 0.1 * pulse)
-	for layer in 2:
+	for layer in (1 if faint else 2):
 		var lw := w * (1.0 + 0.45 * layer)
-		var lc := Color(gc, (0.5 - 0.26 * layer) * (0.7 + 0.3 * pulse))
+		var lc := Color(gc, (0.5 - 0.26 * layer) * (0.7 + 0.3 * pulse) * (0.45 if faint else 1.0))
 		if pts.size() >= 2:
 			draw_polyline(pts, lc, lw, true)
 		for p in pts:
@@ -1739,7 +1929,7 @@ func _draw_arrow(i: int) -> void:
 		restore = true
 	var col := _arrow_color(i)
 	if slide_mode and not slide_opts.has(i):
-		col = col.lerp(dot, 0.55)
+		col = col.lerp(dot, 0.25 if slide_stuck.has(i) else 0.55)
 	var locked_now := state.is_locked(i)
 	if locked_now:
 		col = col.lerp(dot, 0.45)
@@ -1831,26 +2021,6 @@ func _draw_arrow(i: int) -> void:
 		_draw_key(mid, kc)
 	if restore:
 		draw_set_transform(_off)
-
-
-## Thin bar above the board that fills as arrows leave. Progress you can see
-## pulls players toward the finish (goal-gradient effect), and it glows near
-## the end.
-func _draw_progress() -> void:
-	var total := state.arrows.size()
-	if total == 0:
-		return
-	var done := float(total - state.remaining) / total
-	# Fixed above the board area, so it stays put while zoomed.
-	var w := state.w * base_cell
-	var top := (size.y - state.h * base_cell) / 2.0
-	var r := Rect2((size.x - w) / 2.0, maxf(2.0, top - 12.0), w, 6.0)
-	draw_rect(r, Color(dot, 0.9))
-	if done > 0.0:
-		var c := accent
-		if done >= 0.8:
-			c = c.lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 8.0))
-		draw_rect(Rect2(r.position, Vector2(w * done, r.size.y)), c)
 
 
 func _locked_count() -> int:

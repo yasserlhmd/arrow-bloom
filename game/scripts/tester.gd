@@ -136,6 +136,8 @@ func _process(delta: float) -> void:
 			return
 		if _maybe_install_tip():
 			return
+		if Reminders.maybe_ask(main):
+			return
 	if _update_bar == null and bool(_js("P.updateReady", false)):
 		_show_update_bar()
 

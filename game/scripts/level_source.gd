@@ -11,6 +11,9 @@ extends RefCounted
 ## it applies to, so a new build never changes a board the player has seen.
 
 const PACK_PATH := "res://levels/levels.json"
+## Web builds ship the pack gzipped (CI makes it; about 1.7 MB less to
+## download). Unpacking takes a few milliseconds.
+const PACK_GZ_PATH := "res://levels/levels.json.gz"
 ## Main path: 15 albums of 20 levels. Keep in step with core/src/pack.rs.
 const MAIN_LEVELS := 300
 const ALBUM_SIZE := 20
@@ -66,11 +69,24 @@ static func _init_source() -> void:
 	_checked = true
 	if ClassDB.class_exists("ArrowCore"):
 		_core = ClassDB.instantiate("ArrowCore")
-	var f := FileAccess.open(PACK_PATH, FileAccess.READ)
-	if f:
-		var parsed = JSON.parse_string(f.get_as_text())
+	var text := _read_pack()
+	if text != "":
+		var parsed = JSON.parse_string(text)
 		if parsed is Array:
 			_pack = parsed
+
+
+## The pack's JSON text: the gzipped copy when the build has one, else the
+## plain file (editor, tests, Android).
+static func _read_pack(gz_path := PACK_GZ_PATH) -> String:
+	if FileAccess.file_exists(gz_path):
+		var raw := FileAccess.get_file_as_bytes(gz_path)
+		if not raw.is_empty():
+			var out := raw.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+			if not out.is_empty():
+				return out.get_string_from_utf8()
+	var f := FileAccess.open(PACK_PATH, FileAccess.READ)
+	return f.get_as_text() if f else ""
 
 
 ## Web build: arrow_core compiled to plain WebAssembly, loaded by the page.
