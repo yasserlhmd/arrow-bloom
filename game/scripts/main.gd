@@ -3168,30 +3168,158 @@ func _refresh_timer() -> void:
 	timer_label.text = "%d:%02d" % [_timer_shown / 60, _timer_shown % 60]
 
 
-## "Go to the next level by itself" (Settings, Gameplay): after a level win,
-## the next level starts a few seconds after the result card appears.
-const AUTO_NEXT_SECONDS := 4.0
-var _auto_t := 0.0
+## "Go to the next level by itself": a tick box on the level result card,
+## the same pref as Settings > Gameplay (auto_next), so the two stay in step.
+## When it is on, once the card has settled the Next level button counts
+## down (3, 2, 1) with a bar draining across it, then moves on. Any tap
+## (Share, Level map, the card, the board) stops it for this board.
+const AUTO_NEXT_SECONDS := 3.0
+var _auto_t := -1.0            # seconds left; < 0 = not counting
+var _auto_btn: Button          # the card's Next level button
+var _auto_bar: ColorRect       # drains across the bottom of that button
+var _auto_box: Button        # the tick box row (toggle button)
+var _auto_text := ""
+var _auto_stopped_gen := -1    # _win_gen of the board where a tap stopped it
+var _win_custom: Control       # the card's tally, if any: the countdown waits for it
+
+
+## The result card's tick box: a rounded square that fills coral with a
+## white tick when on.
+class TickBox extends Control:
+	var on := false
+	var ink := Color("#1F2430")
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(2, 2), size - Vector2(4, 4))
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(8)
+		if on:
+			sb.bg_color = UiKit.CORAL
+		else:
+			sb.bg_color = Color(0, 0, 0, 0)
+			sb.border_color = Color(ink, 0.55)
+			sb.set_border_width_all(3)
+		draw_style_box(sb, r)
+		if on:
+			var a := r.position + r.size * Vector2(0.24, 0.52)
+			var b := r.position + r.size * Vector2(0.43, 0.72)
+			var c := r.position + r.size * Vector2(0.78, 0.30)
+			draw_polyline(PackedVector2Array([a, b, c]), Color.WHITE, 4.0, true)
+
+
+func _auto_next_on() -> bool:
+	return bool(SettingsScreen.pref("auto_next", false))
+
+
+## Adds the tick box under the card's buttons and remembers Next level.
+func _add_auto_next_box(v: VBoxContainer, next_btn: Button) -> void:
+	_auto_btn = next_btn
+	_auto_text = next_btn.text
+	_auto_bar = ColorRect.new()
+	_auto_bar.color = Color(1, 1, 1, 0.5)
+	_auto_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auto_bar.visible = false
+	next_btn.add_child(_auto_bar)
+	# A real tick box (drawn, so it reads on every theme) and its words; the
+	# whole row is one big toggle so it is easy to hit on a phone.
+	var cb := Button.new()
+	cb.toggle_mode = true
+	cb.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "pressed", "hover", "hover_pressed", "disabled", "focus"]:
+		cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	cb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cb.button_pressed = _auto_next_on()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tick := TickBox.new()
+	tick.on = cb.button_pressed
+	tick.ink = _ink()
+	tick.custom_minimum_size = Vector2(34, 34)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tick)
+	var tl := Label.new()
+	tl.text = tr("Go to the next level by itself")
+	tl.add_theme_font_size_override("font_size", 24)
+	tl.add_theme_color_override("font_color", Color(_ink(), 0.82))
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tl)
+	cb.add_child(row)
+	cb.custom_minimum_size = Vector2(0, 52)
+	row.resized.connect(func(): cb.custom_minimum_size.x = row.get_combined_minimum_size().x)
+	cb.custom_minimum_size.x = 34 + 12 + tl.get_minimum_size().x
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cb.toggled.connect(func(on: bool): tick.on = on; tick.queue_redraw())
+	cb.toggled.connect(func(on: bool):
+		SettingsScreen.set_pref("auto_next", on)
+		Sfx.play("click", 1.0, -6.0)
+		if on:
+			_auto_stopped_gen = -1
+			_auto_start()
+		else:
+			_auto_stop())
+	v.add_child(cb)
+	_auto_box = cb
+
+
+## Starts the countdown if the box is on and nothing stopped it on this board.
+func _auto_start() -> void:
+	if not _auto_next_on() or _auto_stopped_gen == _win_gen or not is_instance_valid(_auto_btn) \
+			or not _auto_btn.is_inside_tree() or _auto_t >= 0.0:
+		return
+	_auto_t = AUTO_NEXT_SECONDS
+	_auto_bar.visible = true
+	_auto_show()
+
+
+func _auto_stop() -> void:
+	_auto_t = -1.0
+	if is_instance_valid(_auto_btn):
+		_auto_btn.text = _auto_text
+		_auto_bar.visible = false
+
+
+func _auto_show() -> void:
+	_auto_btn.text = "%s · %d" % [_auto_text, ceili(_auto_t)]
+	# A thin bar inside the button that drains toward the reading start
+	# (right to left in English, left to right in Arabic).
+	var inset := 24.0
+	var full := maxf(0.0, _auto_btn.size.x - 2.0 * inset)
+	var w := full * clampf(_auto_t / AUTO_NEXT_SECONDS, 0.0, 1.0)
+	_auto_bar.size = Vector2(w, 5.0)
+	var x := inset + (full - w if I18n.is_rtl() else 0.0)
+	_auto_bar.position = Vector2(x, _auto_btn.size.y - 11.0)
+
 
 func _auto_next(delta: float) -> void:
-	var waiting := mode == "level" and play.visible and overlay.visible and board.locked and board.state \
-		and board.state.remaining == 0 and not settings_screen and bool(SettingsScreen.pref("auto_next", false))
-	if not waiting:
-		_auto_t = 0.0
+	if _auto_t < 0.0:
 		return
-	var before := _auto_t
-	_auto_t += delta
-	if before < 1.0 and _auto_t >= 1.0:
-		_toast(tr("Next level in %d seconds. Tap anywhere on the card to stay.") % int(AUTO_NEXT_SECONDS - 1.0))
-	if _auto_t >= AUTO_NEXT_SECONDS:
-		_auto_t = -1000.0   # once per board (an ad card may follow)
-		_next_level()
+	var ok := mode == "level" and play.visible and overlay.visible and not settings_screen and not _win_leaving \
+		and is_instance_valid(_auto_btn) and _auto_btn.is_inside_tree() and _auto_btn.is_visible_in_tree() \
+		and board.state.remaining == 0 and not get_node_or_null("ReplayStudio") and _auto_next_on()
+	if not ok:
+		_auto_stop()
+		return
+	if is_instance_valid(_win_custom) and _win_custom.has_method("done") and not _win_custom.done():
+		return   # still counting coins
+	_auto_t -= delta
+	if _auto_t <= 0.0:
+		_auto_t = -1.0
+		_auto_stopped_gen = _win_gen   # once per board (an ad card may follow)
+		Analytics.track("auto_next", {"level": _level_key()})
+		_auto_btn.emit_signal("pressed")
+		return
+	_auto_show()
 
 
 func _input(event: InputEvent) -> void:
-	# Any touch on the result card cancels the automatic next level.
-	if _auto_t > 0.0 and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
-		_auto_t = -1000.0
+	# Any touch while counting stops the automatic next level for this board.
+	# The tick box's own toggle restarts it if the player turns it back on.
+	if _auto_t >= 0.0 and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		_auto_stopped_gen = _win_gen
+		_auto_stop()
 
 
 func _use_hint() -> void:
@@ -3654,7 +3782,7 @@ func _on_cleared() -> void:
 	_refresh_hud()
 	_after_win(func():
 		Sfx.play("win", 1.0, -3.0, 0.0)
-		_win_panel(title, msg, stars, earned_now, buttons, "+%d coins", make_tally))
+		_win_panel(title, msg, stars, earned_now, buttons, "+%d coins", make_tally, mode == "level"))
 
 
 ## The first board finished today counts for the play streak. The result
@@ -3773,6 +3901,8 @@ func _add_replay_button(buttons: Array, at: int, text := "") -> void:
 ## The share screen behind the result card's Share button: the replay video
 ## and, on picture levels, the picture. Only one of them: go straight to it.
 func _open_share(r: Replay, shape: String, back := Callable()) -> void:
+	_auto_stopped_gen = _win_gen   # sharing: no automatic next level on return
+	_auto_stop()
 	if r != null and shape == "":
 		ReplayStudio.open(self, r)
 		return
@@ -4528,8 +4658,12 @@ var _win_last: Array = []   # the last result card's arguments, for Back from Sh
 
 ## make_custom (optional) builds a Control shown in place of the coin row,
 ## such as the bonus tally; it is a builder so Back from Share can rebuild it.
-func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins", make_custom := Callable()) -> void:
-	_win_last = [title, body, stars, coins, buttons, coin_fmt, make_custom]
+func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Array, coin_fmt := "+%d coins", make_custom := Callable(), auto_next := false) -> void:
+	_win_last = [title, body, stars, coins, buttons, coin_fmt, make_custom, auto_next]
+	_auto_stop()
+	_auto_btn = null
+	_auto_box = null
+	_win_custom = null
 	guide.clear()   # a first-time tip must never sit on the result card
 	for c in overlay.get_children():
 		c.queue_free()
@@ -4581,6 +4715,7 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 	var coin_at := (0.35 + 0.24 * maxi(stars, 0) + 0.1) * sp
 	if make_custom.is_valid():
 		var cu: Control = make_custom.call()
+		_win_custom = cu
 		v.add_child(cu)
 		_win_items.append([cu, coin_at - 0.1 * sp])
 		coins = 0
@@ -4620,6 +4755,11 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		v.add_child(btn)
 		_win_items.append([btn, bt])
 		bt += 0.06 * sp
+		if auto_next and not is_instance_valid(_auto_btn):
+			_add_auto_next_box(v, btn)
+	if is_instance_valid(_auto_box):
+		v.move_child(_auto_box, -1)   # under all the buttons
+		_win_items.append([_auto_box, bt])
 	overlay.visible = true
 	overlay.modulate.a = 1.0
 	# Some boards keep their bloom seed for the result card: a small shower.
@@ -4632,6 +4772,8 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		if _win_stars:
 			_win_stars.skip()
 		_win_card_in.call_deferred(p, true, 0.4)
+		if auto_next:
+			get_tree().create_timer(0.5).timeout.connect(_auto_start)
 		return
 	for it in _win_items:
 		it[0].modulate.a = 0.0
@@ -4658,6 +4800,10 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 				Sfx.buzz(16, 0.35)
 				_pulse(_win_coins), 0.0, float(coins), (0.55 if coins > 10 else 0.35) * sp).set_delay(coin_at).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	_win_card_in.call_deferred(p, calm, sp)
+	if auto_next:
+		# The countdown waits for the whole card: tally, coins and buttons.
+		_win_tw.chain().tween_interval(0.25 * sp)
+		_win_tw.chain().tween_callback(_auto_start)
 
 
 ## Slides the card up into place once it has its real size.
@@ -4707,6 +4853,8 @@ func _finish_win_card() -> void:
 		_win_stars.skip()
 	if is_instance_valid(_win_coins):
 		_win_coins.text = tr(_win_coin_fmt) % _win_coin_total
+	if is_instance_valid(_auto_btn):
+		_auto_start.call_deferred()
 
 
 ## "Next level" from the card: the card and board fade out together, then

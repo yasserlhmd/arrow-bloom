@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.25",
+  "date": "2026-12-10",
+  "notes": [
+   "New tick box on the level result card: Go to the next level by itself. When it is on, Next level counts down 3, 2, 1 and moves on. Tap anywhere to stay, share or open the map. It is the same switch as in Settings."
+  ]
+ },
+ {
   "version": "0.11.24",
   "date": "2026-12-10",
   "notes": [

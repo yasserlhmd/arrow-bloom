@@ -64,6 +64,7 @@ func run(main) -> void:
 			failures += 1
 			print("FAIL album name level ", n, ": ", nm)
 	failures += await _win_card(main)
+	failures += await _auto_next_card(main)
 	failures += await _round7(main)
 	failures += await _round8(main)
 	failures += await _replays(main)
@@ -108,6 +109,82 @@ func run(main) -> void:
 ## The level-clear celebration always ends on a readable result card: on
 ## the normal path, after a tap to skip, and (watchdog) when the hand-over
 ## to the card is lost.
+## The "Go to the next level by itself" tick box on the level result card:
+## same pref as Settings, visible countdown on Next level, any tap stops it.
+func _auto_next_card(main) -> int:
+	var f := 0
+	var was = SettingsScreen.pref("auto_next", false)
+	var clear := func(n: int):
+		main._start_level(n)
+		var b: BoardView = main.board
+		while b.state.remaining > 0:
+			b.anims.erase(b.state.best_hint())
+			b._tap(b.state.best_hint())
+		main.win_skipped = true
+		b.skip_celebration()
+		await get_tree().create_timer(1.4).timeout
+	# Off: the box is there, unticked, and nothing counts down.
+	SettingsScreen.set_pref("auto_next", false)
+	await clear.call(2)
+	if not is_instance_valid(main._auto_box) or main._auto_box.button_pressed or main._auto_t >= 0.0:
+		f += 1
+		print("FAIL auto next: box missing or counting while off")
+	# Ticking it on the card writes the Settings pref and starts the countdown.
+	main._auto_box.button_pressed = true
+	await get_tree().process_frame
+	if not bool(SettingsScreen.pref("auto_next", false)) or main._auto_t < 0.0:
+		f += 1
+		print("FAIL auto next: ticking the box did not set the pref or start counting")
+	if not main._auto_btn.text.ends_with(" · 3"):
+		f += 1
+		print("FAIL auto next: Next level shows no countdown: ", main._auto_btn.text)
+	# A tap anywhere stops it, and the button text comes back.
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	main._input(tap)
+	await get_tree().create_timer(3.6).timeout
+	if main.level_no != 2 or main._auto_t >= 0.0 or main._auto_btn.text != tr("Next level"):
+		f += 1
+		print("FAIL auto next: a tap did not stop the countdown (level ", main.level_no, ")")
+	# On from Settings: the next card arrives ticked and moves on by itself.
+	main.overlay.visible = false
+	await clear.call(4)
+	if not main._auto_box.button_pressed or main._auto_t < 0.0:
+		f += 1
+		print("FAIL auto next: card not ticked / not counting when Settings has it on")
+	await get_tree().create_timer(AUTO_WAIT).timeout
+	if main.level_no != 5:
+		f += 1
+		print("FAIL auto next: did not move to the next level (at ", main.level_no, ")")
+	# Unticking writes the pref back off.
+	main.overlay.visible = false
+	await clear.call(2)
+	main._auto_box.button_pressed = false
+	if bool(SettingsScreen.pref("auto_next", false)) or main._auto_t >= 0.0:
+		f += 1
+		print("FAIL auto next: unticking did not clear the pref / stop the countdown")
+	# Only level cards get the box.
+	main.overlay.visible = false
+	main._start_daily()
+	var db: BoardView = main.board
+	while db.state.remaining > 0:
+		db.anims.erase(db.state.best_hint())
+		db._tap(db.state.best_hint())
+	main.win_skipped = true
+	db.skip_celebration()
+	await get_tree().create_timer(1.4).timeout
+	if is_instance_valid(main._auto_box) and main._auto_box.is_inside_tree():
+		f += 1
+		print("FAIL auto next: box shown on a daily card")
+	SettingsScreen.set_pref("auto_next", was)
+	main.overlay.visible = false
+	print("AUTO NEXT failures=", f)
+	return f
+
+const AUTO_WAIT := 4.0
+
+
 func _win_card(main) -> int:
 	var f := 0
 	for step in ["normal", "skip", "lost"]:
