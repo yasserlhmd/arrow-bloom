@@ -51,6 +51,14 @@ class ErrLog extends Logger:
 				"clipboard", "Unable to open file: user://", "audio driver", "AudioDriver"]:
 			if skip in msg:
 				return
+		# Engine-side text errors carry no script line; add where GDScript was.
+		if file.ends_with(".cpp") and not _bt.is_empty():
+			var where := ""
+			for b in _bt:
+				if b and b.has_method("format"):
+					where += str(b.format()).strip_edges().replace("\n", " | ")
+			if where != "":
+				msg += " [at " + where.left(400) + "]"
 		sink.append(msg)
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
@@ -89,7 +97,20 @@ func check_errors(what: String) -> void:
 		uniq[e] = true
 	log_errors.clear()
 	for e in uniq:
+		if "p_size" in str(e):
+			_dump_zero_fonts()
 		check(false, "%s: error: %s" % [what, e])
+
+
+## Text drawn at font size 0 or less: which controls (for the p_size error).
+func _dump_zero_fonts() -> void:
+	for c in get_tree().root.find_children("*", "Control", true, false):
+		var ctl := c as Control
+		if not ctl.is_visible_in_tree():
+			continue
+		var fs := ctl.get_theme_font_size("font_size")
+		if fs <= 0 and (c is Label or c is Button or c is LineEdit or c is RichTextLabel):
+			print("E2E zero font: ", ctl.get_path(), " class=", ctl.get_class(), " size=", fs, " text='", str(ctl.get("text")).left(40), "'")
 
 
 # ------------------------------------------------------------ start
