@@ -302,10 +302,10 @@ class LegendIcon extends Control:
 			"heart":
 				draw_circle(c + Vector2(-7, -3), 9, col)
 				draw_circle(c + Vector2(7, -3), 9, col)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-16, 0), c + Vector2(16, 0), c + Vector2(0, 16)]), col)
+				UiKit.poly(self, PackedVector2Array([c + Vector2(-16, 0), c + Vector2(16, 0), c + Vector2(0, 16)]), col)
 			"undo":
 				draw_arc(c, 13, -PI * 0.9, PI * 0.6, 16, col, 5, true)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-19, -8), c + Vector2(-7, -8), c + Vector2(-13, 2)]), col)
+				UiKit.poly(self, PackedVector2Array([c + Vector2(-19, -8), c + Vector2(-7, -8), c + Vector2(-13, 2)]), col)
 			"hint":
 				draw_circle(c - Vector2(0, 4), 11, col)
 				draw_rect(Rect2(c + Vector2(-5, 8), Vector2(10, 6)), col)
@@ -347,4 +347,4 @@ class LegendIcon extends Control:
 
 	func _head(at: Vector2, d: Vector2, col: Color) -> void:
 		var perp := Vector2(-d.y, d.x)
-		draw_colored_polygon(PackedVector2Array([at + d * 12, at - d * 2 + perp * 10, at - d * 2 - perp * 10]), col)
+		UiKit.poly(self, PackedVector2Array([at + d * 12, at - d * 2 + perp * 10, at - d * 2 - perp * 10]), col)

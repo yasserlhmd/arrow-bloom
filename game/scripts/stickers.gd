@@ -307,6 +307,8 @@ static func _i18n_keys() -> Array:
 ## Draws one sticker: a white die-cut edge, a coloured disc and its art.
 ## Missing stickers are a faint outline with the slot number.
 static func draw_sticker(ci: CanvasItem, st: Dictionary, c: Vector2, r: float, owned_it: bool, ink: Color, slot := 0, font: Font = null) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var col := Color(str(st.get("color", "#E5487A")))
 	if not owned_it:
 		ci.draw_circle(c, r, Color(ink, 0.06))

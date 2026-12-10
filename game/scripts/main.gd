@@ -5014,7 +5014,7 @@ class HeartsView extends Control:
 			var col := Color("#E5484D") if full else Color(0.6, 0.6, 0.65, 0.35)
 			draw_circle(c + Vector2(-r * 0.5, -r * 0.2), r * 0.58, col)
 			draw_circle(c + Vector2(r * 0.5, -r * 0.2), r * 0.58, col)
-			draw_colored_polygon(PackedVector2Array([
+			UiKit.poly(self, PackedVector2Array([
 				c + Vector2(-r * 1.06, -r * 0.05), c + Vector2(r * 1.06, -r * 0.05), c + Vector2(0, r * 1.0)
 			]), col)
 			if i == lost and lost_t < 1.0:
@@ -5025,7 +5025,7 @@ class HeartsView extends Control:
 				var hc := Color("#E5484D", 1.0 - u)
 				draw_circle(cc + Vector2(-rr * 0.5, -rr * 0.2), rr * 0.58, hc)
 				draw_circle(cc + Vector2(rr * 0.5, -rr * 0.2), rr * 0.58, hc)
-				draw_colored_polygon(PackedVector2Array([
+				UiKit.poly(self, PackedVector2Array([
 					cc + Vector2(-rr * 1.06, -rr * 0.05), cc + Vector2(rr * 1.06, -rr * 0.05), cc + Vector2(0, rr * 1.0)
 				]), hc)
 
@@ -5075,7 +5075,7 @@ class StarsView extends Control:
 			var slot := i if not is_layout_rtl() else 2 - i
 			var c := Vector2(size.x / 2 + (slot - 1) * gap, size.y / 2 + (6.0 if i != 1 else -4.0))
 			var r := radius * (1.12 if i == 1 else 1.0)
-			draw_colored_polygon(_star(c, r), Color(0.6, 0.6, 0.65, 0.28))
+			UiKit.poly(self, _star(c, r), Color(0.6, 0.6, 0.65, 0.28))
 			if i >= stars:
 				continue
 			var k := clampf((t - FIRST - i * GAP) / LAND, 0.0, 1.0)
@@ -5085,7 +5085,7 @@ class StarsView extends Control:
 			if calm:
 				var cc := gold
 				cc.a = k
-				draw_colored_polygon(_star(c, r), cc)
+				UiKit.poly(self, _star(c, r), cc)
 				continue
 			# Drops in from above, a little big, and settles with a soft overshoot.
 			var e := 1.0 + 2.2 * pow(k - 1.0, 3.0) + 1.2 * pow(k - 1.0, 2.0)
@@ -5104,7 +5104,7 @@ class StarsView extends Control:
 						var p0 := c + d * r * (1.1 + u * 0.9)
 						draw_line(p0, p0 + d * r * 0.3 * (1.0 - u), Color(gold, 1.0 - u), 3.0, true)
 			var col := gold.lerp(Color.WHITE, 0.45 * (1.0 - k))
-			draw_colored_polygon(_star(pos, r * sc), col)
+			UiKit.poly(self, _star(pos, r * sc), col)
 
 
 class PictureCard extends Control:

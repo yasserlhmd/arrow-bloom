@@ -347,4 +347,4 @@ class Thumb extends Control:
 				draw_polyline(pts, col, maxf(1.0, c * 0.3))
 			var dv: Vector2 = Vector2(BoardCode.STEP[BoardCode.DIRS.find(str(a["dir"]))])
 			var tip: Vector2 = pts[-1] + dv * c * 0.45
-			draw_colored_polygon(PackedVector2Array([tip, pts[-1] + dv.orthogonal() * c * 0.32, pts[-1] - dv.orthogonal() * c * 0.32]), col)
+			UiKit.poly(self, PackedVector2Array([tip, pts[-1] + dv.orthogonal() * c * 0.32, pts[-1] - dv.orthogonal() * c * 0.32]), col)

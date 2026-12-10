@@ -649,7 +649,7 @@ func _draw() -> void:
 			sb.bg_color = Color("#22A06B")
 			sb.set_corner_radius_all(22)
 			draw_style_box(sb, tag)
-			draw_colored_polygon(PackedVector2Array([m + Vector2(-12, 19), m + Vector2(12, 19), m + Vector2(0, 33)]), Color("#22A06B"))
+			UiKit.poly(self, PackedVector2Array([m + Vector2(-12, 19), m + Vector2(12, 19), m + Vector2(0, 33)]), Color("#22A06B"))
 			_text(tr("PLAY"), m + Vector2(0, 8), 24, Color.WHITE)
 		else:
 			draw_circle(p, r * 0.88, Color(ink, 0.1))

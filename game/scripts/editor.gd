@@ -582,6 +582,6 @@ class EditorView extends BoardView:
 				draw_polyline(pts, col, cell * 0.26, true)
 				var d: Vector2 = (pts[-1] - pts[-2]).normalized()
 				var tip: Vector2 = pts[-1] + d * cell * 0.35
-				draw_colored_polygon(PackedVector2Array([tip, pts[-1] - d * cell * 0.05 + d.orthogonal() * cell * 0.3, pts[-1] - d * cell * 0.05 - d.orthogonal() * cell * 0.3]), col)
+				UiKit.poly(self, PackedVector2Array([tip, pts[-1] - d * cell * 0.05 + d.orthogonal() * cell * 0.3, pts[-1] - d * cell * 0.05 - d.orthogonal() * cell * 0.3]), col)
 			else:
 				draw_circle(pts[0], cell * 0.18, col)

@@ -32,7 +32,28 @@ class CoinIcon extends Control:
 		UiKit.draw_coin(self, size / 2, minf(size.x, size.y) * 0.46, spin)
 
 
+## Every filled polygon goes through here. The engine prints an error and
+## draws nothing for a polygon it can't triangulate (a zero size in the first
+## frame of a pop-in, a squashed flip, NaN); skip those quietly instead.
+static func poly(ci: CanvasItem, pts: PackedVector2Array, col: Color, uvs := PackedVector2Array(), tex: Texture2D = null) -> void:
+	var n := pts.size()
+	if n < 3:
+		return
+	var area := 0.0
+	for i in n:
+		var p := pts[i]
+		var q := pts[(i + 1) % n]
+		if not (is_finite(p.x) and is_finite(p.y)):
+			return
+		area += p.x * q.y - q.x * p.y
+	if absf(area) < 0.02 or Geometry2D.triangulate_polygon(pts).is_empty():
+		return
+	ci.draw_colored_polygon(pts, col, uvs, tex)
+
+
 static func draw_coin(ci: CanvasItem, c: Vector2, r: float, spin := 0.0) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	# A quick flip: squash horizontally while spinning.
 	var sx := absf(cos(spin * PI * 2.0)) if spin > 0.0 else 1.0
 	sx = maxf(sx, 0.15)
@@ -45,7 +66,7 @@ static func draw_coin(ci: CanvasItem, c: Vector2, r: float, spin := 0.0) -> void
 	var a := Color("#D08A00")
 	var s := r * 0.42
 	ci.draw_line(Vector2(-s * 0.7, s * 0.7), Vector2(s * 0.45, -s * 0.45), a, maxf(1.5, r * 0.16), true)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(s * 0.8, -s * 0.8), Vector2(s * 0.05, -s * 0.7), Vector2(s * 0.7, -s * 0.05)]), a)
+	UiKit.poly(ci, PackedVector2Array([Vector2(s * 0.8, -s * 0.8), Vector2(s * 0.05, -s * 0.7), Vector2(s * 0.7, -s * 0.05)]), a)
 	# Shine.
 	ci.draw_arc(Vector2.ZERO, r * 0.62, PI * 1.05, PI * 1.45, 10, Color(1, 1, 1, 0.75), maxf(1.0, r * 0.1), true)
 	ci.draw_set_transform(Vector2.ZERO)
@@ -109,6 +130,8 @@ static func center_in_parent(c: Control) -> void:
 
 
 static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t := 0.0) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var w := maxf(2.0, r * 0.16)
 	match kind:
 		"coin":
@@ -139,7 +162,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				ci.draw_circle(p, w * 0.5, col)
 			var pin := c + Vector2(r * 0.42, -r * 0.5)
 			ci.draw_circle(pin, r * 0.3, col)
-			ci.draw_colored_polygon(PackedVector2Array([pin + Vector2(-r * 0.26, r * 0.12), pin + Vector2(r * 0.26, r * 0.12), pin + Vector2(0, r * 0.6)]), col)
+			UiKit.poly(ci, PackedVector2Array([pin + Vector2(-r * 0.26, r * 0.12), pin + Vector2(r * 0.26, r * 0.12), pin + Vector2(0, r * 0.6)]), col)
 			ci.draw_circle(pin, r * 0.12, Color(0, 0, 0, 0.35))
 		"shop":
 			# A shopping bag.
@@ -151,7 +174,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			# Two stacked picture cards.
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.5, -r * 0.75), Vector2(r * 1.2, r * 1.2)), Color(col, 0.55))
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.45), Vector2(r * 1.2, r * 1.2)), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.6, r * 0.6), c + Vector2(-r * 0.2, r * 0.05), c + Vector2(r * 0.25, r * 0.6)]), Color(0, 0, 0, 0.3))
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.6, r * 0.6), c + Vector2(-r * 0.2, r * 0.05), c + Vector2(r * 0.25, r * 0.6)]), Color(0, 0, 0, 0.3))
 			ci.draw_circle(c + Vector2(r * 0.1, -r * 0.15), r * 0.13, Color(0, 0, 0, 0.3))
 		"more":
 			for k in 3:
@@ -165,7 +188,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 		"sound", "mute":
 			# Speaker body and cone.
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.8, -r * 0.28), Vector2(r * 0.4, r * 0.56)), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.45, -r * 0.28), c + Vector2(r * 0.05, -r * 0.7), c + Vector2(r * 0.05, r * 0.7), c + Vector2(-r * 0.45, r * 0.28)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.45, -r * 0.28), c + Vector2(r * 0.05, -r * 0.7), c + Vector2(r * 0.05, r * 0.7), c + Vector2(-r * 0.45, r * 0.28)]), col)
 			if kind == "sound":
 				ci.draw_arc(c + Vector2(r * 0.1, 0), r * 0.38, -PI / 3.5, PI / 3.5, 10, col, w, true)
 				ci.draw_arc(c + Vector2(r * 0.1, 0), r * 0.68, -PI / 3.5, PI / 3.5, 12, col, w, true)
@@ -176,7 +199,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.55), Vector2(r * 0.3, r * 1.1)), col)
 			ci.draw_rect(Rect2(c + Vector2(r * 0.15, -r * 0.55), Vector2(r * 0.3, r * 1.1)), col)
 		"home":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.75), c + Vector2(r * 0.8, 0), c + Vector2(-r * 0.8, 0)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(0, -r * 0.75), c + Vector2(r * 0.8, 0), c + Vector2(-r * 0.8, 0)]), col)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.55, -r * 0.05), Vector2(r * 1.1, r * 0.75)), col)
 		"lock":
 			var lr := r * 0.55
@@ -193,7 +216,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 					p.y *= 1.6 * k
 					p.x *= 1.0 - (-p.y / (r * 1.4)) * 0.6
 				outer.append(c + p + Vector2(0, r * 0.25))
-			ci.draw_colored_polygon(outer, Color("#FF7A3D"))
+			UiKit.poly(ci, outer, Color("#FF7A3D"))
 			ci.draw_circle(c + Vector2(0, r * 0.42), r * 0.3, Color("#FFD24A"))
 		"star":
 			draw_star(ci, c, r * 0.9, col)
@@ -211,7 +234,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 		"slide":
 			# An arrow gliding right, with speed lines behind it, up to a wall.
 			ci.draw_line(c + Vector2(-r * 0.35, 0), c + Vector2(r * 0.3, 0), col, r * 0.26)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.62, 0), c + Vector2(r * 0.22, -r * 0.34), c + Vector2(r * 0.22, r * 0.34)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(r * 0.62, 0), c + Vector2(r * 0.22, -r * 0.34), c + Vector2(r * 0.22, r * 0.34)]), col)
 			for k in 3:
 				var y := (k - 1) * r * 0.32
 				ci.draw_line(c + Vector2(-r * 0.95, y), c + Vector2(-r * (0.55 if k == 1 else 0.65), y), Color(col, 0.75), r * 0.12)
@@ -225,7 +248,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			for i in range(19, 0, -1):
 				var u := i / 20.0
 				pts.append(c + Vector2(lerpf(-r * 0.85, r * 0.85, u), sin(u * PI) * r * 0.5))
-			ci.draw_colored_polygon(pts, col)
+			UiKit.poly(ci, pts, col)
 			ci.draw_circle(c, r * 0.3, Color.WHITE)
 			ci.draw_circle(c, r * 0.15, col.darkened(0.4))
 		"freeze":
@@ -259,9 +282,9 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				var tip := c + Vector2(cos(a), sin(a)) * r * 0.85 + Vector2(0, r * 0.35)
 				var base := c + Vector2(0, r * 0.45)
 				var perp := (tip - base).orthogonal().normalized() * r * 0.25
-				ci.draw_colored_polygon(PackedVector2Array([base, (base + tip) / 2 + perp, tip, (base + tip) / 2 - perp]), col)
+				UiKit.poly(ci, PackedVector2Array([base, (base + tip) / 2 + perp, tip, (base + tip) / 2 - perp]), col)
 		"play":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.6), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.4, r * 0.6)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.6), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.4, r * 0.6)]), col)
 		"daily":
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.7, -r * 0.55), Vector2(r * 1.4, r * 1.25)), col)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.7, -r * 0.55), Vector2(r * 1.4, r * 0.35)), col.darkened(0.25))
@@ -276,14 +299,14 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				ci.draw_line(a, b, col, w)
 				var d := (b - a).normalized()
 				var p := d.orthogonal()
-				ci.draw_colored_polygon(PackedVector2Array([b + d * r * 0.25, b - d * r * 0.1 + p * r * 0.22, b - d * r * 0.1 - p * r * 0.22]), col)
+				UiKit.poly(ci, PackedVector2Array([b + d * r * 0.25, b - d * r * 0.1 + p * r * 0.22, b - d * r * 0.1 - p * r * 0.22]), col)
 		"stats":
 			for k in 3:
 				var hgt := r * (0.6 + k * 0.4)
 				ci.draw_rect(Rect2(c + Vector2(-r * 0.75 + k * r * 0.55, r * 0.7 - hgt), Vector2(r * 0.38, hgt)), col)
 		"school":
 			# Graduation cap: training.
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.6), c + Vector2(r * 0.9, -r * 0.2), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.9, -r * 0.2)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(0, -r * 0.6), c + Vector2(r * 0.9, -r * 0.2), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.9, -r * 0.2)]), col)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.05), Vector2(r * 0.9, r * 0.5)), col)
 			ci.draw_line(c + Vector2(r * 0.7, -r * 0.2), c + Vector2(r * 0.7, r * 0.5), col, w * 0.7)
 		"friends":
@@ -292,7 +315,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				var hc := c + Vector2(r * s[0], -r * 0.38)
 				var cc := Color(col, s[1])
 				ci.draw_circle(hc, r * 0.26, cc)
-				ci.draw_colored_polygon(PackedVector2Array([
+				UiKit.poly(ci, PackedVector2Array([
 					hc + Vector2(-r * 0.45, r * 1.05), hc + Vector2(-r * 0.36, r * 0.48), hc + Vector2(0, r * 0.34),
 					hc + Vector2(r * 0.36, r * 0.48), hc + Vector2(r * 0.45, r * 1.05)]), cc)
 		"bot":
@@ -304,7 +327,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			ci.draw_circle(c + Vector2(r * 0.27, r * 0.02), r * 0.14, Color(0, 0, 0, 0.45))
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.28, r * 0.32), Vector2(r * 0.56, r * 0.1)), Color(0, 0, 0, 0.45))
 		"trophy":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.7), c + Vector2(r * 0.55, -r * 0.7),
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.7), c + Vector2(r * 0.55, -r * 0.7),
 				c + Vector2(r * 0.4, -r * 0.05), c + Vector2(0, r * 0.2), c + Vector2(-r * 0.4, -r * 0.05)]), col)
 			ci.draw_arc(c + Vector2(-r * 0.55, -r * 0.4), r * 0.25, PI * 0.5, PI * 1.5, 10, col, w, true)
 			ci.draw_arc(c + Vector2(r * 0.55, -r * 0.4), r * 0.25, -PI * 0.5, PI * 0.5, 10, col, w, true)
@@ -314,7 +337,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			# Circular arrow: rematch.
 			ci.draw_arc(c, r * 0.6, -PI * 0.35, PI * 1.45, 24, col, w * 1.2, true)
 			var e := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * r * 0.6
-			ci.draw_colored_polygon(PackedVector2Array([e + Vector2(-r * 0.32, -r * 0.12), e + Vector2(r * 0.22, -r * 0.3), e + Vector2(r * 0.12, r * 0.28)]), col)
+			UiKit.poly(ci, PackedVector2Array([e + Vector2(-r * 0.32, -r * 0.12), e + Vector2(r * 0.22, -r * 0.3), e + Vector2(r * 0.12, r * 0.28)]), col)
 		"close":
 			ci.draw_line(c + Vector2(-r * 0.5, -r * 0.5), c + Vector2(r * 0.5, r * 0.5), col, w * 1.3)
 			ci.draw_line(c + Vector2(r * 0.5, -r * 0.5), c + Vector2(-r * 0.5, r * 0.5), col, w * 1.3)
@@ -335,7 +358,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 		"flag":
 			# Finite: a finish flag.
 			ci.draw_line(c + Vector2(-r * 0.55, -r * 0.8), c + Vector2(-r * 0.55, r * 0.85), col, w)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, -r * 0.78), c + Vector2(r * 0.75, -r * 0.45), c + Vector2(-r * 0.5, -r * 0.1)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.5, -r * 0.78), c + Vector2(r * 0.75, -r * 0.45), c + Vector2(-r * 0.5, -r * 0.1)]), col)
 		"plus":
 			ci.draw_line(c + Vector2(-r * 0.6, 0), c + Vector2(r * 0.6, 0), col, w * 1.3)
 			ci.draw_line(c + Vector2(0, -r * 0.6), c + Vector2(0, r * 0.6), col, w * 1.3)
@@ -356,25 +379,25 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			for e in [[a, -dv], [b, dv]]:
 				var tip: Vector2 = e[0]
 				var fd: Vector2 = e[1]
-				ci.draw_colored_polygon(PackedVector2Array([tip + fd * r * 0.15, tip - fd * r * 0.3 + pv * r * 0.3, tip - fd * r * 0.3 - pv * r * 0.3]), col)
+				UiKit.poly(ci, PackedVector2Array([tip + fd * r * 0.15, tip - fd * r * 0.3 + pv * r * 0.3, tip - fd * r * 0.3 - pv * r * 0.3]), col)
 		"arrow", "length":
 			# A bent arrow, like the pieces on the board.
 			var pts := PackedVector2Array([c + Vector2(-r * 0.7, r * 0.6), c + Vector2(-r * 0.7, -r * 0.1), c + Vector2(r * 0.35, -r * 0.1)])
 			ci.draw_polyline(pts, col, w * 1.2, true)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(r * 0.8, -r * 0.1), c + Vector2(r * 0.3, -r * 0.45), c + Vector2(r * 0.3, r * 0.25)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(r * 0.8, -r * 0.1), c + Vector2(r * 0.3, -r * 0.45), c + Vector2(r * 0.3, r * 0.25)]), col)
 			if kind == "length":
 				ci.draw_line(c + Vector2(-r * 0.7, r * 0.85), c + Vector2(r * 0.8, r * 0.85), Color(col, 0.6), w * 0.6)
 		"twoway":
 			ci.draw_line(c + Vector2(-r * 0.4, 0), c + Vector2(r * 0.4, 0), col, w * 1.2)
 			for s in [-1.0, 1.0]:
-				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(s * r * 0.85, 0), c + Vector2(s * r * 0.35, -r * 0.4), c + Vector2(s * r * 0.35, r * 0.4)]), col)
+				UiKit.poly(ci, PackedVector2Array([c + Vector2(s * r * 0.85, 0), c + Vector2(s * r * 0.35, -r * 0.4), c + Vector2(s * r * 0.35, r * 0.4)]), col)
 		"chain":
 			for s in [-1.0, 1.0]:
 				ci.draw_arc(c + Vector2(s * r * 0.3, 0), r * 0.38, 0, TAU, 20, col, w, true)
 		"heart":
 			ci.draw_circle(c + Vector2(-r * 0.32, -r * 0.18), r * 0.38, col)
 			ci.draw_circle(c + Vector2(r * 0.32, -r * 0.18), r * 0.38, col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.68, -r * 0.05), c + Vector2(r * 0.68, -r * 0.05), c + Vector2(0, r * 0.75)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.68, -r * 0.05), c + Vector2(r * 0.68, -r * 0.05), c + Vector2(0, r * 0.75)]), col)
 		"dice":
 			ci.draw_rect(Rect2(c - Vector2(r * 0.7, r * 0.7), Vector2(r * 1.4, r * 1.4)), col)
 			for p in [Vector2(-0.35, -0.35), Vector2(0, 0), Vector2(0.35, 0.35)]:
@@ -382,14 +405,14 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 		"restart":
 			ci.draw_arc(c, r * 0.6, -PI * 0.35, PI * 1.45, 24, col, w * 1.1, true)
 			var tip := c + Vector2(cos(-PI * 0.35), sin(-PI * 0.35)) * r * 0.6
-			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(r * 0.3, -r * 0.05), tip + Vector2(-r * 0.15, -r * 0.35), tip + Vector2(-r * 0.05, r * 0.25)]), col)
+			UiKit.poly(ci, PackedVector2Array([tip + Vector2(r * 0.3, -r * 0.05), tip + Vector2(-r * 0.15, -r * 0.35), tip + Vector2(-r * 0.05, r * 0.25)]), col)
 		"erase":
 			ci.draw_line(c + Vector2(-r * 0.55, -r * 0.55), c + Vector2(r * 0.55, r * 0.55), col, w * 1.3)
 			ci.draw_line(c + Vector2(r * 0.55, -r * 0.55), c + Vector2(-r * 0.55, r * 0.55), col, w * 1.3)
 		"undo":
 			ci.draw_arc(c + Vector2(r * 0.1, r * 0.1), r * 0.5, -PI * 0.5, PI * 0.6, 18, col, w * 1.1, true)
 			ci.draw_line(c + Vector2(r * 0.1, -r * 0.4), c + Vector2(-r * 0.45, -r * 0.4), col, w * 1.1)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.4), c + Vector2(-r * 0.35, -r * 0.72), c + Vector2(-r * 0.35, -r * 0.08)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.4), c + Vector2(-r * 0.35, -r * 0.72), c + Vector2(-r * 0.35, -r * 0.08)]), col)
 		"share":
 			var nodes := [c + Vector2(r * 0.5, -r * 0.55), c + Vector2(-r * 0.5, 0), c + Vector2(r * 0.5, r * 0.55)]
 			ci.draw_line(nodes[0], nodes[1], col, w)
@@ -400,11 +423,11 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			var a := c + Vector2(r * 0.6, -r * 0.6)
 			var b := c + Vector2(-r * 0.45, r * 0.45)
 			ci.draw_line(a, b, col, r * 0.36)
-			ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-r * 0.18, -r * 0.18), b + Vector2(r * 0.18, r * 0.18), c + Vector2(-r * 0.75, r * 0.75)]), col)
+			UiKit.poly(ci, PackedVector2Array([b + Vector2(-r * 0.18, -r * 0.18), b + Vector2(r * 0.18, r * 0.18), c + Vector2(-r * 0.75, r * 0.75)]), col)
 		"inbox":
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.1), Vector2(r * 1.5, r * 0.8)), col)
 			ci.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(0, r * 0.15), col, w * 1.1)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.35), c + Vector2(-r * 0.32, 0), c + Vector2(r * 0.32, 0)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(0, r * 0.35), c + Vector2(-r * 0.32, 0), c + Vector2(r * 0.32, 0)]), col)
 		"fit":
 			# Four corner brackets: "fit the whole board".
 			var q := r * 0.7
@@ -425,20 +448,20 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			sb.bg_color = col
 			sb.set_corner_radius_all(int(r * 0.32))
 			ci.draw_style_box(sb, body)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.45, r * 0.38), c + Vector2(-r * 0.05, r * 0.38), c + Vector2(-r * 0.55, r * 0.8)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.45, r * 0.38), c + Vector2(-r * 0.05, r * 0.38), c + Vector2(-r * 0.55, r * 0.8)]), col)
 			for i in 3:
 				ci.draw_circle(c + Vector2((i - 1) * r * 0.42, -r * 0.1), r * 0.12, Color(0, 0, 0, 0.35))
 		"install":
 			# Arrow down into a tray: "add to home screen".
 			ci.draw_line(c + Vector2(0, -r * 0.8), c + Vector2(0, r * 0.1), col, w * 1.2)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.38), c + Vector2(-r * 0.38, -r * 0.02), c + Vector2(r * 0.38, -r * 0.02)]), col)
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(0, r * 0.38), c + Vector2(-r * 0.38, -r * 0.02), c + Vector2(r * 0.38, -r * 0.02)]), col)
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.75, r * 0.2), c + Vector2(-r * 0.75, r * 0.72), c + Vector2(r * 0.75, r * 0.72), c + Vector2(r * 0.75, r * 0.2)]), col, w * 1.1, true)
 		"sparkle":
 			# A four-point star with a small one beside it: "what's new".
 			for s in [[c + Vector2(-r * 0.12, r * 0.08), r * 0.72], [c + Vector2(r * 0.55, -r * 0.5), r * 0.32]]:
 				var p: Vector2 = s[0]
 				var k: float = s[1]
-				ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -k), p + Vector2(k * 0.22, -k * 0.22), p + Vector2(k, 0), p + Vector2(k * 0.22, k * 0.22),
+				UiKit.poly(ci, PackedVector2Array([p + Vector2(0, -k), p + Vector2(k * 0.22, -k * 0.22), p + Vector2(k, 0), p + Vector2(k * 0.22, k * 0.22),
 					p + Vector2(0, k), p + Vector2(-k * 0.22, k * 0.22), p + Vector2(-k, 0), p + Vector2(-k * 0.22, -k * 0.22)]), col)
 		"flower":
 			# A bloom: petals round a gold centre (side gardens on the map).
@@ -447,7 +470,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 			# Treasure chest: lid, body, clasp.
 			var cw := r * 0.85
 			ci.draw_rect(Rect2(c + Vector2(-cw, -r * 0.05), Vector2(cw * 2, r * 0.75)), col)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-cw, -r * 0.1), c + Vector2(-cw * 0.8, -r * 0.6), c + Vector2(cw * 0.8, -r * 0.6), c + Vector2(cw, -r * 0.1)]), col.darkened(0.15))
+			UiKit.poly(ci, PackedVector2Array([c + Vector2(-cw, -r * 0.1), c + Vector2(-cw * 0.8, -r * 0.6), c + Vector2(cw * 0.8, -r * 0.6), c + Vector2(cw, -r * 0.1)]), col.darkened(0.15))
 			ci.draw_line(c + Vector2(-cw, -r * 0.08), c + Vector2(cw, -r * 0.08), col.darkened(0.35), w)
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.14, -r * 0.2), Vector2(r * 0.28, r * 0.34)), Color("#FFF3C4"))
 		"skip":
@@ -462,6 +485,8 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 ## A flower of `petals` petals in `col` with a gold centre. open (0..1) grows
 ## the petals from a bud to a full bloom.
 static func draw_flower(ci: CanvasItem, c: Vector2, r: float, col: Color, petals := 5, open := 1.0, spin := 0.0) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var n := maxi(3, petals)
 	var pr := r * (0.30 + 0.12 * open) * (5.0 / n if n > 6 else 1.0) + r * 0.06
 	for k in n:
@@ -477,12 +502,14 @@ static func draw_flower(ci: CanvasItem, c: Vector2, r: float, col: Color, petals
 
 
 static func draw_star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var pts := PackedVector2Array()
 	for k in 10:
 		var rr := r if k % 2 == 0 else r * 0.45
 		var a := -PI / 2 + k * PI / 5
 		pts.append(c + Vector2(cos(a), sin(a)) * rr)
-	ci.draw_colored_polygon(pts, col)
+	UiKit.poly(ci, pts, col)
 
 
 ## The Arrow Bloom mark: eight arrows bursting out of a centre like petals.
@@ -507,6 +534,8 @@ const BLOOM_COLS := ["ink", "#FF7A3D", "#22A06B", "#E9B10A"]
 
 
 static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Color, clock := 0.0) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var breathe := 1.0 + 0.03 * sin(clock * 2.2)
 	for i in 8:
 		var delay := i * 0.06
@@ -526,7 +555,7 @@ static func draw_bloom(ci: CanvasItem, c: Vector2, r: float, t: float, ink: Colo
 		ci.draw_circle(c + d * inner, wdt * 0.5, col)
 		var perp := d.orthogonal()
 		var tip := c + d * (outer + r * 0.2)
-		ci.draw_colored_polygon(PackedVector2Array([tip, c + d * (outer - r * 0.02) + perp * r * 0.15, c + d * (outer - r * 0.02) - perp * r * 0.15]), col)
+		UiKit.poly(ci, PackedVector2Array([tip, c + d * (outer - r * 0.02) + perp * r * 0.15, c + d * (outer - r * 0.02) - perp * r * 0.15]), col)
 	var ck := clampf(t / 0.35, 0.0, 1.0)
 	ci.draw_circle(c, r * 0.17 * ck, Color("#FF7A3D"))
 	ci.draw_circle(c, r * 0.08 * ck, Color("#FFD24A"))

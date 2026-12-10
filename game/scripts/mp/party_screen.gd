@@ -1480,7 +1480,7 @@ class RacerRow extends Control:
 			var col := Color("#E5484D") if i < hearts else Color(ink, 0.2)
 			draw_circle(c + Vector2(-3.5, -2), 4.5, col)
 			draw_circle(c + Vector2(3.5, -2), 4.5, col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -0.5), c + Vector2(8, -0.5), c + Vector2(0, 8)]), col)
+			UiKit.poly(self, PackedVector2Array([c + Vector2(-8, -0.5), c + Vector2(8, -0.5), c + Vector2(0, 8)]), col)
 		var col2 := ink
 		if state in ["1st", "2nd", "3rd", "4th", "Cleared"]:
 			col2 = UiKit.GREEN

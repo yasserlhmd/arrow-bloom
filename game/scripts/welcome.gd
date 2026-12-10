@@ -675,11 +675,11 @@ class Art extends Control:
 		var pts := PackedVector2Array()
 		for corner in [Vector2(-r * 0.8, -r * 0.15), Vector2(r * 0.8, -r * 0.15), Vector2(r * 0.8, r * 0.15), Vector2(-r * 0.8, r * 0.15)]:
 			pts.append(lid + corner.rotated(tip))
-		draw_colored_polygon(pts, body.darkened(0.15))
+		UiKit.poly(self, pts, body.darkened(0.15))
 		var rb := PackedVector2Array()
 		for corner in [Vector2(-r * 0.12, -r * 0.15), Vector2(r * 0.12, -r * 0.15), Vector2(r * 0.12, r * 0.15), Vector2(-r * 0.12, r * 0.15)]:
 			rb.append(lid + corner.rotated(tip))
-		draw_colored_polygon(rb, ribbon)
+		UiKit.poly(self, rb, ribbon)
 		var bob := sin(t * 4.0) * r * 0.03 if open <= 0.0 else 0.0
 		draw_circle(lid + Vector2(-r * 0.25, -r * 0.3 + bob).rotated(tip), r * 0.2, ribbon)
 		draw_circle(lid + Vector2(r * 0.25, -r * 0.3 + bob).rotated(tip), r * 0.2, ribbon)
@@ -824,7 +824,7 @@ class Art extends Control:
 				y = -f * (1.0 + 0.95 * k * f)
 				x += sway * f * f
 			pts.append(c + Vector2(x, y + 0.35) * r * 0.62)
-		draw_colored_polygon(pts, col)
+		UiKit.poly(self, pts, col)
 
 	## The streak flame drawn in one colour (grey when there is no streak).
 	func _grey_flame(c: Vector2, r: float, ink: Color) -> void:

@@ -348,6 +348,8 @@ class AvatarView extends Control:
 
 
 static func draw_face(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var ink := Color("#1F2430")
 	var w := Color.WHITE
 	var lw := maxf(2.0, r * 0.09)
@@ -398,7 +400,7 @@ static func draw_face(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			smile.call()
 			var tip := c + Vector2(0, -r * 1.05)
 			ci.draw_line(c + Vector2(0, -r * 0.55), tip, w, lw * 1.4, true)
-			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -r * 0.2), tip + Vector2(-r * 0.2, r * 0.05), tip + Vector2(r * 0.2, r * 0.05)]), w)
+			UiKit.poly(ci, PackedVector2Array([tip + Vector2(0, -r * 0.2), tip + Vector2(-r * 0.2, r * 0.05), tip + Vector2(r * 0.2, r * 0.05)]), w)
 		"bloom":
 			for k in 5:
 				var a := TAU * k / 5.0 - PI / 2
@@ -413,7 +415,7 @@ static func draw_face(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			dots.call()
 			smile.call(true)
 			var top := c + Vector2(r * 0.1, -r * 1.25)
-			ci.draw_colored_polygon(PackedVector2Array([top, c + Vector2(-r * 0.35, -r * 0.55), c + Vector2(r * 0.5, -r * 0.5)]), Color("#FFE066"))
+			UiKit.poly(ci, PackedVector2Array([top, c + Vector2(-r * 0.35, -r * 0.55), c + Vector2(r * 0.5, -r * 0.5)]), Color("#FFE066"))
 			ci.draw_circle(top, r * 0.1, Color("#FF6B8A"))
 		"pirate":
 			ci.draw_circle(re, eye, ink)
@@ -455,7 +457,7 @@ static func draw_face(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			dots.call()
 			smile.call()
 			var b := c + Vector2(0, -r * 0.7)
-			ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-r * 0.5, 0), b + Vector2(-r * 0.5, -r * 0.4), b + Vector2(-r * 0.25, -r * 0.15),
+			UiKit.poly(ci, PackedVector2Array([b + Vector2(-r * 0.5, 0), b + Vector2(-r * 0.5, -r * 0.4), b + Vector2(-r * 0.25, -r * 0.15),
 				b + Vector2(0, -r * 0.5), b + Vector2(r * 0.25, -r * 0.15), b + Vector2(r * 0.5, -r * 0.4), b + Vector2(r * 0.5, 0)]), Color("#FFD43B"))
 		"starry":
 			for e in [le, re]:
@@ -463,7 +465,7 @@ static func draw_face(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 				for k in 10:
 					var a := TAU * k / 10.0 - PI / 2
 					pts.append(e + Vector2(cos(a), sin(a)) * (r * 0.2 if k % 2 == 0 else r * 0.08))
-				ci.draw_colored_polygon(pts, Color("#FFE066"))
+				UiKit.poly(ci, pts, Color("#FFE066"))
 			smile.call(true)
 		_:
 			dots.call()

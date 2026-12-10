@@ -1451,7 +1451,7 @@ class Glyph extends Control:
 					var a := PI + PI * i / 12.0
 					body.append(c + Vector2(cos(a) * r * 0.42, -r * 0.12 + sin(a) * r * 0.5))
 				body.append(c + Vector2(r * 0.62, r * 0.38))
-				draw_colored_polygon(body + PackedVector2Array([c + Vector2(r * 0.42, -r * 0.12), c + Vector2(-r * 0.42, -r * 0.12)]).slice(0, body.size()), col)
+				UiKit.poly(self, body + PackedVector2Array([c + Vector2(r * 0.42, -r * 0.12), c + Vector2(-r * 0.42, -r * 0.12)]).slice(0, body.size()), col)
 				draw_rect(Rect2(c + Vector2(-r * 0.42, -r * 0.14), Vector2(r * 0.84, r * 0.52)), col)
 				draw_circle(c + Vector2(0, r * 0.55), r * 0.16, col)
 				draw_circle(c + Vector2(0, -r * 0.68), r * 0.1, col)
@@ -1461,9 +1461,9 @@ class Glyph extends Control:
 				for i in 17:
 					var a := PI + PI * i / 16.0
 					sh.append(c + Vector2(cos(a) * r * 0.62, r * 0.72 + sin(a) * r * 0.62))
-				draw_colored_polygon(sh, col)
+				UiKit.poly(self, sh, col)
 			"shield":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.78), c + Vector2(r * 0.62, -r * 0.52), c + Vector2(r * 0.55, r * 0.15),
+				UiKit.poly(self, PackedVector2Array([c + Vector2(0, -r * 0.78), c + Vector2(r * 0.62, -r * 0.52), c + Vector2(r * 0.55, r * 0.15),
 					c + Vector2(0, r * 0.78), c + Vector2(-r * 0.55, r * 0.15), c + Vector2(-r * 0.62, -r * 0.52)]), col)
 				draw_polyline(PackedVector2Array([c + Vector2(-r * 0.26, 0), c + Vector2(-r * 0.04, r * 0.22), c + Vector2(r * 0.3, -r * 0.2)]), Color(0, 0, 0, 0.35), w, true)
 			"question":
@@ -1474,7 +1474,7 @@ class Glyph extends Control:
 				draw_circle(c + Vector2(0, -r * 0.5), w * 0.9, col)
 				draw_line(c + Vector2(0, -r * 0.15), c + Vector2(0, r * 0.65), col, w * 1.4)
 			"danger":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.75), c + Vector2(r * 0.8, r * 0.62), c + Vector2(-r * 0.8, r * 0.62)]), col)
+				UiKit.poly(self, PackedVector2Array([c + Vector2(0, -r * 0.75), c + Vector2(r * 0.8, r * 0.62), c + Vector2(-r * 0.8, r * 0.62)]), col)
 				draw_line(c + Vector2(0, -r * 0.25), c + Vector2(0, r * 0.2), Color(0, 0, 0, 0.45), w * 1.2)
 				draw_circle(c + Vector2(0, r * 0.42), w * 0.7, Color(0, 0, 0, 0.45))
 			"hand":

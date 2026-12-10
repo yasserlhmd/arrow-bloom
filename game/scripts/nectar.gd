@@ -263,12 +263,14 @@ static func duration_text(s: int) -> String:
 
 ## A drop of nectar (the currency icon): amber with a shine.
 static func draw_drop(ci: CanvasItem, c: Vector2, r: float) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var pts := PackedVector2Array()
 	for i in 25:
 		var a := PI * i / 24.0
 		pts.append(c + Vector2(cos(a) * r * 0.62, r * 0.25 + sin(a) * r * 0.62))
 	pts.append(c + Vector2(0, -r * 0.95))
-	ci.draw_colored_polygon(pts, AMBER)
+	UiKit.poly(ci, pts, AMBER)
 	ci.draw_circle(c + Vector2(0, r * 0.25), r * 0.45, HONEY)
 	ci.draw_circle(c + Vector2(-r * 0.2, r * 0.12), r * 0.13, Color(1, 1, 1, 0.8))
 
@@ -276,6 +278,8 @@ static func draw_drop(ci: CanvasItem, c: Vector2, r: float) -> void:
 ## The hive: a stacked dome, bigger bands per size, honey showing how full
 ## the jar is, and bees flying round (still when calm).
 static func draw_hive(ci: CanvasItem, c: Vector2, r: float, level: int, fill_: float, t: float, calm := false) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var bands := 3 + level
 	var bh := r * 1.5 / bands
 	var base_y := c.y + r * 0.75
@@ -302,6 +306,8 @@ static func draw_hive(ci: CanvasItem, c: Vector2, r: float, level: int, fill_: f
 
 
 static func draw_bee(ci: CanvasItem, p: Vector2, s: float, a: float) -> void:
+	if not (s >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	ci.draw_circle(p + Vector2(-s * 0.3, -s * 0.7), s * 0.6, Color(1, 1, 1, 0.75))
 	ci.draw_circle(p + Vector2(s * 0.3, -s * 0.7), s * 0.6, Color(1, 1, 1, 0.75))
 	ci.draw_circle(p, s, Color("#FFD24A"))
@@ -311,6 +317,8 @@ static func draw_bee(ci: CanvasItem, p: Vector2, s: float, a: float) -> void:
 
 ## One decoration, standing on the ground at c (c = its base centre), r tall.
 static func draw_decor(ci: CanvasItem, id: String, c: Vector2, r: float, t: float, calm := false) -> void:
+	if not (r >= 0.5):   # nothing to draw (also NaN); a zero size makes degenerate polygons
+		return
 	var sway := 0.0 if calm else sin(t * 2.0 + c.x * 0.05)
 	match id:
 		"mushrooms":
@@ -322,7 +330,7 @@ static func draw_decor(ci: CanvasItem, id: String, c: Vector2, r: float, t: floa
 				for i in 17:
 					var a := PI + PI * i / 16.0
 					cap.append(Vector2(x, c.y - h) + Vector2(cos(a) * r * 0.3 * float(m[1]) / 0.6, sin(a) * r * 0.22))
-				ci.draw_colored_polygon(cap, m[2])
+				UiKit.poly(ci, cap, m[2])
 				ci.draw_circle(Vector2(x - r * 0.08, c.y - h - r * 0.1), r * 0.05, Color.WHITE)
 				ci.draw_circle(Vector2(x + r * 0.1, c.y - h - r * 0.06), r * 0.04, Color.WHITE)
 		"butterflies":
@@ -341,13 +349,13 @@ static func draw_decor(ci: CanvasItem, id: String, c: Vector2, r: float, t: floa
 			for i in 17:
 				var a := PI * i / 16.0
 				bowl.append(Vector2(c.x, c.y - r * 0.62) + Vector2(cos(a) * r * 0.42, sin(a) * r * 0.16))
-			ci.draw_colored_polygon(bowl, Color("#CBD5E1"))
+			UiKit.poly(ci, bowl, Color("#CBD5E1"))
 			ci.draw_line(Vector2(c.x - r * 0.42, c.y - r * 0.62), Vector2(c.x + r * 0.42, c.y - r * 0.62), Color("#38BDF8"), maxf(2.0, r * 0.08))
 			# A little bird on the rim.
 			var b := Vector2(c.x + r * 0.28, c.y - r * 0.78 + (0.0 if calm else absf(sin(t * 3.0)) * -r * 0.04))
 			ci.draw_circle(b, r * 0.11, Color("#0EA5E9"))
 			ci.draw_circle(b + Vector2(r * 0.08, -r * 0.08), r * 0.07, Color("#0EA5E9"))
-			ci.draw_colored_polygon(PackedVector2Array([b + Vector2(r * 0.14, -r * 0.1), b + Vector2(r * 0.22, -r * 0.07), b + Vector2(r * 0.14, -r * 0.04)]), Color("#F59E0B"))
+			UiKit.poly(ci, PackedVector2Array([b + Vector2(r * 0.14, -r * 0.1), b + Vector2(r * 0.22, -r * 0.07), b + Vector2(r * 0.14, -r * 0.04)]), Color("#F59E0B"))
 		"lanterns":
 			ci.draw_line(Vector2(c.x - r * 0.45, c.y - r * 0.9), Vector2(c.x + r * 0.45, c.y - r * 0.8), Color("#7C5A3A"), maxf(1.5, r * 0.04))
 			for k in 3:
@@ -363,7 +371,7 @@ static func draw_decor(ci: CanvasItem, id: String, c: Vector2, r: float, t: floa
 			for i in 33:
 				var a := TAU * i / 32.0
 				pond.append(Vector2(c.x, c.y - r * 0.14) + Vector2(cos(a) * r * 0.62, sin(a) * r * 0.16))
-			ci.draw_colored_polygon(pond, Color("#38BDF8"))
+			UiKit.poly(ci, pond, Color("#38BDF8"))
 			ci.draw_circle(Vector2(c.x - r * 0.2, c.y - r * 0.15), r * 0.12, Color("#22A06B"))
 			UiKit.draw_flower(ci, Vector2(c.x + r * 0.22, c.y - r * 0.2), r * 0.14, Color("#F9A8D4"), 5)
 		"rainbow":
