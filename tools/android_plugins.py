@@ -98,6 +98,16 @@ for d, _dirs, files in os.walk(os.path.join(addons, "admob")):
             t = open(os.path.join(d, f), encoding="utf-8", errors="ignore").read()
             keys.update(re.findall(r'"(admob/[A-Za-z0-9_/]+)"', t))
 print("admob settings seen:", sorted(keys))
+# Diagnostic: where does this plugin version keep the App ID?
+for d, _dirs, files in os.walk(os.path.join(addons, "admob")):
+    for f in files:
+        fp = os.path.join(d, f)
+        if f.endswith((".cfg", ".json")) and "/ios/" not in fp:
+            print("admob file:", os.path.relpath(fp, addons))
+        if f.endswith((".gd", ".cfg")) and "/ios/" not in fp:
+            for n, ln in enumerate(open(fp, encoding="utf-8", errors="ignore"), 1):
+                if re.search(r"app_?id|application_id|\.cfg|ConfigFile", ln, re.I):
+                    print("  %s:%d: %s" % (os.path.relpath(fp, addons), n, ln.strip()[:200]))
 settings = {}
 for k in keys:
     kl = k.lower()

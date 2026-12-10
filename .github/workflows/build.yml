@@ -434,7 +434,7 @@ jobs:
           echo "reminders receiver OK"
       - name: The APK has AdMob and Play Billing
         run: |
-          grep -n "APPLICATION_ID\|com.android.vending.BILLING\|gms.ads" manifest.txt || true
+          grep -n -A2 "APPLICATION_ID\|com.android.vending.BILLING\|gms.ads" manifest.txt || true
           DEX=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
           for d in dex/classes*.dex; do $DEX "$d"; done | grep "Class descriptor" | grep -ci "google/android/gms/ads\|billingclient" || true
           grep -q "com.google.android.gms.ads.APPLICATION_ID" manifest.txt
