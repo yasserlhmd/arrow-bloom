@@ -31,12 +31,16 @@ func _home(main) -> void:
 	var saved: Dictionary = Save.data.duplicate(true)
 	Save.data["trained"] = true
 	Save.data["gift_day"] = ""
+	Save.data.get_or_add("settings", {})["events"] = false   # Bloom Rush has its own test
+	Save.data.erase("league")   # earlier smoke steps joined this week's league (its own chip)
 	main._show(main.home)
 	main.overlay.visible = false
 	await get_tree().process_frame
 	var bar: Node = main.home.find_child("TabBar", true, false)
 	_ok(bar != null and bar.get_child(0).get_child_count() == 5, "tab bar with 5 tabs")
-	_ok(main.home_strip.visible and main.home_strip.get_child_count() == 1, "free gift in the strip")
+	# Other entries (a live weekly event) may join it depending on the day.
+	var ents := HomeUI.strip_entries(main)
+	_ok(main.home_strip.visible and not ents.is_empty() and ents[0]["id"] == "gift", "free gift in the strip")
 	# Coin counter opens Get coins, not the shop.
 	main.home_coin[0].pressed.emit()
 	await get_tree().process_frame
@@ -84,10 +88,12 @@ func _texts() -> void:
 	_ok(Welcome.headline("Pickle", 3 * 3600, 9) == "Good morning, Pickle!", "morning")
 	_ok(Welcome.headline("", 3 * 3600, 21) == "Good evening!", "evening")
 	_ok(Welcome.streak_note(4, true, 0, true) == "Done for today. See you tomorrow!", "done today")
-	_ok(Welcome.streak_note(0, false, 0, false) == "Play the daily puzzle to start one", "no streak")
-	_ok(Welcome.streak_note(0, false, 5, true) == "Your streak ended. Play the daily to start again", "ended")
-	_ok(Welcome.streak_note(3, false, 1, true) == "A freeze saved your streak. Play the daily today!", "freeze")
-	_ok(Welcome.streak_note(3, false, 0, true) == "Play today's daily to keep it going", "keep")
+	_ok(Welcome.streak_note(1, false, 0, false) == "Finish a board today to start a streak", "no streak")
+	_ok(Welcome.streak_note(1, false, 0, true) == "Your streak ended. Finish a board today to start again", "ended")
+	_ok(Welcome.streak_note(4, false, 1, true) == "A freeze saved your streak. Finish a board today!", "freeze")
+	_ok(Welcome.streak_note(4, false, 0, true) == "Finish one board today to keep it going", "keep")
+	_ok(Welcome.title_text(6, "Hi!") == "Day 6 in a row!" and Welcome.title_text(1, "Hi!") == "Hi!", "title")
+	_ok(Welcome.tomorrow_text(Streak.reward_for(7, 0)) == "Tomorrow: 90 coins + week chest", "tomorrow chest")
 	# Every text the card can show has an Arabic translation.
 	var ar = JSON.parse_string(FileAccess.get_file_as_string("res://i18n/ar.json"))
 	for k in ["We missed you, %s!", "We missed you!", "Welcome back, %s!", "Welcome back!",
@@ -95,10 +101,12 @@ func _texts() -> void:
 			"Good night!", "Good morning!", "Good afternoon!", "Good evening!",
 			"Last played a few minutes ago", "Last played earlier today", "Last played yesterday",
 			"Last played 2 days ago", "Last played %d days ago", "It's been %d days since you last played",
-			"Last played over a month ago", "Done for today. See you tomorrow!", "Play the daily puzzle to start one",
-			"Your streak ended. Play the daily to start again", "A freeze saved your streak. Play the daily today!",
-			"Play today's daily to keep it going", "Daily gift", "Opening...", "Gift claimed", "Next gift tomorrow",
-			"+%d coins", "A new gift every day", "Day streak", "Close"]:
+			"Last played over a month ago", "Done for today. See you tomorrow!", "Finish a board today to start a streak",
+			"Your streak ended. Finish a board today to start again", "A freeze saved your streak. Finish a board today!",
+			"Finish one board today to keep it going", "Day %d gift", "Opening...", "Gift claimed", "Next gift tomorrow",
+			"+%d coins", "Day %d in a row!", "Tomorrow: %d coins", "Tomorrow: %d coins + week chest", "Today",
+			"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "%d gifts parachuted in", "Today's gift",
+			"Bring back your %d-day streak", "Once a month, today only", "Close"]:
 		_ok(ar is Dictionary and ar.has(k), "Arabic for: " + k)
 
 
@@ -132,7 +140,9 @@ func _live(main) -> void:
 	await get_tree().create_timer(Welcome.OPEN + 0.2).timeout
 	_ok(Save.coins() == coins + main.GIFT_COINS, "gift claimed when the box opens")
 	_ok(not main._gift_ready(), "gift used for today")
-	await get_tree().create_timer(1.0).timeout
+	_ok(is_instance_valid(w.shower) and w.shower.chutes.size() >= 1, "gift falls on parachutes")
+	await get_tree().create_timer(GiftShower.FALL + 1.2).timeout
+	_ok(not is_instance_valid(w.shower), "every parachute landed")
 	_ok(int(main.home_coin[1].text) == Save.coins(), "wallet counted up")
 	# A tap after the show closes it.
 	w.t = Welcome.END + 0.1
@@ -177,8 +187,9 @@ func shots(main, dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	Save.data["trained"] = true
 	Save.data["level"] = 23
-	Save.data["streak"] = 6
+	Save.data["streak"] = 5
 	Save.data["freezes"] = 1
+	Save.data["play_days"] = [Save._date(-5), Save._date(-4), Save._date(-3), Save._date(-2), Save._date(-1)]
 	Save.data["daily_done"] = [Save._date(-1)]
 	Save.last_played_at = int(Time.get_unix_time_from_system()) - 2 * 86400 - 3600
 	for size in [Vector2i(540, 960), Vector2i(1280, 800)]:
@@ -191,7 +202,7 @@ func shots(main, dir: String) -> void:
 		await get_tree().process_frame
 		main.overlay.visible = false
 		main.welcome.maybe_show(true)
-		for at in [0.5, 1.0, 1.45, 2.4]:
+		for at in [0.3, 1.0, 1.6, 3.2]:
 			while main.welcome.t < at:
 				await get_tree().process_frame
 			await RenderingServer.frame_post_draw

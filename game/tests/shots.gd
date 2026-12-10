@@ -151,11 +151,19 @@ func win_demo(main, out: String) -> void:
 		if OS.get_environment("WIN_CALM") != "":
 			Sfx.reduced_motion = true
 		Save.data["level"] = 36
+		# First board of the day on a 5-day streak: "Day 6 kept!" on the card,
+		# and this board's seed kept for a result-card shower.
+		Save.data["play_days"] = [Save._date(-5), Save._date(-4), Save._date(-3), Save._date(-2), Save._date(-1)]
+		Save.data["streak"] = 5
 		main._start_level(36)
+		main.drops.pending_shower = OS.get_environment("WIN_SHOWER") != ""
 		await get_tree().create_timer(1.0).timeout
 		await _clear(main, 0.05)
 		await _snap(main, "win-1-wave", 0.75)
 		await _snap(main, "win-2-card", 1.9)
+		if main.drops.pending_shower or OS.get_environment("WIN_SHOWER") != "":
+			for i in 5:
+				await _snap(main, "win-3-shower-%d" % i, 0.35)
 		get_tree().quit()
 		return
 	Save.data["level"] = 52

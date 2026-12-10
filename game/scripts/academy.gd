@@ -16,7 +16,7 @@ extends RefCounted
 ## - A daily drill reviews skills that are due (1, 3, 7, 14, 30 days apart)
 ##   and pays a few coins once a day.
 ## - After the second loss on the same level, "Why did I lose?" names the
-##   mistake behind the last blocked tap and offers a short practice.
+##   mistake behind the last mis-tap and offers a short practice.
 ## Lesson text lives in res://academy/lessons.json (English source, other
 ## languages through the normal translation files).
 
@@ -44,7 +44,7 @@ const TAG_SKILLS := {
 	"interlock": "new", "mirror": "solve", "picture": "solve", "hard": "tgt", "super_hard": "exam",
 }
 ## Skills that also open once the player reaches this level.
-const LEVEL_UNLOCK := {"fdir": 12, "free": 12, "new": 18, "tgt": 25, "solve": 25, "cyc": 35}
+const LEVEL_UNLOCK := {"cmb": 3, "fdir": 12, "free": 12, "new": 18, "tgt": 25, "solve": 25, "cyc": 35}
 const FAILS_FOR_HELP := 2
 
 var main: Node
@@ -286,7 +286,7 @@ func fails_for(key: String) -> int:
 	return int(_p()["fails"].get(key, 0))
 
 
-## The skill behind a blocked tap, and a plain explanation.
+## The skill behind a mis-tap, and a plain explanation.
 func diagnose(st: PuzzleState, i: int, tail: bool) -> Array:
 	if i < 0 or i >= st.arrows.size():
 		return ["can", tr("Before each tap, walk your eye from the triangle to the edge. Any piece of another arrow on that line blocks it.")]
@@ -334,6 +334,16 @@ func open() -> void:
 	main.move_child(screen, main.play.get_index() + 1)
 	main._show(screen)
 	main._fit_pill.call_deferred(_coin)
+
+
+## "Words to know": the glossary page (words.gd). back = where Back goes.
+func open_words(back: Callable, focus := "") -> void:
+	_demo_gen += 1
+	var v := _frame(tr("Words to know"), back)
+	var intro: Label = main._label(tr("Every word in the game, with what it means."), 22)
+	intro.modulate.a = 0.75
+	v.add_child(intro)
+	v.add_child(Words.build_list(Color(main.pal["ink"]), main.is_layout_rtl(), focus))
 
 
 func _frame(title: String, back: Callable) -> VBoxContainer:
@@ -396,13 +406,17 @@ func _build_hub() -> Control:
 	body.add_child(rank)
 	var daily: Button
 	if daily_ready():
-		daily = main._button(tr("Daily drill: 5 questions, +%d coins") % daily_coins(), func(): start_session("daily", ""), 28)
+		daily = main._button(tr("Daily quiz: 5 questions, +%d coins") % daily_coins(), func(): start_session("daily", ""), 28)
 		main._accent_button(daily, UiKit.GREEN)
 		main._icon_label(daily, "daily", true)
 	else:
-		daily = main._button(tr("Daily drill done. Come back tomorrow."), func(): pass, 24)
+		daily = main._button(tr("Daily quiz done. Come back tomorrow."), func(): pass, 24)
 		daily.disabled = true
 	body.add_child(daily)
+	var words: Button = main._button(tr("Words to know"), func(): open_words(open), 26)
+	main._icon_label(words, "hint", false)
+	words.name = "WordsButton"
+	body.add_child(words)
 
 	for ch in CHAPTERS.size():
 		var head: Label = main._label(tr(CHAPTERS[ch]), 30)
@@ -520,6 +534,8 @@ func _board_area(v: VBoxContainer) -> void:
 	board.wrong_tap.connect(_on_board_wrong)
 	board.escaped.connect(_on_board_escaped)
 	board.cleared.connect(_on_board_cleared)
+	board.combo_ended.connect(_on_board_combo_ended)
+	board.combo_pay = false
 
 
 func open_lesson(id: String) -> void:
@@ -615,6 +631,14 @@ func _play_demo(cmds: Array) -> void:
 				overlay.rays.clear()
 				board._tap(i, 0 if board.state.arrows[i]["two_way"] else -1)
 				await _wait(1.0)
+			"quick":
+				# Fast enough to keep a combo going (Combo.WINDOW).
+				overlay.rays.clear()
+				board._tap(i, 0 if board.state.arrows[i]["two_way"] else -1)
+				await _wait(0.6)
+			"wait":
+				# Long enough for a combo to run out.
+				await _wait(Combo.WINDOW + 0.8)
 			"flyT":
 				overlay.rays.clear()
 				board._tap(i, 1)
@@ -705,7 +729,7 @@ func start_session(kind: String, id: String) -> void:
 	_qi = 0
 	_right = 0
 	_total_ms = 0
-	var title := tr("Daily drill") if kind == "daily" else (tr("Mastery check") if kind == "mastery" else tr("Practice")) + ": " + tr(by_id[id]["name"])
+	var title := tr("Daily quiz") if kind == "daily" else (tr("Mastery check") if kind == "mastery" else tr("Practice")) + ": " + tr(by_id[id]["name"])
 	var v := _frame(title, open)
 	_progress = main._label("", 22)
 	_progress.modulate.a = 0.6
@@ -814,6 +838,8 @@ func _next_question() -> void:
 			main._accent_button(done, ACCENT)
 		"play":
 			_update_hearts()
+	_combo_end = 0
+	_combo_why = ""
 	_q_start = Time.get_ticks_msec()
 
 
@@ -842,8 +868,10 @@ func _prompt_for(q: Dictionary) -> String:
 			if q.get("show_count", false):
 				t += " " + tr("(%d to find)") % q["set"].size()
 		"play":
-			if q.get("mode", "") == "target":
-				t = tr("Get the star arrow out with no bounces, using only the arrows you need.")
+			if q.get("mode", "") == "combo":
+				t = tr("Make a combo of x%d: clear arrows one after another, each within %s seconds. No mis-taps.") % [int(q["need"]), Combo._secs()]
+			elif q.get("mode", "") == "target":
+				t = tr("Get the target arrow out with no bounces, using only the arrows you need.")
 			else:
 				t = tr("Clear the whole board. You have %d hearts.") % int(q.get("hearts", 3))
 	return t
@@ -900,7 +928,9 @@ func _on_board_wrong(arrow: int, repeated: bool) -> void:
 		return
 	_hearts -= 1
 	_update_hearts()
-	if _q.get("mode", "") == "target" or _hearts <= 0:
+	if _q.get("mode", "") == "combo":
+		_combo_why = "blocked"
+	if _q.get("mode", "") in ["target", "combo"] or _hearts <= 0:
 		board.locked = true
 		_check(false)
 
@@ -909,6 +939,14 @@ func _on_board_escaped(ids: Array, _cells: int, _coins: int, _chain: bool) -> vo
 	if _kind == "lesson" or _answered or _q.get("ask", "") != "play" or board.remote:
 		return
 	_taps += 1
+	if _q.get("mode", "") == "combo":
+		if board.combo >= int(_q["need"]):
+			board.locked = true
+			_check(true)
+		elif board.state.remaining == 0:
+			board.locked = true
+			_check(false)
+		return
 	if _q.get("mode", "") == "target":
 		if int(_q["star"]) in ids:
 			board.locked = true
@@ -916,6 +954,21 @@ func _on_board_escaped(ids: Array, _cells: int, _coins: int, _chain: bool) -> vo
 		elif _taps > _q["need"].size() + 1:
 			board.locked = true
 			_check(false)
+
+
+## Combo practice fails when the combo runs out of time before "need".
+## (A mis-tap fails it in _on_board_wrong.)
+var _combo_end := 0
+var _combo_why := ""
+
+func _on_board_combo_ended(n: int, why: String) -> void:
+	if _kind == "lesson" or _answered or _q.get("mode", "") != "combo":
+		return
+	_combo_end = n
+	_combo_why = why
+	if why == "time":
+		board.locked = true
+		_check(false)
 
 
 func _on_board_cleared() -> void:
@@ -1012,11 +1065,17 @@ func _explain(picked: int) -> String:
 				return tr("None this time: nothing was waiting on that space.")
 			return tr("Green: the right ones. Red: picked by mistake.")
 		"play":
+			if q.get("mode", "") == "combo":
+				if _combo_why == "blocked":
+					return tr("A mis-tap ends the combo. Tap only arrows whose path is clear.")
+				if _combo_why == "time":
+					return tr("Too slow: the combo ended at x%d. Find the next free arrow while the last one flies.") % _combo_end
+				return tr("The board ran out before x%d. Next time keep the taps coming faster.") % int(q["need"])
 			if q.get("mode", "") == "target":
 				for i in q["need"]:
 					overlay.marks[i] = GOLD_MEDAL
 				overlay.queue_redraw()
-				return tr("Work backwards from the star: only the marked arrows had to leave before it.")
+				return tr("Work backwards from the target: only the marked arrows had to leave before it.")
 			return tr("Out of hearts. Before each tap, walk the line from the triangle to the edge.")
 	return ""
 
@@ -1070,7 +1129,7 @@ func _finish_session() -> void:
 			Save.add_coins(daily_coins())
 			SeasonPass.earn("academy")
 			extra = tr("+%d coins") % daily_coins()
-			body = tr("See you tomorrow for the next drill.")
+			body = tr("See you tomorrow for the next quiz.")
 	Save.save()
 	buttons.append([tr("Back to Academy"), open, null, "school"])
 	main._panel(title, body, -1, extra, buttons)

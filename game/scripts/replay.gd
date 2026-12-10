@@ -14,6 +14,8 @@ const SLIDE := 6    # Slide booster: a: arrow, b: end (0 head, 1 tail)
 
 const LINK_VERSION := 1
 const LINK_PREFIX := "#r-"
+const TRAILER := 0xAB
+const NAME_BIT := 64      # ReplayStage.SHOW_NAME
 
 var level: Dictionary = {}
 var title := ""
@@ -24,10 +26,27 @@ var events: Array = []    # [t, kind, a, b]
 var link_opts := 0        # hide flags carried by a link (see ReplayStage)
 var link_from := -1.0     # clip range carried by a link
 var link_to := -1.0
+var player := ""          # who played (Profile name), shown on shared clips
+var avatar := ""          # Profile avatar id
+var day := 0              # the day it was played (days since 1970), 0 = unknown
 
 
 func _init(l: Dictionary = {}) -> void:
 	level = l
+	day = today()
+
+
+static func today() -> int:
+	return int(Time.get_unix_time_from_system() / 86400.0)
+
+
+## "8 Dec 2026" (month name translated).
+static func date_text(d: int) -> String:
+	if d <= 0:
+		return ""
+	const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	var dd := Time.get_date_dict_from_unix_time(d * 86400)
+	return "%d %s %d" % [dd["day"], TranslationServer.translate(MONTHS[dd["month"] - 1]), dd["year"]]
 
 
 func add(t: float, kind: int, a := -1, b := -1) -> void:
@@ -170,6 +189,20 @@ func encode(opts := 0, from_t := -1.0, to_t := -1.0) -> String:
 		last = maxi(last, cs)
 		b.append(int(e[1]) | ((clampi(int(e[3]) + 1, 0, 3)) << 3))
 		_varint(b, int(e[2]) + 1)
+	# Optional trailer (older games stop reading after the events): the day
+	# it was played and, when the clip shows it, the player's name and face.
+	b.append(TRAILER)
+	_varint(b, maxi(day, 0))
+	var nm := player.strip_edges() if opts & NAME_BIT else ""
+	var ai := 0
+	if nm != "":
+		for i in Profile.AVATARS.size():
+			if Profile.AVATARS[i]["id"] == avatar:
+				ai = i + 1
+		var raw := nm.substr(0, 20).to_utf8_buffer()
+		_varint(b, ai)
+		_varint(b, raw.size())
+		b.append_array(raw)
 	return Marshalls.raw_to_base64(b).replace("+", "-").replace("/", "_").replace("=", "")
 
 
@@ -215,6 +248,18 @@ static func decode(code: String) -> Replay:
 		pos[0] += 1
 		var a := _read(b, pos) - 1
 		r.events.append([cs / 100.0, kb & 7, a, ((kb >> 3) & 3) - 1])
+	r.day = 0
+	if pos[0] < b.size() and b[pos[0]] == TRAILER:
+		pos[0] += 1
+		r.day = _read(b, pos)
+		if pos[0] < b.size():
+			var ai := _read(b, pos)
+			var ln := _read(b, pos)
+			if ln > 0 and ln <= 80 and pos[0] + ln <= b.size():
+				r.player = b.slice(pos[0], pos[0] + ln).get_string_from_utf8()
+				pos[0] += ln
+				if ai > 0 and ai <= Profile.AVATARS.size():
+					r.avatar = Profile.AVATARS[ai - 1]["id"]
 	r.level = level_for(r.source)
 	if r.level.is_empty():
 		return null

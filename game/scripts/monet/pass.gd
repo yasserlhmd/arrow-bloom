@@ -137,7 +137,7 @@ static func open(main, scroll_to := -1) -> void:
 	bar.label_override = main.tr("XP %d / %d") % [cur, per]
 	bar.set_progress(cur, per)
 	box.add_child(bar)
-	var how: Label = main._label(main.tr("Win levels, play the daily puzzle and the Academy drill to earn XP. Tiers can't be bought."), 18)
+	var how: Label = main._label(main.tr("Clear levels, play the daily puzzle and the Academy's Daily quiz to earn XP. Tiers can't be bought."), 18)
 	how.modulate.a = 0.7
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(how)

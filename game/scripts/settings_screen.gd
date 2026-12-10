@@ -605,13 +605,18 @@ func _sec_gameplay(box: VBoxContainer) -> void:
 			set_pref("peek", on))
 	_toggle(c, tr("Welcome card"), tr("Once a day on Home: your gift, your streak and when you last played."),
 		func(): return bool(pref("welcome_card", true)), func(on: bool): set_pref("welcome_card", on))
-	_toggle(c, tr("Surprise drops"), tr("Now and then a bonus gift drops onto the board."),
+	_toggle(c, tr("Bloom seeds"), tr("Now and then a bloom seed floats past. Tap it for a surprise."),
 		func(): return Drops.enabled(), func(on: bool):
 			Drops.set_enabled(on)
 			if not on and main.get("drops"):
 				main.drops.clear())
 	if _providers.has("drops") and not _indexing:
 		_providers["drops"].call(c)
+	_toggle(c, tr("Bloom Rush"), tr("A daily race: clear 7 new levels in a row against 99 rivals. Winners share a coin pot."),
+		func(): return BloomRush.switched_on(), func(on: bool):
+			set_pref("events", on)
+			if main.has_method("_refresh_strip") and main.home_strip:
+				main._refresh_strip())
 	var c2 := _card(box)
 	_toggle(c2, tr("Show the timer"), tr("Seconds on this board, next to the level name."),
 		func(): return bool(pref("show_timer", false)), func(on: bool):
@@ -689,18 +694,23 @@ func _sec_controls(box: VBoxContainer) -> void:
 	_try_area(box, tr("Try it here"))
 
 
+## Saves the language and reloads the game in it (also used by Home's globe).
+static func switch_lang(m: Node, code: String) -> void:
+	if code == I18n.lang or not I18n.has(code):
+		return
+	set_pref("lang", code)
+	I18n.set_lang(code)
+	I18n.reloaded = true
+	m.get_tree().reload_current_scene.call_deferred()
+
+
 func _sec_language(box: VBoxContainer) -> void:
 	var c := _card(box)
 	for e in I18n.LANGS:
 		var code: String = e[0]
 		var on: bool = code == I18n.lang
 		var r := _nav_row(c, "globe", Color("#14B8A6"), e[1], tr("In use") if on else "", func():
-			if code == I18n.lang:
-				return
-			set_pref("lang", code)
-			I18n.set_lang(code)
-			I18n.reloaded = true
-			main.get_tree().reload_current_scene.call_deferred(), on, not on)
+			switch_lang(main, code), on, not on)
 		if r:
 			r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			r.set_meta("test_skip", true)   # reloads the whole game
@@ -712,12 +722,27 @@ func _sec_language(box: VBoxContainer) -> void:
 func _sec_notify(box: VBoxContainer) -> void:
 	var c := _card(box)
 	_toggle(c, tr("Daily puzzle reminder"), tr("One nudge a day when the new daily board is ready."),
-		func(): return bool(pref("notify_daily", true)), func(on: bool): set_pref("notify_daily", on))
+		func(): return bool(pref("notify_daily", true)), func(on: bool):
+			set_pref("notify_daily", on)
+			Reminders.sync(main))
 	_toggle(c, tr("Streak reminder"), tr("A heads-up in the evening if your streak is about to end."),
-		func(): return bool(pref("notify_streak", true)), func(on: bool): set_pref("notify_streak", on))
+		func(): return bool(pref("notify_streak", true)), func(on: bool):
+			set_pref("notify_streak", on)
+			Reminders.sync(main))
 	_toggle(c, tr("Events and new albums"), tr("When a weekly event or a new picture album starts."),
-		func(): return bool(pref("notify_events", true)), func(on: bool): set_pref("notify_events", on))
-	_note(c, tr("Reminders arrive in the phone app once it is in the store. Your choices are kept until then."))
+		func(): return bool(pref("notify_events", true)), func(on: bool):
+			set_pref("notify_events", on)
+			Reminders.sync(main))
+	match Reminders.permission():
+		"default":
+			_action(c, "daily", tr("Turn on reminders"), tr("Your phone or browser asks once. Never more than one reminder a day."), func():
+				Reminders.request(main), UiKit.CORAL)
+		"denied":
+			_note(c, tr("Notifications are blocked for Arrow Bloom. Turn them on in your phone or browser settings."))
+		"granted":
+			_note(c, tr("At most one reminder a day, between 10:00 and 20:30. After three days without playing they stop."))
+		_:
+			_note(c, tr("Reminders work in the Android app, and on the web in Chrome on Android once the game is added to your Home screen."))
 	var c2 := _card(box)
 	var P = _global("Privacy")
 	_toggle(c2, tr("Sponsor messages in the Inbox"), tr("Always marked Sponsored, always with a real reward, at most one at a time. Never for players under 13. Turning them off keeps every normal reward."),
@@ -772,7 +797,7 @@ func _sec_privacy(box: VBoxContainer) -> void:
 				P._p()["analytics"] = on
 				Save.save())
 	var adult: bool = P != null and bool(P.adult_known())
-	var r := _toggle(c, tr("Personalised ads"), tr("Ads picked from your interests. Off until you tell us you're 18 or older; ads still show, just not personalised.") if not adult else tr("Ads picked from your interests. Off shows ads that are not personalised."),
+	var r := _toggle(c, tr("Personalised ads"), tr("Ads picked from your interests. Off until you add a birth month and year below; ads still show, just not personalised.") if not adult else tr("Ads picked from your interests. Off shows ads that are not personalised."),
 		func(): return bool(P.personalised_ads()) if P else false, func(on: bool):
 			if P:
 				P._p()["ads"] = on
@@ -781,10 +806,11 @@ func _sec_privacy(box: VBoxContainer) -> void:
 		r.disabled = true
 	var c2 := _card(box)
 	if P:
-		var age_txt := tr("Not asked yet") if not bool(P.asked()) else (tr("Under 13") if bool(P.is_child()) else tr("Set"))
-		_action(c2, "person", tr("Your age"), age_txt + " · " + tr("We only ask when a feature needs it."), func(): P.open_age_gate(main, func(_a = null): _refresh()), null)
+		var bt: String = P.birth_text(main)
+		var age_sub := (bt + " · " + tr("Tap to change or clear.")) if bt != "" else tr("Optional, never asked in the game. Empty keeps offers off and ads not personalised.")
+		_action(c2, "person", tr("Birth month and year"), age_sub, func(): P.open_age_gate(main, func(_a = null): _refresh()), null)
 	else:
-		_info(c2, tr("Your age"), tr("Asked only when needed"))
+		_info(c2, tr("Birth month and year"), tr("Optional"))
 	_action(c2, "stats", tr("Your stats"), tr("What the game has counted, kept on this device."), func(): main._open_stats(), null)
 	if P:
 		_action(c2, "erase", tr("Delete my data"), tr("Removes what the game keeps about you."), func(): P.confirm_delete(main), Color("#E5484D"))
@@ -794,16 +820,22 @@ func _sec_privacy(box: VBoxContainer) -> void:
 
 func _sec_help(box: VBoxContainer) -> void:
 	var c := _card(box)
-	_action(c, "sparkle", tr("Replay tips and tour"), tr("The tips come back and the tour runs in your next level."), func():
+	_action(c, "sparkle", tr("Show tips and tour again"), tr("The tips come back and the tour runs in your next level."), func():
 		main.guide.reset()
 		main.tour_pending = true
 		main._toast(tr("The tour starts in your next level")), null)
-	_action(c, "play", tr("Replay training"), tr("The four practice boards from the start."), func():
+	_action(c, "play", tr("Play training again"), tr("The five practice boards from the start."), func():
 		close()
 		main._start_training(0), null)
+	_action(c, "sparkle", tr("How combos work"), tr("The rules, your best combos and your combo medals."), func():
+		close()
+		main._open_combos(), null)
 	_action(c, "school", tr("Academy"), tr("Lessons for the techniques strong players use."), func():
 		close()
 		main.academy.open(), Academy.ACCENT)
+	_action(c, "hint", tr("Words to know"), tr("Every word in the game, with what it means."), func():
+		close()
+		main.academy.open_words(func(): main._show(main.home)), null)
 	var c2 := _card(box)
 	_action(c2, "feedback", tr("Send feedback"), tr("Tell us what was fun, confusing or broken."), func(): main.tester.open_feedback(), UiKit.CORAL)
 	_action(c2, "sparkle", tr("What's new"), tr("Changes in this version."), func(): main.tester.show_whats_new(), null)
