@@ -2038,5 +2038,16 @@
  "We expect about %d%% of players to pass this level": "نتوقع أن يجتاز نحو %d%% من اللاعبين هذا المستوى",
  "Bloom Rush now says clearly that the other racers are computer players until online races open.": "سباق الزهرة يقول الآن بوضوح إن المتسابقين الآخرين يلعبهم الكمبيوتر حتى تُفتح السباقات عبر الإنترنت.",
  "The pass rate at the start of a level is now shown as our estimate until real player numbers arrive.": "نسبة الاجتياز في بداية المستوى تظهر الآن كتقدير منا حتى تصل أرقام اللاعبين الحقيقية.",
- "Online play always shows the game's funny auto name for players under 13.": "اللعب عبر الإنترنت يُظهر دائمًا الاسم التلقائي لمن هم دون 13 عامًا."
+ "Online play always shows the game's funny auto name for players under 13.": "اللعب عبر الإنترنت يُظهر دائمًا الاسم التلقائي لمن هم دون 13 عامًا.",
+ "No video is ready right now. Try again in a minute.": "لا يوجد فيديو جاهز الآن. حاول بعد دقيقة.",
+ "Purchases work in the Android app for now.": "الشراء متاح في تطبيق أندرويد حاليًا.",
+ "The store isn't ready yet. Try again in a moment.": "المتجر غير جاهز بعد. حاول بعد لحظات.",
+ "+%s coins": "+%s عملة",
+ "%s added": "أُضيف %s",
+ "Coins help you continue this board.": "العملات تساعدك على إكمال هذه اللوحة.",
+ "%d coins for a short video.": "%d عملة مقابل فيديو قصير.",
+ "Videos work in the Android app for now.": "الفيديوهات متاحة في تطبيق أندرويد حاليًا.",
+ "Real ads and purchases are wired in for the Android app. Until the store accounts are live, the Android build shows Google's test ads, and the web version says videos and purchases work in the Android app.": "الإعلانات والمشتريات الحقيقية صارت جاهزة في تطبيق أندرويد. حتى تُفعَّل حسابات المتجر، يعرض تطبيق أندرويد إعلانات تجريبية من Google، وتقول نسخة الويب إن الفيديوهات والمشتريات متاحة في تطبيق أندرويد.",
+ "Prices in the shop show in your own currency once the store is live.": "تظهر الأسعار في المتجر بعملتك بعد تفعيل المتجر.",
+ "Coin packs": "حزم العملات"
 }

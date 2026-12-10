@@ -200,7 +200,12 @@
   "interstitial_every_levels": 3,
   "interstitial_min_seconds": 180,
   "interstitial_after_loss": false,
-  "interstitial_first_session": false
+  "interstitial_first_session": false,
+  "admob": {
+   "rewarded": "",
+   "interstitial": "",
+   "_note": "AdMob ad unit ids (with /). Empty = Google's test ads."
+  }
  },
  "price_tiers_usd": {
   "T1": 0.99,
@@ -371,7 +376,8 @@
    "title": "Bloom Plus, monthly",
    "grants": {
     "plus": true
-   }
+   },
+   "play_base_plan": "monthly"
   },
   {
    "id": "plus_year",
@@ -382,7 +388,8 @@
    "title": "Bloom Plus, yearly",
    "grants": {
     "plus": true
-   }
+   },
+   "play_base_plan": "yearly"
   },
   {
    "id": "pass_season",
