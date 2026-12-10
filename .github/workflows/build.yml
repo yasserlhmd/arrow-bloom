@@ -368,6 +368,27 @@ jobs:
           mkdir -p $T
           unzip -q -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/android_source.zip' 'templates/version.txt' -d $T
           rm templates.tpz
+      # Real ads and purchases: the AdMob plugin (Poing Studios) and the
+      # official Google Play Billing plugin are added to the Android build
+      # here, not kept in the repo. The game finds them at run time
+      # (scripts/monet/admob.gd, play_billing.gd); the web build never has them.
+      # AdMob App ID: repo variable ADMOB_APP_ID, else Google's test App ID.
+      - name: Add AdMob and Play Billing plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+        run: |
+          set -e
+          mkdir -p /tmp/plug && cd /tmp/plug
+          gh release download -R poingstudios/godot-admob-plugin -p 'poing-godot-admob-v*.zip' -D admob
+          unzip -q -o admob/*.zip -d admob/x
+          gh release download -R poingstudios/godot-admob-plugin -p "android-template-v${GODOT_VERSION}.zip" -D admob-android \
+            || gh release download -R poingstudios/godot-admob-plugin -p 'android-template-v4.*.zip' -D admob-android
+          gh release download -R godot-sdk-integrations/godot-google-play-billing -p '*.zip' -D billing
+          for z in billing/*.zip; do unzip -q -o "$z" -d billing/x; done
+          echo "--- downloaded"; find admob admob-android billing -maxdepth 4 | grep -v '/x/.*/.*/.*/' | head -80
+          cd $GITHUB_WORKSPACE
+          python3 tools/android_plugins.py /tmp/plug game "${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
       - name: Configure Android SDK and debug keystore
         run: |
           keytool -genkeypair -v -keystore $HOME/debug.keystore -storepass android -alias androiddebugkey \
@@ -411,6 +432,14 @@ jobs:
           grep -q "android.permission.POST_NOTIFICATIONS" manifest.txt
           for d in dex/classes*.dex; do $DEX "$d"; done | grep -q "Lorg/arrowbloom/Reminders;"
           echo "reminders receiver OK"
+      - name: The APK has AdMob and Play Billing
+        run: |
+          grep -n "APPLICATION_ID\|com.android.vending.BILLING\|gms.ads" manifest.txt || true
+          DEX=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
+          for d in dex/classes*.dex; do $DEX "$d"; done | grep "Class descriptor" | grep -ci "google/android/gms/ads\|billingclient" || true
+          grep -q "com.google.android.gms.ads.APPLICATION_ID" manifest.txt
+          grep -q "com.android.vending.BILLING" manifest.txt
+          echo "ads + billing OK"
       - uses: actions/upload-artifact@v4
         with:
           name: arrow-bloom-apk

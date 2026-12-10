@@ -113,4 +113,7 @@ func price_usd(product_id: String, country := "") -> float:
 
 
 func price_text(product_id: String, country := "") -> String:
+	var local := Store.local_price(product_id) if country == "" else ""
+	if local != "":
+		return local   # the store's own price in the player's currency
 	return "$%.2f" % price_usd(product_id, country)

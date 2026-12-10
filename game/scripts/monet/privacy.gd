@@ -75,6 +75,7 @@ static func set_answer(year: int, month: int, ads: bool) -> void:
 	p["birth_month"] = month
 	p["ads"] = ads and not is_child()
 	Save.save()
+	Ads.privacy_changed()
 
 
 ## Forget the birth month/year: back to child-safe defaults.
@@ -84,6 +85,7 @@ static func clear_age() -> void:
 		p.erase(k)
 	p["ads"] = false
 	Save.save()
+	Ads.privacy_changed()
 
 
 ## "March 1990", or "" when not set.

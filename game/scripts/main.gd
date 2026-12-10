@@ -2160,7 +2160,7 @@ func _refresh_shop() -> void:
 	_shop_card("gift", tr("Daily gift"), tr("%d coins today. It grows with your streak.") % GIFT_COINS, tr("Claim") if gift else tr("Tomorrow"), _claim_gift, false, gift)
 	if Entitlements.rewarded_allowed():
 		var vid_left := Ads.rewarded_available()
-		_shop_card("play", tr("Watch a video"), tr("%d coins for a short ad (placeholder).") % AD_COINS, "+%d" % AD_COINS if vid_left else tr("Tomorrow"), func(): Ads.show_rewarded(self, "shop", func():
+		_shop_card("play", tr("Watch a video"), (tr("%d coins for a short ad (placeholder).") if Ads.provider == "stub" else tr("%d coins for a short video.")) % AD_COINS, "+%d" % AD_COINS if vid_left else tr("Tomorrow"), func(): Ads.show_rewarded(self, "shop", func():
 			Save.next_reason = "rewarded_ad"
 			Save.add_coins(AD_COINS)
 			Sfx.play("coin")
@@ -2227,24 +2227,37 @@ static func _thousands(n: int) -> String:
 
 ## Buys a product through the Store plug (stub provider in Phase A). Children
 ## answer a parent check first.
-func _buy_product(pid: String) -> void:
+func _buy_product(pid: String, after := Callable()) -> void:
 	if not Store.can_buy():
 		_toast(tr("Purchases are off in this edition"))
 		return
 	if Privacy.is_child():
-		Privacy.parent_gate(self, func(): _buy_product_now(pid))
+		Privacy.parent_gate(self, func(): _buy_product_now(pid, after))
 		return
-	_buy_product_now(pid)
+	_buy_product_now(pid, after)
 
 
-func _buy_product_now(pid: String) -> void:
+func _buy_product_now(pid: String, after := Callable()) -> void:
 	var pr := Balance.product(pid)
 	Store.buy(pid, func(ok: bool, coins: int):
+		if after.is_valid():
+			after.call()
 		if not ok:
-			_toast(tr("The purchase didn't go through"))
+			match Store.last_error:
+				"cancelled":
+					pass
+				"no_store":
+					_toast(tr("Purchases work in the Android app for now."))
+				"not_connected", "unknown_product":
+					_toast(tr("The store isn't ready yet. Try again in a moment."))
+				_:
+					_toast(tr("The purchase didn't go through"))
 			return
 		var g: Dictionary = pr.get("grants", {})
-		_bought(tr("+%s coins (test only)") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added (test only)") % tr(str(pr["title"]))))
+		if Store.provider == "stub":
+			_bought(tr("+%s coins (test only)") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added (test only)") % tr(str(pr["title"])))
+		else:
+			_bought(tr("+%s coins") % _thousands(coins) if coins > 0 and not g.has("hints") else tr("%s added") % tr(str(pr["title"]))))
 
 
 func _bought(msg: String) -> void:
@@ -4447,13 +4460,12 @@ func _coin_offer(back: Callable = Callable()) -> void:
 		var pr := Balance.product(pid)
 		var id: String = pid
 		buttons.append([tr("%s coins · %s") % [_thousands(int(pr["grants"]["coins"])), Balance.price_text(pid)], func():
-			Store.buy(id, func(ok: bool, coins: int):
+			_buy_product(id, func():
 				_refresh_hud()
-				if ok:
-					_toast(tr("+%s coins (test only)") % _thousands(coins))
 				back.call()), Color("#E9B10A")])
 	buttons.append([tr("Back"), back, null])
-	_panel(tr("Get coins"), tr("Test purchases: no money is charged in this build."), -1, "", buttons)
+	var body := tr("Test purchases: no money is charged in this build.") if Store.provider == "stub" else tr("Coins help you continue this board.")
+	_panel(tr("Get coins"), body, -1, "", buttons)
 
 
 func _undo_label() -> String:

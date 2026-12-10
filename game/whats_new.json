@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.28",
+  "date": "2026-12-10",
+  "notes": [
+   "Real ads and purchases are wired in for the Android app. Until the store accounts are live, the Android build shows Google's test ads, and the web version says videos and purchases work in the Android app.",
+   "Prices in the shop show in your own currency once the store is live."
+  ]
+ },
+ {
   "version": "0.11.27",
   "date": "2026-12-10",
   "notes": [

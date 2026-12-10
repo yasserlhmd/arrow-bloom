@@ -6,17 +6,35 @@ extends Node
 ## none at all in school and catalog editions. Personalised ads only with
 ## consent and a known adult age (Privacy).
 ##
-## Phase A provider is "stub" (a placeholder panel in main). Phase B adds
-## AppLovin MAX / AdMob / portal SDKs; they get personalised() as the flag.
+## Providers: "admob" on Android builds that carry the AdMob plugin
+## (admob.gd), "stub" (a placeholder panel in main) in debug builds and tests,
+## "none" elsewhere (the web build: no rewarded videos are offered there and no
+## interstitials show). Portal SDKs (CrazyGames/Poki) come later as providers.
 
-var provider := "stub"
+var provider := "none"
+var admob: Node = null
 var _last_interstitial_ms := -1
 
 
 func _ready() -> void:
+	if preload("res://scripts/monet/admob.gd").available():
+		provider = "admob"
+	elif OS.is_debug_build():
+		provider = "stub"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--ads="):
 			provider = a.substr(6)
+	if provider == "admob":
+		admob = preload("res://scripts/monet/admob.gd").new()
+		admob.name = "AdMob"
+		add_child(admob)
+		admob.start.call_deferred()
+
+
+## The age or ad answer changed (Privacy calls this).
+func privacy_changed() -> void:
+	if admob:
+		admob.apply_privacy()
 
 
 func personalised() -> bool:
@@ -35,11 +53,16 @@ func rewarded_today() -> int:
 
 
 func rewarded_available() -> bool:
+	if provider == "none":
+		return false
 	return Entitlements.rewarded_allowed() and rewarded_today() < Balance.i("ads.rewarded_daily_cap", 20)
 
 
 ## Shows a rewarded video; reward runs only when it was watched to the end.
 func show_rewarded(main, placement: String, reward: Callable) -> void:
+	if provider == "none":
+		main._toast(main.tr("Videos work in the Android app for now."))
+		return
 	if not rewarded_available():
 		main._toast(main.tr("No more videos today. Come back tomorrow!"))
 		return
@@ -53,6 +76,14 @@ func _play_rewarded(main, placement: String, reward: Callable) -> void:
 		Analytics.track("ad_rewarded", {"placement": placement, "personalised": personalised()})
 		reward.call()
 	match provider:
+		"admob":
+			admob.show_rewarded(func(earned: bool):
+				if earned:
+					done.call()
+				else:
+					main._toast(main.tr("No video is ready right now. Try again in a minute.")))
+		"none":
+			main._toast(main.tr("No video is ready right now. Try again in a minute."))
 		_:
 			main._stub_ad(true, done)
 
@@ -74,7 +105,13 @@ func interstitial_due(level_no: int, mode: String, lost := false) -> bool:
 func show_interstitial(main, level_no: int, then: Callable) -> void:
 	_last_interstitial_ms = Time.get_ticks_msec()
 	Analytics.track("ad_interstitial", {"level": str(level_no), "personalised": personalised()})
-	main._stub_ad(false, then)
+	match provider:
+		"admob":
+			admob.show_interstitial(then)
+		"none":
+			then.call()
+		_:
+			main._stub_ad(false, then)
 
 
 ## Tests reset the spacing clock.
