@@ -405,9 +405,13 @@ jobs:
           EOT
           sed -i 's/^          //' ~/.config/godot/editor_settings-4.7.tres
       - name: Export APK
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
         run: |
           mkdir -p build/android
           godot --headless --path game --import || true
+          # The AdMob plugin names its own App ID setting; let it say which.
+          timeout 300 godot --headless --path game -s "$GITHUB_WORKSPACE/tools/android/admob_app_id.gd" -- "${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
           # Gradle build: the reminders receiver (addons/arrow_android) is Java.
           # --install-android-build-template only works together with an export
           # (alone it opens the editor and never quits). The export plugin needs
@@ -433,11 +437,14 @@ jobs:
           for d in dex/classes*.dex; do $DEX "$d"; done | grep -q "Lorg/arrowbloom/Reminders;"
           echo "reminders receiver OK"
       - name: The APK has AdMob and Play Billing
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
         run: |
           grep -n -A2 "APPLICATION_ID\|com.android.vending.BILLING\|gms.ads" manifest.txt || true
           DEX=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
           for d in dex/classes*.dex; do $DEX "$d"; done | grep "Class descriptor" | grep -ci "google/android/gms/ads\|billingclient" || true
           grep -q "com.google.android.gms.ads.APPLICATION_ID" manifest.txt
+          grep -q "${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}" manifest.txt || { echo "::error::the APK's AdMob App ID is not the one we set"; exit 1; }
           grep -q "com.android.vending.BILLING" manifest.txt
           echo "ads + billing OK"
       - uses: actions/upload-artifact@v4

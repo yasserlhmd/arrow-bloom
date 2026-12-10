@@ -9,7 +9,7 @@
 
 It copies both addons into <game-dir>/addons, unpacks the native AdMob
 libraries into addons/admob/android/bin, turns both editor plugins on in
-project.godot and writes the AdMob App ID into the plugin's project settings.
+project.godot. The AdMob App ID is set by tools/android/admob_app_id.gd.
 The game itself never references the plugins' classes directly, so builds
 without them (web, tests) are unchanged.
 """
@@ -98,16 +98,6 @@ for d, _dirs, files in os.walk(os.path.join(addons, "admob")):
             t = open(os.path.join(d, f), encoding="utf-8", errors="ignore").read()
             keys.update(re.findall(r'"(admob/[A-Za-z0-9_/]+)"', t))
 print("admob settings seen:", sorted(keys))
-# Diagnostic: where does this plugin version keep the App ID?
-for d, _dirs, files in os.walk(os.path.join(addons, "admob")):
-    for f in files:
-        fp = os.path.join(d, f)
-        if f.endswith((".cfg", ".json")) and "/ios/" not in fp:
-            print("admob file:", os.path.relpath(fp, addons))
-        if f.endswith((".gd", ".cfg")) and "/ios/" not in fp:
-            for n, ln in enumerate(open(fp, encoding="utf-8", errors="ignore"), 1):
-                if re.search(r"app_?id|application_id|\.cfg|ConfigFile", ln, re.I):
-                    print("  %s:%d: %s" % (os.path.relpath(fp, addons), n, ln.strip()[:200]))
 settings = {}
 for k in keys:
     kl = k.lower()
@@ -138,6 +128,6 @@ for k, v in sorted(settings.items()):
     s = set_setting(s, k, v)
     print("set", k, "=", v)
 if not settings:
-    print("::warning::no AdMob App ID setting found in the plugin; the App ID is not set")
+    print("App ID: set later by tools/android/admob_app_id.gd (the plugin names the setting)")
 open(proj, "w").write(s)
 print("plugins on:", have)
