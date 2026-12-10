@@ -16,7 +16,7 @@ SHOTS = [
     ("3-hard-board", "300 levels that get\ncleverly harder"),
     ("4-levels", "15 albums to\nwork through"),
     ("5-album", "Collect every picture\nand share it"),
-    ("1-home", "A fresh daily puzzle\nand friend challenges"),
+    ("1-home", "Daily puzzle, races\nand a weekly league"),
 ]
 
 

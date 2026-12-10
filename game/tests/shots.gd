@@ -31,6 +31,7 @@ func _play_some(main, frac: float) -> void:
 
 func run(main, out: String) -> void:
 	dir = out
+	OS.low_processor_usage_mode = false   # static screens must still draw a frame
 	DirAccess.make_dir_recursive_absolute(dir)
 	await get_tree().process_frame
 	Save.data["level"] = 58
@@ -49,7 +50,7 @@ func run(main, out: String) -> void:
 	main.overlay.visible = false
 	await _snap(main, "1-home")
 	main._start_level(56)        # butterfly picture board
-	_play_some(main, 0.55)
+	_play_some(main, 0.85)
 	await _snap(main, "2-picture-board", 2.6)
 	main._start_level(45)        # a Hard level
 	_play_some(main, 0.2)
