@@ -73,13 +73,19 @@ static func _roll(p: Dictionary) -> void:
 
 static func auto_name() -> String:
 	var p := _p()
+	return name_of(int(p["t"]), int(p["a"]), int(p["n"]))
+
+
+## A funny name from word indexes (kind 0 = title + thing, 1 = adjective +
+## animal), in the current language. League rivals use it too.
+static func name_of(kind: int, a: int, n: int) -> String:
 	var tr := func(s): return TranslationServer.translate(s)
-	if int(p["t"]) == 0:
-		var t: String = tr.call(TITLES[int(p["a"]) % TITLES.size()])
-		var n: String = tr.call(THINGS[int(p["n"]) % THINGS.size()])
-		return "%s %s" % [t, n]
-	var adj: String = tr.call(ADJECTIVES[int(p["a"]) % ADJECTIVES.size()])
-	var an: String = tr.call(ANIMALS[int(p["n"]) % ANIMALS.size()])
+	if kind == 0:
+		var t: String = tr.call(TITLES[a % TITLES.size()])
+		var th: String = tr.call(THINGS[n % THINGS.size()])
+		return "%s %s" % [t, th]
+	var adj: String = tr.call(ADJECTIVES[a % ADJECTIVES.size()])
+	var an: String = tr.call(ANIMALS[n % ANIMALS.size()])
 	if TranslationServer.get_locale().begins_with("ar"):
 		return "%s %s" % [an, adj]
 	return "%s %s" % [adj, an]

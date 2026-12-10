@@ -149,7 +149,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--reminders-test" in args or "--events-test" in args or "--events-shots" in args or "--rush-test" in args or "--rush-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--reminders-test" in args or "--events-test" in args or "--events-shots" in args or "--rush-test" in args or "--rush-shots" in args or "--league-test" in args or "--league-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -283,6 +283,15 @@ func _ready() -> void:
 			rt.shots(self, args[args.find("--rush-shots") + 1])
 		else:
 			rt.run(self)
+	if "--league-test" in args or "--league-shots" in args:
+		var lt = load("res://tests/league_test.gd").new()
+		add_child(lt)
+		if "--league-shots" in args:
+			lt.shots(self, args[args.find("--league-shots") + 1])
+		else:
+			(func():
+				await get_tree().process_frame
+				lt.run(self)).call()
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -445,6 +454,8 @@ func _show(screen: Control) -> void:
 		for extra in [free_run.screen, free_run.hall.screen, free_run.editor.screen if free_run.editor else null, academy.screen if academy else null]:
 			if extra and is_instance_valid(extra):
 				screens.append(extra)
+	if League.screen and is_instance_valid(League.screen):
+		screens.append(League.screen)
 	if screen != play and board and board.slide_mode:
 		_end_slide_mode()
 	for s in screens:
@@ -1481,6 +1492,8 @@ func _register_home_strip() -> void:
 				"cb": func(): m._claim_gift()})
 	if not HomeUI.strip_providers.has("event"):
 		HomeUI.strip_provide("event", func(m) -> Dictionary: return WeeklyEvents.strip_entry(m))
+	if not HomeUI.strip_providers.has("league"):
+		HomeUI.strip_provide("league", func(m) -> Dictionary: return League.strip_entry(m))
 
 
 func _exit_tree() -> void:
@@ -1529,6 +1542,8 @@ func _refresh_home() -> void:
 		home_avatar.get_child(0).queue_redraw()
 	if _trained() and not overlay.visible and Profile.help_card_due():
 		Profile.open_help_card.call_deferred(self)
+	elif _trained() and not overlay.visible and League.result_due():
+		League.show_result.call_deferred(self)
 	elif _trained() and not overlay.visible and Offers.due() != "":
 		Offers.maybe_show.call_deferred(self)
 	var n := mini(int(Save.data["level"]), LevelSource.count())
@@ -1634,6 +1649,7 @@ func _build_modes() -> void:
 	sc.add_child(modes_list)
 	var items := [
 		["trophy", "Bloom Rush", "Clear 7 new levels in a row. Winners share the coins.", BloomRush.ACCENT, func(): BloomRush.open(self)],
+		["flag", "Weekly league", "Climb from Bronze to Diamond by clearing boards.", Color("#E9B10A"), func(): League.open(self)],
 		["zen", "Zen mode", "Calm boards, no hearts, no timer.", Color("#14B8A6"), _start_zen],
 		["target", "Time attack", "Clear boards before the clock runs out.", ChallengeModes.ACCENT_TIME, func(): cmodes.start(self, "timeattack")],
 		["flame", "Puzzle rush", "Quick boards until your third mis-tap.", ChallengeModes.ACCENT_RUSH, func(): cmodes.start(self, "rush")],
@@ -3536,6 +3552,11 @@ func _on_cleared() -> void:
 		ev_lines = evr["lines"] + Stickers.lines(evr["stickers"])
 		if mode == "level":
 			ev_lines += Stickers.lines(Stickers.on_level_clear())
+	# Weekly league: new levels, the daily puzzle and side spots earn points
+	# (replaying a level you already cleared does not).
+	var league_pts := League.earn({"mode": mode if (mode != "level" or level_no == int(Save.data["level"])) else "",
+		"mistakes": hearts_lost, "aids": aids_used, "peak": level_peak if mode == "level" else "",
+		"first_today": mode == "daily" and not Save.daily_done_today()})
 	var buttons := []
 	var combo_line := Combo.result_line(combo_r)
 	var paid_elsewhere := 0
@@ -3595,6 +3616,8 @@ func _on_cleared() -> void:
 				[tr("New challenge"), func(): _start_challenge(randi_range(100000, 999999)), null],
 				["Menu", func(): _show(home), null],
 			]
+	if league_pts > 0:
+		msg += ("\n" if msg != "" else "") + tr("+%d league points (#%d)") % [league_pts, League.rank()]
 	var make_tally := Callable()
 	if not perf.is_empty():
 		Analytics.track("perf_bonus", {"level": _level_key(), "score": perf["total"], "coins": perf["coins"], "time": int(elapsed)})

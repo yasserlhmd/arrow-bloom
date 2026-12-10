@@ -32,6 +32,7 @@ func _home(main) -> void:
 	Save.data["trained"] = true
 	Save.data["gift_day"] = ""
 	Save.data.get_or_add("settings", {})["events"] = false   # Bloom Rush has its own test
+	Save.data.erase("league")   # earlier smoke steps joined this week's league (its own chip)
 	main._show(main.home)
 	main.overlay.visible = false
 	await get_tree().process_frame

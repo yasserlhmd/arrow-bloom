@@ -203,6 +203,18 @@
     "d": "How many hours of nectar your garden can hold before you collect it. A bigger hive holds more.",
     "icon": "ui:flower",
     "needs": ""
+   },
+   {
+    "w": "Weekly league",
+    "d": "A group of 30 players for one week. The top 7 move up a league, the bottom 5 move down, from Bronze to Diamond.",
+    "icon": "ui:trophy",
+    "needs": ""
+   },
+   {
+    "w": "League points",
+    "d": "Points for the weekly league. You get them by clearing boards. No mis-taps and no help earn more.",
+    "icon": "ui:trophy",
+    "needs": ""
    }
   ]
  },

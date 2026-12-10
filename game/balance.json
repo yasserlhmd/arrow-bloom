@@ -615,5 +615,30 @@
     "test_only": true
    }
   ]
+ },
+ "league": {
+  "_about": "Weekly league (league.gd): 30 players, top 'promote' move up, bottom 'demote' move down, Bronze to Diamond. Points only from clearing boards; help never adds points. online=1 uses the game server once Backend is on.",
+  "group": 30,
+  "promote": 7,
+  "demote": 5,
+  "online": 0,
+  "points": {
+   "clear": 10,
+   "no_mistakes": 5,
+   "no_help": 5,
+   "hard": 5,
+   "super_hard": 10,
+   "daily": 20
+  },
+  "prize": [
+   50,
+   35,
+   25,
+   15,
+   15,
+   15,
+   15
+  ],
+  "prize_step": 0.25
  }
 }

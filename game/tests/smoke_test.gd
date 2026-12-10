@@ -88,6 +88,7 @@ func run(main) -> void:
 	var evt = load("res://tests/events_test.gd").new()
 	add_child(evt)
 	failures += await evt.run(main)
+	failures += await load("res://tests/league_test.gd").new().run_in(main, self)
 	var wt = load("res://tests/welcome_test.gd").new()
 	add_child(wt)
 	failures += await wt.run_in(main)
