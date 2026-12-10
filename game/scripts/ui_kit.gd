@@ -609,7 +609,7 @@ class ProgressPill extends Control:
 			var txt := tr("%d of %d won") % [done, total] if won_style else tr("Arrows left: %d") % left
 			if label_override != "":
 				txt = label_override
-			var fs := int(h * 0.5)
+			var fs := maxi(1, int(h * 0.5))
 			var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 			var p := Vector2((size.x - ts.x) / 2, r.position.y + h / 2 + fs * 0.36)
 			draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE if won_style and _shown >= 0.5 else ink)

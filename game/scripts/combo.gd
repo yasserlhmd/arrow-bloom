@@ -367,7 +367,7 @@ class Badge extends Control:
 			draw_circle(c, r * 0.82, col.lightened(0.15))
 		else:
 			draw_arc(c, r, 0, TAU, 48, Color(0.6, 0.62, 0.66), 3.0, true)
-		var fs := int(r * 0.7)
+		var fs := maxi(1, int(r * 0.7))
 		var tc := Color.WHITE if on else Color(0.6, 0.62, 0.66)
 		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		draw_string(font, c + Vector2(-ts.x / 2, fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)

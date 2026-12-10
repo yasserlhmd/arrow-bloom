@@ -631,7 +631,7 @@ class Pod extends Control:
 				for q in [Vector2(0.28, 0.42), Vector2(0.5, 0.36), Vector2(0.4, 0.22)]:
 					draw_circle(c + q * br, br * 0.2, Color("#9AA3B2", fade))
 			"mystery":
-				draw_string(font, c + Vector2(-br, br * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, int(br * 1.15), Color(Drops.MYSTERY, fade))
+				draw_string(font, c + Vector2(-br, br * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, maxi(1, int(br * 1.15)), Color(Drops.MYSTERY, fade))
 			"sponsor":
 				var sp: Dictionary = info["sponsor"]
 				var logo = sp.get("logo", null)
@@ -640,7 +640,7 @@ class Pod extends Control:
 					draw_texture_rect(logo, Rect2(c - Vector2(s, s) / 2.0, Vector2(s, s)), false, Color(1, 1, 1, fade))
 				else:
 					var initials := str(sp.get("short", str(sp.get("name", "?")).substr(0, 2)))
-					draw_string(font, c + Vector2(-br, br * 0.3), initials, HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, int(br * 0.8), Color(rc, fade))
+					draw_string(font, c + Vector2(-br, br * 0.3), initials, HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, maxi(1, int(br * 0.8)), Color(rc, fade))
 				# Always labelled.
 				var tag := TranslationServer.translate("Sponsored")
 				var fs := 15

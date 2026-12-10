@@ -390,7 +390,7 @@ static func draw_face(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			ci.draw_arc(le, eye * 1.4, 0.2, PI - 0.2, 10, ink, lw, true)
 			ci.draw_arc(re, eye * 1.4, 0.2, PI - 0.2, 10, ink, lw, true)
 			ci.draw_circle(c + Vector2(0, r * 0.38), r * 0.1, ink)
-			ci.draw_string(ThemeDB.fallback_font, c + Vector2(r * 0.45, -r * 0.45), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r * 0.5), w)
+			ci.draw_string(ThemeDB.fallback_font, c + Vector2(r * 0.45, -r * 0.45), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(1, int(r * 0.5)), w)
 		"wink":
 			ci.draw_circle(le, eye, ink)
 			ci.draw_line(re + Vector2(-eye * 1.3, 0), re + Vector2(eye * 1.3, 0), ink, lw, true)

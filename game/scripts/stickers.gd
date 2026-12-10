@@ -315,7 +315,7 @@ static func draw_sticker(ci: CanvasItem, st: Dictionary, c: Vector2, r: float, o
 		ci.draw_arc(c, r, 0, TAU, 48, Color(ink, 0.22), 3.0, true)
 		if font:
 			var s := str(slot)
-			var fs := int(r * 0.7)
+			var fs := maxi(1, int(r * 0.7))
 			var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			ci.draw_string(font, c + Vector2(-w / 2.0, fs * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, 0.35))
 		return
@@ -375,7 +375,7 @@ class SetGrid extends Control:
 			var n := Stickers.count(sid)
 			if n > 1 and font:
 				var s := "x%d" % n
-				draw_string(font, c + Vector2(r * 0.45, r * 0.95), s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(cell * 0.14), Color(ink, 0.7))
+				draw_string(font, c + Vector2(r * 0.45, r * 0.95), s, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(1, int(cell * 0.14)), Color(ink, 0.7))
 
 	func ci_glow(c: Vector2, r: float) -> void:
 		draw_circle(c, r * 1.22, Color("#FFD24A", 0.35))

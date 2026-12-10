@@ -976,7 +976,7 @@ class SplashArt extends Control:
 		if not font:
 			return
 		# Name: letters drop in one by one.
-		var fs := int(_w() * 0.095)
+		var fs := maxi(1, int(_w() * 0.095))
 		var base_y := c.y + r * 1.55
 		var total := font.get_string_size(TITLE, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := (size.x - total) / 2
@@ -989,7 +989,7 @@ class SplashArt extends Control:
 				draw_string(font, Vector2(x, base_y - (1.0 - e) * 70.0), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(INK, u))
 			x += w
 		var ta := clampf((kk - TAG) / 0.4, 0.0, 1.0)
-		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, int(_w() * 0.042), Color(CORAL, ta))
+		_centered(tr("Tap. Slide. Bloom."), base_y + fs * 1.1, maxi(1, int(_w() * 0.042)), Color(CORAL, ta))
 		if full:
 			return
 		var low_y := minf(size.y - _w() * 0.12, base_y + fs * 2.6)
@@ -997,7 +997,7 @@ class SplashArt extends Control:
 			# Gently pulsing prompt, fading in.
 			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 380.0)
 			var fin := clampf((kk - END) / 0.4, 0.0, 1.0) if kk < END + 0.4 else 1.0
-			_centered(tr("Tap anywhere to start"), low_y, int(_w() * 0.05), Color(INK, pulse * fin))
+			_centered(tr("Tap anywhere to start"), low_y, maxi(1, int(_w() * 0.05)), Color(INK, pulse * fin))
 		else:
 			# Loading bar: the slower of the show and the loading.
 			var p := minf(clampf(kk / END, 0.0, 1.0), maxf(Sfx.load_progress(), kk / (END + WAIT_MAX)))

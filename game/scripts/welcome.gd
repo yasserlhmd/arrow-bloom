@@ -751,7 +751,7 @@ class Art extends Control:
 				UiKit.draw_icon(self, "chest", c + Vector2(0, r * 0.1), r * 1.05, Color("#E9B10A"))
 			elif st == "today":
 				var txt := str(int(s["day"]))
-				var fs := int(rect.size.y * 0.5)
+				var fs := maxi(1, int(rect.size.y * 0.5))
 				var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 				var pop := 1.0
 				if w.t > 0.6 and w.t < 0.95 and not w._calm:
