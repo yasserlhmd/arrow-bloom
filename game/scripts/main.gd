@@ -149,7 +149,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--league-test" in args or "--league-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--reminders-test" in args or "--events-test" in args or "--events-shots" in args or "--rush-test" in args or "--rush-shots" in args or "--league-test" in args or "--league-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -231,6 +231,13 @@ func _ready() -> void:
 		var t7 = load("res://tests/drops_test.gd").new()
 		add_child(t7)
 		t7.demo(self)
+	if "--reminders-test" in args:
+		var rt = load("res://tests/reminders_test.gd").new()
+		add_child(rt)
+		(func():
+			await get_tree().process_frame
+			var nf: int = rt.run(self)
+			get_tree().quit(1 if nf > 0 else 0)).call()
 	if "--side-test" in args:
 		var t8 = load("res://tests/side_spots_test.gd").new()
 		add_child(t8)
@@ -238,6 +245,17 @@ func _ready() -> void:
 			await get_tree().process_frame
 			var nf: int = await t8.run(self)
 			get_tree().quit(1 if nf > 0 else 0)).call()
+	if "--events-test" in args:
+		var et = load("res://tests/events_test.gd").new()
+		add_child(et)
+		(func():
+			await get_tree().process_frame
+			var nf: int = await et.run(self)
+			get_tree().quit(1 if nf > 0 else 0)).call()
+	if "--events-shots" in args:
+		var es = load("res://tests/events_test.gd").new()
+		add_child(es)
+		es.shots(self, args[args.find("--events-shots") + 1])
 	if "--side-shots" in args:
 		var t9 = load("res://tests/side_spots_test.gd").new()
 		add_child(t9)
@@ -251,6 +269,20 @@ func _ready() -> void:
 			wt.shots(self, args[args.find("--welcome-shots") + 1])
 		else:
 			wt.run(self)
+	if "--garden-test" in args or "--garden-shots" in args:
+		var gt = load("res://tests/nectar_test.gd").new()
+		add_child(gt)
+		if "--garden-shots" in args:
+			gt.shots(self, args[args.find("--garden-shots") + 1])
+		else:
+			gt.run(self)
+	if "--rush-test" in args or "--rush-shots" in args:
+		var rt = load("res://tests/rush_test.gd").new()
+		add_child(rt)
+		if "--rush-shots" in args:
+			rt.shots(self, args[args.find("--rush-shots") + 1])
+		else:
+			rt.run(self)
 	if "--league-test" in args or "--league-shots" in args:
 		var lt = load("res://tests/league_test.gd").new()
 		add_child(lt)
@@ -729,6 +761,11 @@ func _board_at_stake() -> bool:
 
 ## Android back button.
 func _notification(what: int) -> void:
+	# Put away or closed: plan the next reminders from where the player is now.
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		if is_inside_tree() and Save.data.has("level"):
+			Reminders.sync(self)
+		return
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
 	if get_node_or_null("ReplayStudio"):
@@ -1097,7 +1134,6 @@ var home_daily: Array      # HomeUI.card parts: [button, title, sub, icon]
 var home_academy: Array
 var home_academy_dot: Control
 var home_coin: Array
-var home_streak: Array
 var home_inbox: Button
 var home_avatar: Button
 var home_strip: HBoxContainer
@@ -1166,8 +1202,6 @@ func _build_home() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	home_streak = _pill("flame", _streak_info)
-	top.add_child(home_streak[0])
 	home_coin = _pill("coin", open_coins)
 	var plus := UiKit.Icon.new("plus", Color.WHITE, 30)
 	var plus_bg := Panel.new()
@@ -1431,16 +1465,6 @@ func _open_inbox() -> void:
 		ib.call("open", self)
 
 
-func _streak_info() -> void:
-	var st := Save.current_streak()
-	if Save.daily_done_today():
-		_toast(tr("Daily done. Your streak is safe until tomorrow"))
-	elif st > 0:
-		_toast(tr("Play today's daily to keep it going"))
-	else:
-		_toast(tr("Play the daily puzzle every day to grow your streak"))
-
-
 ## Opens the Get coins sheet (every coin counter does this).
 func open_coins() -> void:
 	HomeUI.open_coins(self)
@@ -1459,12 +1483,15 @@ func _refresh_coin_pills() -> void:
 ## The built-in strip entry: today's free gift. Pass, events and offers add
 ## themselves with HomeUI.strip_provide when those features exist.
 func _register_home_strip() -> void:
+	BloomRush.register()
 	if not HomeUI.strip_providers.has("gift"):
 		HomeUI.strip_provide("gift", func(m) -> Dictionary:
 			if not m._gift_ready() or not m._trained():
 				return {}
 			return {"label": TranslationServer.translate("Free gift"), "icon": "gift", "color": UiKit.CORAL, "badge": true,
 				"cb": func(): m._claim_gift()})
+	if not HomeUI.strip_providers.has("event"):
+		HomeUI.strip_provide("event", func(m) -> Dictionary: return WeeklyEvents.strip_entry(m))
 	if not HomeUI.strip_providers.has("league"):
 		HomeUI.strip_provide("league", func(m) -> Dictionary: return League.strip_entry(m))
 
@@ -1509,6 +1536,7 @@ func _greeting() -> String:
 
 func _refresh_home() -> void:
 	Inbox.refresh(self)
+	Reminders.sync(self)
 	_refresh_inbox_button()
 	if home_avatar:
 		home_avatar.get_child(0).queue_redraw()
@@ -1522,6 +1550,10 @@ func _refresh_home() -> void:
 	var first := not _trained()
 	home_academy_dot.visible = academy.has_news() and not first
 	home_garden.visible = not first
+	# The idle garden: bees make nectar while you're away (nectar.gd).
+	if not first:
+		Nectar.ensure_started()
+	home_garden.set_nectar(not first, func(): Nectar.open_sheet(self))
 	logo.visible = first
 	greet_sub.visible = first
 	status_bar.visible = not first
@@ -1564,18 +1596,12 @@ func _refresh_home() -> void:
 		home_play_tag.visible = peak != ""
 		if peak != "":
 			home_play_tag.text = "%s  ·  +%d" % [_peak_name(peak), SUPER_HARD_BONUS if peak == "super_hard" else HARD_BONUS]
-	var streak := Save.current_streak()
-	home_streak[1].text = str(streak)
-	home_streak[0].visible = streak > 0 or not (Save.data.get("daily_done", []) as Array).is_empty()
-	_fit_pill(home_streak)
 	home_coin[1].text = str(Save.coins())
 	_fit_pill(home_coin)
 	if Save.daily_done_today():
 		home_daily[2].text = tr("Done for today")
-	elif streak > 0:
-		home_daily[2].text = tr("Keep your streak: %d") % streak
 	else:
-		home_daily[2].text = tr("A new puzzle every day")
+		home_daily[2].text = tr("Win +%d coins today") % Balance.i("rewards.daily_base", 30)
 	home_academy[2].text = tr("New lesson ready") if academy.has_news() else tr("Lessons and practice")
 	home_daily[0].disabled = first
 	home_academy[0].disabled = first
@@ -1622,7 +1648,8 @@ func _build_modes() -> void:
 	modes_list.add_theme_constant_override("separation", 16)
 	sc.add_child(modes_list)
 	var items := [
-		["trophy", "Weekly league", "Climb from Bronze to Diamond by clearing boards.", Color("#E9B10A"), func(): League.open(self)],
+		["trophy", "Bloom Rush", "Clear 7 new levels in a row. Winners share the coins.", BloomRush.ACCENT, func(): BloomRush.open(self)],
+		["flag", "Weekly league", "Climb from Bronze to Diamond by clearing boards.", Color("#E9B10A"), func(): League.open(self)],
 		["zen", "Zen mode", "Calm boards, no hearts, no timer.", Color("#14B8A6"), _start_zen],
 		["target", "Time attack", "Clear boards before the clock runs out.", ChallengeModes.ACCENT_TIME, func(): cmodes.start(self, "timeattack")],
 		["flame", "Puzzle rush", "Quick boards until your third mis-tap.", ChallengeModes.ACCENT_RUSH, func(): cmodes.start(self, "rush")],
@@ -1630,6 +1657,8 @@ func _build_modes() -> void:
 		["friends", "Play with friends", "Race or team up, live.", UiKit.PURPLE, open_online],
 		["star", "Puzzle Hall", "Boards made by players. Make your own.", UiKit.GOLD, func(): free_run.hall.open()],
 		["challenge", "Friend challenge", "Send a 6-digit board to a friend.", UiKit.SKY, _open_challenge],
+		["flag", "Weekly events", "Sprint races, stamp cards and picture pieces.", UiKit.CORAL, func(): WeeklyEvents.open(self)],
+		["album", "Sticker book", "Collect sets of 9. Earned in play, never sold.", Color("#E5487A"), func(): Stickers.open(self)],
 		["stats", "Your stats", "Levels, stars, best times.", Color("#64748B"), _open_stats],
 	]
 	for it in items:
@@ -1648,6 +1677,7 @@ func _open_modes() -> void:
 	var first := not _trained()
 	for c in modes_list.get_children():
 		c.disabled = first and not c.name in ["Mode_stats"]
+	modes_list.get_node("Mode_trophy").visible = BloomRush.switched_on()
 	_show(modes_screen)
 
 
@@ -1655,7 +1685,12 @@ func _gift_ready() -> bool:
 	return str(Save.data.get("gift_day", "")) != Time.get_date_string_from_system()
 
 
-var GIFT_COINS: int = Balance.i("rewards.gift", 25)
+## Today's gift in coins: grows with the play streak (streak.gd).
+var GIFT_COINS: int:
+	get:
+		return int(Streak.gift_today()["coins"])
+## What the last claimed gift held (Streak.pay_gift), for the welcome card.
+var gift_last: Dictionary = {}
 
 ## quiet = the welcome card shows the reward itself (no toast).
 func _claim_gift(quiet := false) -> void:
@@ -1665,13 +1700,13 @@ func _claim_gift(quiet := false) -> void:
 		return
 	Save.data["gift_day"] = Time.get_date_string_from_system()
 	Save.next_key = "gift:" + Time.get_date_string_from_system()
-	Save.add_coins(GIFT_COINS)
+	gift_last = Streak.pay_gift()
 	Sfx.play("coin")
 	Sfx.buzz(14, 0.4)
 	home_coin[2].pop()
-	Analytics.track("gift_claimed", {"from": "welcome" if quiet else "pill"})
+	Analytics.track("gift_claimed", {"from": "welcome" if quiet else "pill", "day": int(gift_last["day"]), "coins": int(gift_last["coins"])})
 	if not quiet:
-		_toast(tr("+%d coins. A new gift every day") % GIFT_COINS)
+		_toast(tr("Day %d gift: +%d coins") % [int(gift_last["day"]), int(gift_last["coins"])])
 	_refresh_home()
 	if shop and shop.visible:
 		_refresh_shop()
@@ -2099,7 +2134,7 @@ func _refresh_shop() -> void:
 	_fit_pill(shop_coin)
 	_shop_section(tr("Free"))
 	var gift := _gift_ready()
-	_shop_card("gift", tr("Daily gift"), tr("%d coins, once a day.") % GIFT_COINS, tr("Claim") if gift else tr("Tomorrow"), _claim_gift, false, gift)
+	_shop_card("gift", tr("Daily gift"), tr("%d coins today. It grows with your streak.") % GIFT_COINS, tr("Claim") if gift else tr("Tomorrow"), _claim_gift, false, gift)
 	if Entitlements.rewarded_allowed():
 		var vid_left := Ads.rewarded_available()
 		_shop_card("play", tr("Watch a video"), tr("%d coins for a short ad (placeholder).") % AD_COINS, "+%d" % AD_COINS if vid_left else tr("Tomorrow"), func(): Ads.show_rewarded(self, "shop", func():
@@ -2122,7 +2157,7 @@ func _refresh_shop() -> void:
 			"slide3": have = tr("  ·  you have %d") % Save.item("slides")
 			"freeze": have = tr("  ·  you have %d") % Save.freezes()
 		var id: String = it["id"]
-		var ok := not (id == "freeze" and Save.freezes() >= Save.MAX_FREEZES)
+		var ok := not (id == "freeze" and Save.freezes() >= Save.max_freezes())
 		_shop_card(str(it["icon"]), tr(str(it["title"])), tr(str(it["desc"])) + have, str(int(it["price"])), func(): _buy(id), true, ok)
 	_shop_section(tr("Themes"))
 	var owned: Array = Save.data.get("owned_themes", [])
@@ -2210,7 +2245,7 @@ func _buy(id: String) -> void:
 		"magnet3": Save.add_item("magnets", 3)
 		"xray3": Save.add_item("xrays", 3)
 		"slide3": Save.add_item("slides", 3)
-		"freeze": Save.data["freezes"] = mini(Save.MAX_FREEZES, Save.freezes() + 1)
+		"freeze": Save.data["freezes"] = mini(Save.max_freezes(), Save.freezes() + 1)
 	Save.save()
 	Analytics.track("shop_buy", {"item": id, "price": price})
 	_bought(tr("Bought!"))
@@ -2874,6 +2909,7 @@ func _start_challenge(code: int) -> void:
 
 
 func _start_board(l: Dictionary, title: String) -> void:
+	_streak_kept = {}
 	var n := level_no
 	_win_pending = Callable()
 	_win_cb = Callable()
@@ -3309,7 +3345,7 @@ func _on_auto_escaped(_ids: Array, _cells: int) -> void:
 func _next_level() -> void:
 	var n := level_no + 1
 	if n > LevelSource.count():
-		_panel(tr("You reached the end of the path!"), tr("You finished every album. New albums are on the way. Until then, keep your streak going with the daily puzzle or send a friend a challenge."), -1, "", [
+		_panel(tr("You reached the end of the path!"), tr("You finished every album. New albums are on the way. Until then, clear a board a day to keep your streak going: the daily puzzle, Zen or a friend's challenge."), -1, "", [
 			[tr("Daily puzzle"), _start_daily, Color("#FF7A3D")],
 			["Challenge", _open_challenge, null],
 			["Menu", func(): _show(home), null],
@@ -3468,6 +3504,7 @@ func _peak_banner() -> void:
 
 func _on_cleared() -> void:
 	Analytics.track("level_win", {"level": _level_key(), "time": elapsed, "hearts_lost": hearts_lost, "beat": level_peak, "undos": undos_used, "aids": aids_used})
+	_streak_day()
 	if ChallengeModes.owns(mode):
 		cmodes.on_cleared(self)
 		return
@@ -3506,6 +3543,15 @@ func _on_cleared() -> void:
 		msg = tr("You revealed the %s!") % _shape_title(shape)
 		if new_picture:
 			msg += tr(" New picture for your album.")
+	# Weekly events and the sticker book count new levels and the first daily
+	# clear of the day only (replaying an old level never farms them).
+	var ev_lines := []
+	var fresh_clear := (mode == "level" and level_no == int(Save.data["level"])) or (mode == "daily" and not Save.daily_done_today())
+	if fresh_clear:
+		var evr := WeeklyEvents.on_clear({"mode": mode, "flawless": hearts_lost == 0, "peak": level_peak if mode == "level" else ""})
+		ev_lines = evr["lines"] + Stickers.lines(evr["stickers"])
+		if mode == "level":
+			ev_lines += Stickers.lines(Stickers.on_level_clear())
 	# Weekly league: new levels, the daily puzzle and side spots earn points
 	# (replaying a level you already cleared does not).
 	var league_pts := League.earn({"mode": mode if (mode != "level" or level_no == int(Save.data["level"])) else "",
@@ -3514,10 +3560,15 @@ func _on_cleared() -> void:
 	var buttons := []
 	var combo_line := Combo.result_line(combo_r)
 	var paid_elsewhere := 0
+	var rush := {}
 	match mode:
 		"level":
 			Save.data["fail_streak"] = 0
 			var was_new := level_no == int(Save.data["level"])
+			rush = BloomRush.on_level_cleared(level_no)   # before record_win moves the level on
+			if not rush.is_empty():
+				paid_elsewhere += int(rush["coins"])
+				msg = (msg + "\n" if msg != "" else "") + str(rush["line"])
 			SideSpots.on_level_won(level_no)
 			Save.record_win(level_no, stars)
 			_store_replay(level_no, board.replay)
@@ -3527,15 +3578,9 @@ func _on_cleared() -> void:
 			title = tr("Daily puzzle done")
 			buttons = [["Menu", func(): _show(home), Color("#FF7A3D")]]
 			if not Save.daily_done_today():
-				var r := Save.record_daily_full()
-				var streak: int = r["streak"]
-				bonus += Balance.i("rewards.daily_base", 30) + Balance.i("rewards.daily_per_streak_day", 5) * mini(streak, Balance.i("rewards.daily_streak_cap", 10)) + int(r["coins"])
-				msg = tr("Streak: %d. Come back tomorrow for a new board.") % streak
-				if int(r["used_freezes"]) > 0:
-					msg = tr("A streak freeze kept your streak alive. ") + msg
-				if int(r["milestone"]) > 0:
-					_streak_milestone(r, bonus)
-					return
+				Save.record_daily_full()
+				bonus += Balance.i("rewards.daily_base", 30)
+				msg = tr("Come back tomorrow for a new board.")
 			else:
 				msg = tr("Already counted today. New board tomorrow.")
 		"side":
@@ -3589,11 +3634,16 @@ func _on_cleared() -> void:
 		rows.append([tr("Combos: %d") % combos_hit, "%d/%d" % [perf["combo"], int(Balance.f("perf.w_combo", 10))], "pts"])
 		rows.append([tr("%s play") % Perf.grade(int(perf["total"])), "+%d" % int(perf["coins"]), "coin"])
 		var total := earned + bonus
+		if int(rush.get("coins", 0)) > 0:
+			rows.append([tr("Bloom Rush share"), "+%d" % int(rush["coins"]), "coin"])
+			total += int(rush["coins"])
 		make_tally = func() -> Control:
 			var t := Perf.Tally.new(rows, total, ui_theme.default_font, _ink())
 			t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			return t
 	_add_replay_button(buttons, mini(1, buttons.size()))
+	if not ev_lines.is_empty():
+		msg += "\n" + "\n".join(ev_lines.slice(0, 4))
 	if combo_line != "":
 		msg += "\n" + combo_line
 	earned += bonus
@@ -3605,6 +3655,65 @@ func _on_cleared() -> void:
 	_after_win(func():
 		Sfx.play("win", 1.0, -3.0, 0.0)
 		_win_panel(title, msg, stars, earned_now, buttons, "+%d coins", make_tally))
+
+
+## The first board finished today counts for the play streak. The result
+## card then shows "Day N kept!" once (modes without one get a toast).
+var _streak_kept: Dictionary = {}
+
+func _streak_day() -> void:
+	_streak_kept = Streak.on_board_finished()
+	if not _streak_kept.is_empty() and (mode in ["training", "free"] or ChallengeModes.owns(mode)):
+		_toast(streak_kept_text(_streak_kept) + "  ·  " + streak_tomorrow_text(_streak_kept))
+		_streak_kept = {}
+
+
+func streak_kept_text(k: Dictionary) -> String:
+	var day := int(k["day"])
+	if day <= 1:
+		return tr("Day 1 of your streak!")
+	return tr("Day %d kept!") % day
+
+
+func streak_tomorrow_text(k: Dictionary) -> String:
+	var t: Dictionary = k["tomorrow"]
+	if t["chest"]:
+		return tr("Tomorrow: %d coins + week chest") % int(t["coins"])
+	return tr("Tomorrow: %d coins") % int(t["coins"])
+
+
+## The "Day N kept!" pill on the result card.
+func _streak_pill(k: Dictionary) -> Control:
+	var v := VBoxContainer.new()
+	v.name = "StreakKept"
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill := PanelContainer.new()
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(UiKit.CORAL, 0.16)
+	sb.set_corner_radius_all(26)
+	sb.content_margin_left = 20
+	sb.content_margin_right = 22
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	pill.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UiKit.Icon.new("flame", UiKit.CORAL, 34))
+	var l := _label(streak_kept_text(k), 28)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.add_theme_color_override("font_color", UiKit.CORAL.darkened(0.1))
+	row.add_child(l)
+	pill.add_child(row)
+	v.add_child(pill)
+	var t := _label(streak_tomorrow_text(k), 22)
+	t.add_theme_color_override("font_color", Color(pal["ink"], 0.6))
+	v.add_child(t)
+	return v
 
 
 ## Every mode keeps time (stats only for now): last and best seconds per board.
@@ -3621,31 +3730,6 @@ func _record_time() -> void:
 	times[key] = e
 	while times.size() > 400:
 		times.erase(times.keys()[0])
-
-
-## A streak milestone gets its own celebration: a flame that grows, a ring
-## of sparks, a rising chord, and a reward.
-func _streak_milestone(r: Dictionary, bonus: int) -> void:
-	earned += bonus
-	Save.add_coins(earned)
-	Save.save()
-	var earned_now := earned
-	earned = 0
-	_refresh_hud()
-	var days: int = r["milestone"]
-	var extra := tr("+%d coins") % earned_now
-	if int(r["freezes_won"]) > 0:
-		extra += tr("  ·  +%d streak freeze") % int(r["freezes_won"])
-	var flame := StreakFlame.new()
-	flame.days = days
-	flame.custom_minimum_size = Vector2(0, 220)
-	_after_win(func():
-		Sfx.play("win")
-		Sfx.duck(3.0)
-		get_tree().create_timer(0.45).timeout.connect(func(): Sfx.play("bloom", 0.75))
-		Sfx.buzz_win()
-		_panel(tr("%d-day streak!") % days, tr("You have played the daily puzzle %d days in a row. Streak freezes cover a missed day: you hold %d.") % [days, Save.freezes()], -1, extra,
-			[["Menu", func(): _show(home), Color("#FF7A3D")]], flame))
 
 
 # ---------------------------------------------------------------- replays (replay*.gd)
@@ -4154,6 +4238,7 @@ func _open_album() -> void:
 
 
 func _show_lose() -> void:
+	var rush_line := BloomRush.on_out_of_hearts(level_no) if mode == "level" else ""
 	var buttons := []
 	var peak := level_peak != "" and mode == "level"
 	var price := _continue_price()
@@ -4186,9 +4271,9 @@ func _show_lose() -> void:
 	if academy.fails_for(_level_key()) >= Academy.FAILS_FOR_HELP:
 		buttons.insert(0, [tr("Why did I lose?"), academy.explain_loss, Academy.ACCENT, "school"])
 	if peak:
-		_panel(tr("Level failed"), tr("Out of hearts on a Hard level. Continue with one more heart, or try again from the start."), -1, "", buttons)
+		_panel(tr("Level failed"), tr("Out of hearts on a Hard level. Continue with one more heart, or try again from the start."), -1, rush_line, buttons)
 	else:
-		_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, "", buttons)
+		_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, rush_line, buttons)
 
 
 ## Continuing costs more on tough boards.
@@ -4517,6 +4602,15 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		bl.add_theme_color_override("font_color", Color(pal["ink"], 0.78))
 		v.add_child(bl)
 		_win_items.append([bl, 0.3 * sp])
+	if not _streak_kept.is_empty():
+		var sk := _streak_pill(_streak_kept)
+		v.add_child(sk)
+		_win_items.append([sk, coin_at + 0.2 * sp])
+		if not instant and not calm:
+			get_tree().create_timer(coin_at + 0.25 * sp).timeout.connect(func():
+				if is_instance_valid(sk):
+					Sfx.play("pop", 1.1, -6.0)
+					_pulse(sk))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	v.add_child(gap)
@@ -4528,6 +4622,12 @@ func _win_panel(title: String, body: String, stars: int, coins: int, buttons: Ar
 		bt += 0.06 * sp
 	overlay.visible = true
 	overlay.modulate.a = 1.0
+	# Some boards keep their bloom seed for the result card: a small shower.
+	if drops.pending_shower and mode == "level":
+		var at := 0.3 if instant else coin_at + 0.5 * sp
+		get_tree().create_timer(at).timeout.connect(func():
+			if overlay.visible and is_instance_valid(p):
+				drops.result_shower(p, _win_coins if is_instance_valid(_win_coins) else null))
 	if instant:
 		if _win_stars:
 			_win_stars.skip()
@@ -4750,46 +4850,6 @@ class HeartsView extends Control:
 				draw_colored_polygon(PackedVector2Array([
 					cc + Vector2(-rr * 1.06, -rr * 0.05), cc + Vector2(rr * 1.06, -rr * 0.05), cc + Vector2(0, rr * 1.0)
 				]), hc)
-
-
-class StreakFlame extends Control:
-	var days := 0
-	var t := 0.0
-
-	func _process(delta: float) -> void:
-		t += delta
-		queue_redraw()
-
-	func _draw() -> void:
-		var c := Vector2(size.x / 2, size.y * 0.58)
-		var k := clampf(t / 0.5, 0.0, 1.0)
-		var grow := 1.0 + 2.7 * pow(k - 1.0, 3.0) + 1.7 * pow(k - 1.0, 2.0)
-		var r := 64.0 * grow
-		# Sparks fly out once, then the flame flickers.
-		for i in 14:
-			var a := TAU * i / 14.0
-			var u := clampf(t / 0.9, 0.0, 1.0)
-			var p := c + Vector2.from_angle(a) * (40.0 + u * 120.0)
-			draw_circle(p, 6.0 * (1.0 - u), Color("#FFB020", 1.0 - u))
-		var flick := sin(t * 9.0) * 0.06
-		var outer := PackedVector2Array()
-		var inner := PackedVector2Array()
-		for i in 25:
-			var a := PI * i / 24.0
-			var x := cos(a)
-			var y := sin(a)
-			outer.append(c + Vector2(x * r * 0.8, y * r * 0.6))
-			inner.append(c + Vector2(x * r * 0.45, y * r * 0.38 + r * 0.12))
-		outer.append(c + Vector2(r * (0.05 + flick), -r * 1.35))
-		inner.append(c + Vector2(r * (0.02 - flick), -r * 0.6))
-		draw_colored_polygon(outer, Color("#FF6A2B"))
-		draw_colored_polygon(inner, Color("#FFC233"))
-		var font := get_theme_default_font()
-		var txt := str(days)
-		var fs := int(52 * grow)
-		var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		draw_string_outline(font, c + Vector2(-ts.x / 2, r * 0.42), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color("#7A2E0B"))
-		draw_string(font, c + Vector2(-ts.x / 2, r * 0.42), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 
 class StarsView extends Control:

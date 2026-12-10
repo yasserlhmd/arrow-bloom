@@ -72,6 +72,10 @@ jobs:
         run: |
           timeout 300 godot --headless --path game -- --tester-test | tee tester.log
           grep -q "TESTER failures=0" tester.log
+      - name: Reminders (one a day, quiet hours, switches, soft ask)
+        run: |
+          timeout 120 godot --headless --path game -- --reminders-test | tee reminders.log
+          grep -q "reminders failures=0" reminders.log
       - name: Puzzle Hall server module (Lua, mock Nakama)
         run: |
           pip install -q lupa
@@ -246,6 +250,7 @@ jobs:
     if: ${{ !inputs.promote }}
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -271,7 +276,7 @@ jobs:
           curl -sSL -o templates.tpz "$GODOT_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           mkdir -p $T
-          unzip -q -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d $T
+          unzip -q -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/android_source.zip' 'templates/version.txt' -d $T
           rm templates.tpz
       - name: Configure Android SDK and debug keystore
         run: |
@@ -292,8 +297,30 @@ jobs:
         run: |
           mkdir -p build/android
           godot --headless --path game --import || true
-          godot --headless --path game --export-debug "Android" ../build/android/arrow-bloom.apk
+          # Gradle build: the reminders receiver (addons/arrow_android) is Java.
+          # --install-android-build-template only works together with an export
+          # (alone it opens the editor and never quits). The export plugin needs
+          # the template in place first, so export once to install it, then
+          # export again with Reminders.java copied in.
+          timeout 1200 godot --headless --path game --install-android-build-template --export-debug "Android" ../build/android/arrow-bloom.apk || true
+          test -d game/android/build
+          timeout 1500 godot --headless --verbose --path game --export-debug "Android" ../build/android/arrow-bloom.apk > export.log 2>&1 || { tail -80 export.log; exit 1; }
+          grep -i "gradle\|BUILD SUCCESSFUL\|BUILD FAILED\|error:" export.log | grep -v "libarrow_gdext\|gdextension" | tail -40 || true
           ls -la build/android
+      - name: The APK has the reminders receiver and its permissions
+        run: |
+          ls -la game/android/build/src/main/java/org/arrowbloom/ || echo "Reminders.java was not copied into the build"
+          grep -rlc "arrowbloom" game/android/build/src --include=AndroidManifest.xml || true
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $AAPT dump xmltree --file AndroidManifest.xml build/android/arrow-bloom.apk > manifest.txt
+          grep -n "receiver\|POST_NOTIFICATIONS\|BOOT_COMPLETED\|arrowbloom" manifest.txt || true
+          DEX=$(ls $ANDROID_HOME/build-tools/*/dexdump | tail -1)
+          unzip -o -q build/android/arrow-bloom.apk 'classes*.dex' -d dex
+          for d in dex/classes*.dex; do $DEX "$d"; done | grep "Class descriptor" | grep -i "arrowbloom" || true
+          grep -q "org.arrowbloom.Reminders" manifest.txt
+          grep -q "android.permission.POST_NOTIFICATIONS" manifest.txt
+          for d in dex/classes*.dex; do $DEX "$d"; done | grep -q "Lorg/arrowbloom/Reminders;"
+          echo "reminders receiver OK"
       - uses: actions/upload-artifact@v4
         with:
           name: arrow-bloom-apk

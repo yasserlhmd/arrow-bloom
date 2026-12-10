@@ -385,11 +385,11 @@ static func strip_entry(main) -> Dictionary:
 	if not main._trained():
 		return {}
 	if result_due():
-		return {"label": TranslationServer.translate("League week over"), "icon": "trophy", "color": tier_color(), "badge": true,
+		return {"label": TranslationServer.translate("League week over"), "icon": "flag", "color": tier_color(), "badge": true,
 			"cb": func(): show_result(main)}
 	if not joined():
 		return {}
-	return {"label": "%s · #%d" % [tier_name(), rank()], "icon": "trophy", "color": tier_color(),
+	return {"label": "%s · #%d" % [tier_name(), rank()], "icon": "flag", "color": tier_color(),
 		"cb": func(): open(main)}
 
 

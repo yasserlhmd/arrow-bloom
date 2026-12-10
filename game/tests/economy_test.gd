@@ -19,7 +19,7 @@ func run(main) -> int:
 	f += check(Balance.price_text("coins_m", "US") == "$4.99", "US price of the box of coins")
 	f += check(Balance.price_text("coins_m", "SA") == "$5.99", "Gulf price is 1.2x, on a .99 point")
 	f += check(Balance.price_usd("coins_m", "IN") < 2.5, "India price is lower")
-	f += check(Balance.milestones().has(7), "streak milestones loaded")
+	f += check(Balance.milestones().has(30) and Balance.list("streak.gift").size() == 7, "streak milestones and gift table loaded")
 	f += check(Save.MILESTONES.has(30), "Save reads milestones from balance.json")
 	# First coin pack doubles, the second does not.
 	Save.data["bought"] = []

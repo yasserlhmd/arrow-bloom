@@ -14,7 +14,7 @@ extends RefCounted
 ## Order of ids sets the order on screen. At most one entry may set offer = true
 ## (fairness rule: one offer at a time).
 static var strip_providers := {}
-const STRIP_ORDER := ["gift", "pass", "event", "offer"]
+const STRIP_ORDER := ["gift", "pass", "event", "rush", "offer"]
 
 
 static func strip_provide(id: String, f: Callable) -> void:
@@ -56,26 +56,55 @@ class Garden extends Control:
 	var dot := Color(1, 1, 1, 0.08)
 	var calm := false
 	var t := 0.0
+	# The idle garden strip under the flowers (nectar.gd): hive, decorations
+	# and a "+N" bubble when nectar is waiting. Tap the garden to open it.
+	var nectar_on := false
+	var on_tap := Callable()
+	var _refresh_t := 0.0
 	const COLS := 5
 	const ROWS := 4
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size = Vector2(0, 200)
+		gui_input.connect(func(ev):
+			if nectar_on and on_tap.is_valid() and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				accept_event()
+				on_tap.call())
+
+	func set_nectar(on: bool, tap: Callable) -> void:
+		nectar_on = on
+		on_tap = tap
+		mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if on else Control.CURSOR_ARROW
+		queue_redraw()
 
 	func _process(delta: float) -> void:
 		if not is_visible_in_tree():
 			return
 		t += delta
+		if calm:
+			# Still pictures: redraw now and then so the jar keeps up.
+			_refresh_t += delta
+			if _refresh_t < 5.0:
+				return
+			_refresh_t = 0.0
 		queue_redraw()
 
 	func _draw() -> void:
 		var gap := 10.0
-		var cell := minf((size.x - gap * (COLS - 1)) / COLS, (size.y - gap * (ROWS - 1)) / ROWS)
+		var strip := 0.0
+		if nectar_on:
+			strip = clampf(size.y * 0.24, 64.0, 120.0)
+			strip += clampf(strip * 0.3, 18.0, 30.0)  # room for the "+N" bubble
+		var gh_room := size.y - strip - (gap if strip > 0.0 else 0.0)
+		var cell := minf((size.x - gap * (COLS - 1)) / COLS, (gh_room - gap * (ROWS - 1)) / ROWS)
 		cell = minf(cell, 150.0)
 		var gw := cell * COLS + gap * (COLS - 1)
 		var gh := cell * ROWS + gap * (ROWS - 1)
-		var o := Vector2((size.x - gw) / 2.0, (size.y - gh) / 2.0)
+		var o := Vector2((size.x - gw) / 2.0, (gh_room - gh) / 2.0)
+		if strip > 0.0:
+			_draw_strip(Rect2(Vector2(o.x, size.y - strip), Vector2(gw, strip)))
 		var rtl := I18n.is_rtl()
 		var colors := [UiKit.CORAL, UiKit.GREEN, Color("#FFD24A"), UiKit.PURPLE, UiKit.SKY]
 		for i in COLS * ROWS:
@@ -97,6 +126,44 @@ class Garden extends Control:
 				UiKit.draw_icon(self, "play", c, cell * 0.22, Color(UiKit.CORAL, 0.9))
 			else:
 				_round(r, dot, cell * 0.22)
+
+	## The ground under the flowers: the hive on the start side, then every
+	## decoration bought, then a bubble when nectar is waiting.
+	func _draw_strip(r: Rect2) -> void:
+		var rtl := I18n.is_rtl()
+		var ground := Rect2(r.position + Vector2(0, r.size.y * 0.72), Vector2(r.size.x, r.size.y * 0.28))
+		_round(ground, Color(UiKit.GREEN, 0.22), ground.size.y * 0.5)
+		var h := r.size.y
+		var hive_x := r.position.x + h * 0.55
+		if rtl:
+			hive_x = r.end.x - h * 0.55
+		var base_y := ground.position.y + ground.size.y * 0.45
+		Nectar.draw_hive(self, Vector2(hive_x, base_y - h * 0.38), h * 0.4, Nectar.hive_level(), Nectar.fill(), t, calm)
+		var owned: Array = Nectar.owned()
+		var slot := minf(h * 0.95, (r.size.x - h * 1.2) / maxf(1.0, owned.size()))
+		for i in owned.size():
+			var x := r.position.x + h * 1.15 + slot * (i + 0.5)
+			if rtl:
+				x = r.end.x - h * 1.15 - slot * (i + 0.5)
+			Nectar.draw_decor(self, str(owned[i]), Vector2(x, base_y), minf(h * 0.72, slot * 0.95), t, calm)
+		# "+N" bubble over the hive when nectar is waiting.
+		var n := Nectar.pending()
+		if n > 0:
+			var full := Nectar.full()
+			var bob := 0.0 if calm else sin(t * 2.4) * 3.0
+			var txt := "+%d" % n
+			var font := get_theme_default_font()
+			var fs := int(clampf(h * 0.3, 18.0, 30.0))
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var bw := tw + fs * 1.6
+			var bc := Vector2(hive_x, r.position.y - fs * 0.2 + bob)
+			var br := Rect2(bc - Vector2(bw / 2.0, fs * 0.7), Vector2(bw, fs * 1.4))
+			var col := UiKit.CORAL if full else Nectar.AMBER
+			if full and not calm:
+				col = col.lerp(Color.WHITE, 0.15 + 0.15 * sin(t * 5.0))
+			_round(br, col, fs * 0.7)
+			Nectar.draw_drop(self, br.position + Vector2(fs * 0.62, fs * 0.7), fs * 0.42)
+			draw_string(font, br.position + Vector2(fs * 1.15, fs * 0.7 + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 	## A white five-petal flower; more stars = fuller petals.
 	func _flower(c: Vector2, r: float, s: int, sway: float) -> void:

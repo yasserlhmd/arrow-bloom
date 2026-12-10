@@ -169,7 +169,7 @@ func _screens(main) -> void:
 	var list: Node = League.screen.find_child("LeagueList", true, false)
 	_ok(list != null and list.get_child(0).get_child_count() >= League.GROUP, "30 rows")
 	main._open_modes()
-	var card: Node = main.modes_list.find_child("Mode_trophy", false, false)
+	var card: Node = main.modes_list.find_child("Mode_flag", false, false)
 	_ok(card != null, "league card in Modes")
 	# Week over: chip turns into the result, Home shows the card.
 	League.clock = MON + League.WEEK + 600

@@ -48,6 +48,11 @@ def milestone_coins(streak):
     return m[0] if m else 0
 
 
+def streak_gift(day):
+    t = B.get("streak", {}).get("gift", [R["gift"]])
+    return t[min(day, len(t)) - 1] + milestone_coins(day)
+
+
 def sim_player(pt, days=60, seed=1):
     rng = random.Random(seed)
     coins, streak, earned, spent, level = 0, 0, 0, 0, 1
@@ -69,13 +74,14 @@ def sim_player(pt, days=60, seed=1):
         if rng.random() < pt.get("boosters_per_day", 0):
             sink += P["magnet"]
         if rng.random() < pt["daily_puzzle"]:
-            streak += 1
             day += R["daily_base"] + R["daily_per_streak_day"] * min(streak, R["daily_streak_cap"])
-            day += milestone_coins(streak)
+        # Play streak (streak.gd): the gift on open grows with consecutive
+        # play days ("gift" = chance the player comes back and plays that day).
+        if rng.random() < pt["gift"]:
+            streak += 1
+            day += streak_gift(streak)
         else:
             streak = 0
-        if rng.random() < pt["gift"]:
-            day += R["gift"]
         day += min(ad_cap, int(pt["ads_per_day"] + rng.random())) * R["rewarded_ad"]
         coins += day
         earned += day
