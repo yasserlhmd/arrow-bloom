@@ -149,7 +149,7 @@ func _ready() -> void:
 		elif h.begins_with(Replay.LINK_PREFIX):
 			_open_replay_link.call_deferred(h)
 	_hook_web_back()
-	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--reminders-test" in args or "--events-test" in args or "--events-shots" in args):
+	if not jump and not I18n.reloaded and not ("--smoke" in args or "--words-shots" in args or "--mptest" in args or "--tester-test" in args or "--settings-test" in args or "--shots" in args or "--academy-shots" in args or "--shots-free" in args or "--hall-live" in args or "--demo" in args or "--win-demo" in args or "--render-splash" in args or "--layout-shots" in args or "--input-test" in args or "--drops-demo" in args or "--side-test" in args or "--side-shots" in args or "--welcome-test" in args or "--welcome-shots" in args or "--garden-test" in args or "--garden-shots" in args or "--profile-shots" in args or "--home-shots" in args or "--slide-shots" in args or "--combo-shots" in args or "--combo-demo" in args or "--infinite-test" in args or "--expert-shots" in args or "--reminders-test" in args or "--events-test" in args or "--events-shots" in args or "--rush-test" in args or "--rush-shots" in args):
 		_splash()
 	if "--input-test" in args:
 		var it = load("res://tests/input_test.gd").new()
@@ -276,6 +276,13 @@ func _ready() -> void:
 			gt.shots(self, args[args.find("--garden-shots") + 1])
 		else:
 			gt.run(self)
+	if "--rush-test" in args or "--rush-shots" in args:
+		var rt = load("res://tests/rush_test.gd").new()
+		add_child(rt)
+		if "--rush-shots" in args:
+			rt.shots(self, args[args.find("--rush-shots") + 1])
+		else:
+			rt.run(self)
 	if "--smoke" in OS.get_cmdline_user_args():
 		var t = load("res://tests/smoke_test.gd").new()
 		add_child(t)
@@ -1465,6 +1472,7 @@ func _refresh_coin_pills() -> void:
 ## The built-in strip entry: today's free gift. Pass, events and offers add
 ## themselves with HomeUI.strip_provide when those features exist.
 func _register_home_strip() -> void:
+	BloomRush.register()
 	if not HomeUI.strip_providers.has("gift"):
 		HomeUI.strip_provide("gift", func(m) -> Dictionary:
 			if not m._gift_ready() or not m._trained():
@@ -1625,6 +1633,7 @@ func _build_modes() -> void:
 	modes_list.add_theme_constant_override("separation", 16)
 	sc.add_child(modes_list)
 	var items := [
+		["trophy", "Bloom Rush", "Clear 7 new levels in a row. Winners share the coins.", BloomRush.ACCENT, func(): BloomRush.open(self)],
 		["zen", "Zen mode", "Calm boards, no hearts, no timer.", Color("#14B8A6"), _start_zen],
 		["target", "Time attack", "Clear boards before the clock runs out.", ChallengeModes.ACCENT_TIME, func(): cmodes.start(self, "timeattack")],
 		["flame", "Puzzle rush", "Quick boards until your third mis-tap.", ChallengeModes.ACCENT_RUSH, func(): cmodes.start(self, "rush")],
@@ -1652,6 +1661,7 @@ func _open_modes() -> void:
 	var first := not _trained()
 	for c in modes_list.get_children():
 		c.disabled = first and not c.name in ["Mode_stats"]
+	modes_list.get_node("Mode_trophy").visible = BloomRush.switched_on()
 	_show(modes_screen)
 
 
@@ -3529,10 +3539,15 @@ func _on_cleared() -> void:
 	var buttons := []
 	var combo_line := Combo.result_line(combo_r)
 	var paid_elsewhere := 0
+	var rush := {}
 	match mode:
 		"level":
 			Save.data["fail_streak"] = 0
 			var was_new := level_no == int(Save.data["level"])
+			rush = BloomRush.on_level_cleared(level_no)   # before record_win moves the level on
+			if not rush.is_empty():
+				paid_elsewhere += int(rush["coins"])
+				msg = (msg + "\n" if msg != "" else "") + str(rush["line"])
 			SideSpots.on_level_won(level_no)
 			Save.record_win(level_no, stars)
 			_store_replay(level_no, board.replay)
@@ -3596,6 +3611,9 @@ func _on_cleared() -> void:
 		rows.append([tr("Combos: %d") % combos_hit, "%d/%d" % [perf["combo"], int(Balance.f("perf.w_combo", 10))], "pts"])
 		rows.append([tr("%s play") % Perf.grade(int(perf["total"])), "+%d" % int(perf["coins"]), "coin"])
 		var total := earned + bonus
+		if int(rush.get("coins", 0)) > 0:
+			rows.append([tr("Bloom Rush share"), "+%d" % int(rush["coins"]), "coin"])
+			total += int(rush["coins"])
 		make_tally = func() -> Control:
 			var t := Perf.Tally.new(rows, total, ui_theme.default_font, _ink())
 			t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -4197,6 +4215,7 @@ func _open_album() -> void:
 
 
 func _show_lose() -> void:
+	var rush_line := BloomRush.on_out_of_hearts(level_no) if mode == "level" else ""
 	var buttons := []
 	var peak := level_peak != "" and mode == "level"
 	var price := _continue_price()
@@ -4229,9 +4248,9 @@ func _show_lose() -> void:
 	if academy.fails_for(_level_key()) >= Academy.FAILS_FOR_HELP:
 		buttons.insert(0, [tr("Why did I lose?"), academy.explain_loss, Academy.ACCENT, "school"])
 	if peak:
-		_panel(tr("Level failed"), tr("Out of hearts on a Hard level. Continue with one more heart, or try again from the start."), -1, "", buttons)
+		_panel(tr("Level failed"), tr("Out of hearts on a Hard level. Continue with one more heart, or try again from the start."), -1, rush_line, buttons)
 	else:
-		_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, "", buttons)
+		_panel(tr("Out of hearts"), tr("That arrow was blocked. Keep going?"), -1, rush_line, buttons)
 
 
 ## Continuing costs more on tough boards.

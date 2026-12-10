@@ -369,6 +369,12 @@
     "d": "Sets of 9 stickers you earn in weekly events and every 5 levels. Spares can be swapped for one you pick. Never sold.",
     "icon": "ui:album",
     "needs": ""
+   },
+   {
+    "w": "Bloom Rush",
+    "d": "A daily race. Clear your next 7 new levels in a row in 24 hours without running out of hearts. Winners share a coin pot.",
+    "icon": "ui:trophy",
+    "needs": ""
    }
   ]
  }

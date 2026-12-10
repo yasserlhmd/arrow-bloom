@@ -612,6 +612,11 @@ func _sec_gameplay(box: VBoxContainer) -> void:
 				main.drops.clear())
 	if _providers.has("drops") and not _indexing:
 		_providers["drops"].call(c)
+	_toggle(c, tr("Bloom Rush"), tr("A daily race: clear 7 new levels in a row against 99 rivals. Winners share a coin pot."),
+		func(): return BloomRush.switched_on(), func(on: bool):
+			set_pref("events", on)
+			if main.has_method("_refresh_strip") and main.home_strip:
+				main._refresh_strip())
 	var c2 := _card(box)
 	_toggle(c2, tr("Show the timer"), tr("Seconds on this board, next to the level name."),
 		func(): return bool(pref("show_timer", false)), func(on: bool):

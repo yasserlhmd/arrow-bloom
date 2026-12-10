@@ -32,6 +32,13 @@
   "super_hard_bonus": 40,
   "help_card": 50
  },
+ "rush": {
+  "_about": "Bloom Rush daily race (scripts/bloom_rush.gd): clear 7 new levels in a row in 24 h; winners split the pot. About 15 winners, so about 130 coins each; one prize a day.",
+  "pot": 2000,
+  "share_min": 60,
+  "share_max": 500,
+  "unlock_level": 8
+ },
  "streak": {
   "_about": "Play streak and daily gift (scripts/streak.gd). gift[i] = coins on streak day i+1, flat after the last entry.",
   "gift": [

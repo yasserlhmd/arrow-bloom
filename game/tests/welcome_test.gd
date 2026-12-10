@@ -31,12 +31,15 @@ func _home(main) -> void:
 	var saved: Dictionary = Save.data.duplicate(true)
 	Save.data["trained"] = true
 	Save.data["gift_day"] = ""
+	Save.data.get_or_add("settings", {})["events"] = false   # Bloom Rush has its own test
 	main._show(main.home)
 	main.overlay.visible = false
 	await get_tree().process_frame
 	var bar: Node = main.home.find_child("TabBar", true, false)
 	_ok(bar != null and bar.get_child(0).get_child_count() == 5, "tab bar with 5 tabs")
-	_ok(main.home_strip.visible and main.home_strip.get_child_count() == 1, "free gift in the strip")
+	# Other entries (a live weekly event) may join it depending on the day.
+	var ents := HomeUI.strip_entries(main)
+	_ok(main.home_strip.visible and not ents.is_empty() and ents[0]["id"] == "gift", "free gift in the strip")
 	# Coin counter opens Get coins, not the shop.
 	main.home_coin[0].pressed.emit()
 	await get_tree().process_frame
